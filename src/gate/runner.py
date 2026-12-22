@@ -2,14 +2,14 @@ from math import isclose, prod
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from src.provenance.manifest import new_manifest, read_input, write_manifest
+from src.provenance.manifest import read_input
+from src.provenance.run import Run
 from .check_zero import POLICY, check_zero
 from .models import validate_design
 
 DEFERRED = {
-    "assembly fit and interference": "M1 assembly fixture unavailable",
     "interfaces and systems": "Interface graph and coupled checks deferred",
-    "simulation and validation": "No solvers or empirical measurements in M0",
+    "simulation and validation": "No solvers or empirical measurements in M1",
     "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
     "catalogue": "Mock-tested client only, live credentials pending",
 }
@@ -38,47 +38,119 @@ def check_box(record, output):
     return result["valid"] and all(isclose(a, b) for a, b in zip(actual, expected, strict=True))
 
 
-def run(design_path, output="manifests/runs"):
-    record = new_manifest()
-    gate = record["gate"]
-    gate["limits"] = LIMITS
-    gate["skipped"] = dict(DEFERRED, check_zero="Input validation incomplete",
-                           cad="Check zero did not pass")
-    record["assumptions"] = [
-        "Design declarations are complete and use individual policy names or aliases.",
-        "PASS applies only to checks listed as run.",
-    ]
-    record["inputs"]["model_files"] = [str(design_path)]
-    # Refuse to start without a durable record. A crash leaves an incomplete ERROR.
-    write_manifest(record, output)
-    stage = "policy load"
-    try:
-        policy = read_input(record, POLICY)
-        record["policy_version"] = policy["version"]
-        stage = "design validation"
-        design = read_input(record, design_path)
-        validate_design(design)
-        record["design_version"] = design.pop("design_version")
-        record["inputs"]["parameters"] = design
-        stage = "check_zero"
-        del gate["skipped"][stage]
-        gate["checks_run"].append(stage)
+ASSEMBLY_CHECKS = ("assembly", "interference", "seating", "envelope", "mounting",
+                   "transfer", "access")
+
+
+def inspect_assembly(job, path):
+    from src.cad.assembly import load_assembly
+    from src.cad.interference import interference
+    from .contracts import ol_000_001 as ol
+
+    record = job.record
+    with job.stage("assembly"):
+        for source in sorted(ol.SOURCE.glob("*.py")):
+            job.fingerprint(source)
+        job.fingerprint(ol.ROOT / "reference/test_assembly.py")
+        job.fingerprint(Path(ol.__file__))
+        p = ol.AssemblyParams()
+        parts = load_assembly(path, ol.nominal(p), ol.VOLUME_REL)
+        job.counts["parts"] = len(parts)
+        record["results"]["uncertainty"] = {
+            "frame": "Bed coordinates in mm, nominal STEP geometry only",
+            "source": "tests/fixtures/ol-000-001/reference/test_assembly.py",
+            "dimension_mm": ol.MM, "overlap_mm3": ol.OVERLAP,
+            "probe_radius_reduction_mm": ol.PROBE_INSET,
+            "assertions": [ol.SEAT, ol.EDGE, ol.GAP, ol.HOLES, ol.TRANSFER,
+                           "test_no_cross_module_interference:124",
+                           "test_track_corridor_clear:194", "test_port_access_columns_clear:212,215",
+                           "test_exposure_volume_clear:230"],
+        }
+        job.gate["limits"].append(
+            "Identity uses exporter order and geometry signatures. Identical bodies retain "
+            "export order. Mounting probes test nominal clearance, not thread engagement.")
+    checks = {
+        "interference": lambda: interference(parts, job, ol.OVERLAP),
+        "seating": lambda: ol.seating(job, parts, p),
+        "envelope": lambda: ol.envelope(job, parts, p),
+        "mounting": lambda: ol.mounting(job, parts, p),
+        "transfer": lambda: ol.transfer(job, parts, p),
+        "access": lambda: ol.access(job, parts, p),
+    }
+    for name, check in checks.items():
+        with job.stage(name):
+            try:
+                check()
+            except Exception as exc:
+                job.findings.append(dict(check=name, error=True,
+                                         message=f"{name} incomplete ({type(exc).__name__})"))
+                job.gate["skipped"][name+" remainder"] = "Geometry operation failed"
+    if job.findings:
+        verdict = "FAIL" if any(not f.get("error") for f in job.findings) else "ERROR"
+        job.gate.update(verdict=verdict, failures=[f["message"] for f in job.findings])
+
+
+def evaluate(job, path, contract, declarations):
+    record, gate = job.record, job.gate
+    policy = read_input(record, POLICY)
+    record["policy_version"] = policy["version"]
+    if contract:
+        if contract != "ol-000-001":
+            raise ValueError("Unsupported assembly contract")
+        record["contract"] = contract
+        if path.is_file():
+            job.fingerprint(path)
+        gate["skipped"].update(dict.fromkeys(ASSEMBLY_CHECKS, "Requires check zero and valid assembly"))
+        gate["limits"].append("Static nominal geometry only. Physical clearances require verification.")
+        if declarations is None:
+            design = dict(design_version=path.stem, substances=[], processes=[],
+                          planar=True, metal_method="none")
+            record["assumptions"].append("Geometry fixture only. No declared process or metal operation.")
+            gate["skipped"]["material verification"] = "STEP supplies no verified process inventory"
+        else:
+            design = read_input(record, declarations)
+    else:
+        if declarations:
+            raise ValueError("Separate declarations require STEP input")
+        gate["skipped"]["assembly"] = "JSON declaration input without STEP"
+        gate["skipped"]["cad"] = "Check zero did not pass"
+        design = read_input(record, path)
+    validate_design(design)
+    if contract and "box_mm" in design:
+        design.pop("box_mm")
+        gate["skipped"]["synthetic box"] = "STEP supplies geometry. Sidecar supplies declarations only."
+    record["design_version"] = design.pop("design_version")
+    record["inputs"]["parameters"] = design
+    with job.stage("check_zero"):
         decision = check_zero(design, policy)
-        gate.update(verdict=decision.verdict, failures=decision.reasons)
-        if decision.verdict == "PASS":
-            if "box_mm" in design:
-                stage = "cad"
-                del gate["skipped"][stage]
-                gate["checks_run"].append(stage)
-                if not check_box(record, output):
-                    gate.update(verdict="FAIL", failures=["Invalid or mismatched STEP box"])
-            else:
-                gate["skipped"]["cad"] = "No synthetic box requested"
-    except Exception as error:
-        # Keep raw third-party diagnostics and file contents out of the report.
-        reason = f"{stage} failed ({type(error).__name__})"
-        if stage == "design validation" and type(error) is ValueError:
-            reason += f" {error}"
-        gate.update(verdict="ERROR", failures=[reason])
-    path = write_manifest(record, output)
-    return path, gate
+    gate.update(verdict=decision.verdict, failures=decision.reasons)
+    if decision.verdict != "PASS":
+        return
+    if contract:
+        inspect_assembly(job, path)
+    elif "box_mm" in design:
+        with job.stage("cad"):
+            if not check_box(record, job.output):
+                gate.update(verdict="FAIL", failures=["Invalid or mismatched STEP box"])
+    else:
+        gate["skipped"]["cad"] = "No synthetic box requested"
+
+
+def run(design_path, output="manifests/runs", *, contract=None, declarations=None):
+    path = Path(design_path)
+    if path.suffix.lower() in (".step", ".stp"):
+        contract = contract or "ol-000-001"
+    with Run(output, path) as job:
+        job.gate["limits"] = LIMITS.copy()
+        job.gate["skipped"] = dict(DEFERRED, check_zero="Input validation incomplete")
+        job.record["assumptions"] = [
+            "Screening covers only declared policy names and aliases.",
+            "PASS applies only to checks listed as run.",
+        ]
+        try:
+            evaluate(job, path, contract, declarations)
+        except Exception as exc:
+            stage = (job.gate["checks_run"] or ["input validation"])[-1]
+            detail = str(exc) if type(exc) is ValueError else type(exc).__name__
+            job.gate.update(verdict="ERROR", failures=[f"{stage} failed ({detail})"])
+    return job.path, job.gate
