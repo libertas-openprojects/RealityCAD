@@ -1,0 +1,8 @@
+{"Products": [
+  {"ManufacturerProductNumber": "TEST-1A"},
+  {"ManufacturerProductNumber": "TEST-1", "Manufacturer": {"Name": "Synthetic"},
+   "QuantityAvailable": 7, "ProductVariations": [
+     {"DigiKeyProductNumber": "TEST-1-ND", "StandardPricing": [
+       {"BreakQuantity": 1, "UnitPrice": 1.25},
+       {"BreakQuantity": 5, "UnitPrice": 0.9}]}]}
+]}
