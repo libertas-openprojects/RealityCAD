@@ -1,0 +1,79 @@
+{
+  "schema_version": "M0",
+  "run_id": "d17ef2c4-f83f-4e81-a03d-6c20ac4ab0b7",
+  "timestamp": "2026-12-22T19:34:31.220519+00:00",
+  "design_version": "synthetic-box-v1",
+  "policy_version": "M0.1",
+  "software": {
+    "python": "3.11.2",
+    "build123d": "0.14.0"
+  },
+  "inputs": {
+    "model_files": [
+      "tests/fixtures/clean_design.json"
+    ],
+    "parameters": {
+      "substances": [
+        "choline hydroxide"
+      ],
+      "processes": [],
+      "planar": true,
+      "metal_method": "none",
+      "box_mm": [
+        2,
+        3,
+        5
+      ]
+    },
+    "sha256": {
+      "/workspace/src/gate/constraints.json": "a950288da45ffdb3761641423b3323b8493dcbde2a2c6ba70451f27664365cb2",
+      "tests/fixtures/clean_design.json": "3e5764719966f2c176e13688b7e32ec907e1d1290669a76358dd199bc71df16c"
+    }
+  },
+  "solvers": [],
+  "assumptions": [
+    "Design declarations are complete and use individual policy names or aliases.",
+    "PASS applies only to checks listed as run."
+  ],
+  "results": {
+    "quantities": {
+      "valid": true,
+      "size_mm": [
+        2.0,
+        3.0,
+        5.0
+      ],
+      "volume_mm3": 30.0
+    },
+    "uncertainty": {
+      "basis": "Numerical comparison to declared box dimensions and their product only",
+      "absolute_differences_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "absolute_difference_mm3": 0.0,
+      "comparison": "Python math.isclose defaults, no fabrication tolerance inferred"
+    }
+  },
+  "gate": {
+    "verdict": "PASS",
+    "checks_run": [
+      "check_zero",
+      "cad"
+    ],
+    "failures": [],
+    "skipped": {
+      "assembly fit and interference": "M1 assembly fixture unavailable",
+      "interfaces and systems": "Interface graph and coupled checks deferred",
+      "simulation and validation": "No solvers or empirical measurements in M0",
+      "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
+      "catalogue": "Mock-tested client only, live credentials pending"
+    },
+    "limits": [
+      "Novel failures can escape screening. Critical paths require physical build and test.",
+      "Process/device claims require empirical recipe-DOE evidence. No TCAD claim is made.",
+      "DIY buildability requires human judgment and DFM review."
+    ]
+  }
+}
