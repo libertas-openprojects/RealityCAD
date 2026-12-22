@@ -3,7 +3,7 @@ from importlib import import_module
 from pathlib import Path
 from math import cos, sin, tau
 
-from build123d import Align, Cylinder, Pos
+from build123d import Align, Box, Cylinder, GeomType, Pos
 from src.cad.fit import dimension, probe
 
 ROOT = Path(__file__).resolve().parents[3] / "tests/fixtures/ol-000-001"
@@ -86,3 +86,73 @@ def mounting(run, parts, p):
                                              p.bed_t+thickness, align=BASE)
         probe(run, "mounting", f"bed/{name} bolt {i} at ({x}, {y}) mm", bore,
               {"bed": parts["bed"], name: parts[name]}, HOLE_VOLUME, HOLES)
+
+TRANSFER = "test_transfer_planes_match_placed_geometry:163-178"
+# test_track_corridor_clear:194, test_port_access_columns_clear:212,215,
+# test_exposure_volume_clear:230
+ACCESS_VOLUME = 1e-6
+
+
+def planes(p):
+    """Independent stack derivation from assembly.py module_z_offsets and transfer_planes."""
+    ll, rie, ma = p.loadlock, p.rie, p.aligner
+    floor_ll = ll.flange_t + ll.floor_t
+    floor_rie = rie.bottom_flange_t + rie.floor_t
+    return {
+        "aligner_wafer": ma.base_t + ma.chuck_stage_h + ma.bearing_stub_h + ma.chuck_t + ma.wafer_t,
+        "aligner_fresnel": ma.base_t + ma.column_h - ma.lamp_h - ma.lens_h - ma.fresnel_t,
+        "loadlock_wafer": floor_ll + ll.pedestal_h,
+        "loadlock_gate": floor_ll + ll.chamber_h + ll.flange_t,
+        "rie_wafer": floor_rie + rie.insulator_t + rie.electrode_t,
+        "rie_door_seat": floor_rie + rie.chamber_h,
+        "rie_door_top": floor_rie + rie.chamber_h + rie.door_t,
+    }
+
+
+def transfer(run, parts, p):
+    expected = planes(p)
+    boxes = {name: part.bounding_box() for name, part in parts.items()}
+    # rie_chamber.py:112-120 puts an inlet above the plate's top face.
+    lid = max((f for f in parts["rie_door"].faces()
+               if f.geom_type == GeomType.PLANE and f.normal_at().Z > 0),
+              key=lambda f: f.area)
+    actual = {
+        "aligner_wafer": boxes["ma_wafer"].max.Z,
+        "aligner_fresnel": boxes["ma_fresnel"].min.Z,
+        "loadlock_wafer": boxes["ll_pedestal"].max.Z,
+        "loadlock_gate": boxes["ll_chamber"].max.Z,
+        "rie_wafer": boxes["rie_electrode_lower"].max.Z,
+        "rie_door_seat": boxes["rie_vessel"].max.Z,
+        "rie_door_top": lid.center().Z,
+    }
+    for name, z in actual.items():
+        dimension(run, "transfer", name, z, expected[name], MM, TRANSFER)
+    dimension(run, "transfer", "rie_door underside", boxes["rie_door"].min.Z,
+              expected["rie_door_seat"], MM, TRANSFER)
+    for lower, upper in (("aligner_wafer", "aligner_fresnel"), ("loadlock_wafer", "loadlock_gate"),
+                         ("rie_wafer", "rie_door_seat"), ("rie_door_seat", "rie_door_top")):
+        if actual[lower] >= actual[upper]:
+            run.findings.append(dict(check="transfer", source=TRANSFER,
+                                     message=f"{lower} must lie below {upper}"))
+
+
+def access(run, parts, p):
+    z = planes(p)
+    rail = Pos(0, p.rail_y, z["aligner_wafer"]) * Box(
+        p.bed_x, p.rail_w, p.aligner.wafer_t+p.transfer_clearance, align=BASE)
+    probe(run, "corridor", "atmospheric path", rail,
+          {n: s for n, s in parts.items() if n not in ("bed", "track_rail")},
+          ACCESS_VOLUME, "test_track_corridor_clear:194")
+    columns = [
+        ("ll", p.loadlock_x, p.loadlock_y, z["loadlock_gate"], p.loadlock.gate_bore_d,
+         p.access_h, "test_port_access_columns_clear:212"),
+        ("rie", p.rie_x, p.rie_y, z["rie_door_top"], p.rie.chamber_id,
+         p.access_h, "test_port_access_columns_clear:215"),
+        ("ma", p.aligner_x, p.aligner_y, z["aligner_wafer"], p.aligner.wafer_diameter,
+         z["aligner_fresnel"]-z["aligner_wafer"], "test_exposure_volume_clear:230"),
+    ]
+    for owner, x, y, base, diameter, height, source in columns:
+        envelope = Pos(x, y, base) * Cylinder(diameter/2, height, align=BASE)
+        probe(run, "exposure" if owner == "ma" else "access", owner+" column", envelope,
+              {n: s for n, s in parts.items() if not n.startswith(owner+"_")},
+              ACCESS_VOLUME, source)
