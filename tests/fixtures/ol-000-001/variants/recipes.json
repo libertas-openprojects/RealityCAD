@@ -1,0 +1,28 @@
+{
+  "cross_module_interference": {
+    "method": "parametric",
+    "field": "rie_x",
+    "value": "rie_x - 2 * module_clearance",
+    "source": "source/fabmachine/params.py AssemblyParams.rie_x:296, module_clearance:300"
+  },
+  "floating_module": {
+    "method": "post-regeneration rigid translation",
+    "group": "rie",
+    "delta_mm": ["0", "0", "rie.bottom_flange_t"]
+  },
+  "sunk_module": {
+    "method": "post-regeneration rigid translation",
+    "group": "rie",
+    "delta_mm": ["0", "0", "-rie.bottom_flange_t"]
+  },
+  "misaligned_mount": {
+    "method": "post-regeneration rigid translation",
+    "group": "ll",
+    "delta_mm": ["0", "loadlock.bolt_hole_d", "0"]
+  },
+  "blocked_access": {
+    "method": "post-regeneration rigid translation",
+    "group": "track",
+    "delta_mm": ["0", "-rail_y", "rie_door_top + access_h / 2"]
+  }
+}
