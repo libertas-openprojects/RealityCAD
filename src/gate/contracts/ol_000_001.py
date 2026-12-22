@@ -16,3 +16,6 @@ VOLUME_REL = 1e-3
 
 def nominal(p):
     return assembly.make_machine_assembly(p)
+
+# test_no_cross_module_interference:124
+OVERLAP = 1e-6
