@@ -14,9 +14,21 @@
     "results",
     "gate"
   ],
+  "if": {"properties": {"schema_version": {"const": "M1"}}},
+  "then": {
+    "required": ["timings_s", "counts", "findings"],
+    "properties": {
+      "software": {"required": ["revision", "realitycad", "ocp"]},
+      "timings_s": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+      "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+      "findings": {"type": "array", "items": {
+        "type": "object", "required": ["check", "message"]
+      }}
+    }
+  },
   "properties": {
     "schema_version": {
-      "const": "M0"
+      "enum": ["M0", "M1"]
     },
     "run_id": {
       "type": "string",
