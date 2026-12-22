@@ -1,0 +1,88 @@
+{
+  "version": "M0.1",
+  "source": "DESIGN-BRIEF.md §10",
+  "rules": [
+    {
+      "aliases": [
+        "HF",
+        "hydrofluoric acid",
+        "hydrogen fluoride"
+      ],
+      "reason": "HF is prohibited",
+      "verdict": "FAIL"
+    },
+    {
+      "aliases": [
+        "SC-1",
+        "standard clean 1",
+        "SC-2",
+        "standard clean 2"
+      ],
+      "reason": "SC-1 and SC-2 are vetoed",
+      "verdict": "FAIL"
+    },
+    {
+      "aliases": [
+        "TMAH",
+        "tetramethylammonium hydroxide"
+      ],
+      "reason": "TMAH is prohibited. The specified substitute is choline hydroxide",
+      "verdict": "FAIL"
+    },
+    {
+      "aliases": [
+        "nitride deposition",
+        "silicon nitride deposition"
+      ],
+      "reason": "Nitride deposition is prohibited",
+      "verdict": "FAIL"
+    },
+    {
+      "aliases": [
+        "hydrogen",
+        "H2"
+      ],
+      "reason": "H₂ is reserved and requires review",
+      "verdict": "REVIEW_REQUIRED"
+    },
+    {
+      "aliases": [
+        "silane",
+        "SiH4"
+      ],
+      "reason": "Silane is conditional and approval criteria are unspecified",
+      "verdict": "REVIEW_REQUIRED"
+    },
+    {
+      "aliases": [
+        "CF4",
+        "carbon tetrafluoride",
+        "tetrafluoromethane"
+      ],
+      "reason": "CF₄ requires declared dry-vented exhaust",
+      "verdict": "FAIL",
+      "requires": {
+        "exhaust": "dry-vented"
+      }
+    },
+    {
+      "aliases": [],
+      "reason": "Only planar processing is permitted",
+      "verdict": "FAIL",
+      "requires": {
+        "planar": true
+      }
+    },
+    {
+      "aliases": [],
+      "reason": "Metal processing requires lift-off",
+      "verdict": "FAIL",
+      "requires": {
+        "metal_method": "lift-off"
+      },
+      "except": {
+        "metal_method": "none"
+      }
+    }
+  ]
+}

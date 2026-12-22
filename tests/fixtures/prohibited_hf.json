@@ -1,0 +1,14 @@
+{
+  "design_version": "synthetic-box-v1",
+  "substances": [
+    "HF"
+  ],
+  "processes": [],
+  "planar": true,
+  "metal_method": "none",
+  "box_mm": [
+    2,
+    3,
+    5
+  ]
+}
