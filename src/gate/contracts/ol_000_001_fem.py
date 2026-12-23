@@ -1,0 +1,62 @@
+"""Local chamber only. Predicates and tolerances from reference/load_cases.py."""
+from collections import Counter
+from importlib import import_module
+from math import hypot, dist
+from src.sim.calculix.faces import boundary, nodes
+from src.sim.calculix.models import Sets
+from src.sim.calculix.runner import digest
+from .ol_000_001 import params, SOURCE
+
+STEP_HASH = "97dbf04628a7bb4257792868f534b5b7c313b742f1db80d4fa3ae4baed783027"
+SOURCES = {"params.py":"b66134794cb6e76d9e3d1001c75973a95a78880650e6ff39ebc552f932e56e3f",
+           "load_lock.py":"116ba0a37bdfc2e108408c908b465d92404c3267c22d9a9824c4b71ce9a6156c"}
+P = params.LoadLockParams()
+
+
+def chamber(step):
+    if digest(step)!=STEP_HASH or any(digest(SOURCE/k)!=v for k,v in SOURCES.items()):
+        raise ValueError("unverified local ll_chamber identity")
+    module = import_module("tests.fixtures.ol-000-001.source.fabmachine.load_lock")
+    return module.make_load_lock(P)["chamber"]
+
+
+def region(point, normal):
+    x,y,z = point
+    _,ny,nz = normal
+    radius = hypot(x,y)
+    top = P.floor_t+P.chamber_h
+    inner = P.chamber_id/2
+    pump = P.pump_bore_d/2
+    near = lambda a,b: abs(a-b)<.75
+    if nz<-.9 and near(z,-P.flange_t):
+        return "mount"
+    if near(radius,inner):
+        return "bore"
+    if nz>.9 and near(z,P.floor_t):
+        return "floor_top"
+    if z>top-.5 and near(radius,P.gate_bore_d/2):
+        return "gate_bore"
+    if abs(ny)<.3 and near(hypot(x,z-top+P.chamber_h/2),pump):
+        return "pump_bore"
+    if z<P.floor_t+1 and near(radius,pump):
+        return "floor_passage"
+    if radius<inner+1 and nz<-.9 and near(z,top):
+        return "flange_under_cavity"
+    return "atmosphere"
+
+
+def classify(mesh,case):
+    census = Counter()
+    pressure = []
+    for element,label,p,n in boundary(mesh):
+        kind = region(p,n)
+        census[kind] += 1
+        if kind=="atmosphere":
+            pressure.append((element,label))
+    if len(census)!=8:
+        raise ValueError(f"incomplete chamber face census {census}")
+    fixed = nodes(mesh,lambda x,y,z: abs(z+P.flange_t)<.5)
+    probe = None
+    if case.regime=="static":
+        probe, = nodes(mesh,lambda *p: dist(p,case.point)<1e-9)
+    return Sets(fixed,pressure,dict(census),probe)

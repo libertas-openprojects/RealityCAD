@@ -1,6 +1,7 @@
 """Keep raw diagnostics in job.dat until comparisons supply uncertainty."""
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from hashlib import sha256
 from src.provenance.run import Run
 from src.validate.credibility import POLICY, HASH, audit
 from src.validate.geometry import check_solid
@@ -36,14 +37,14 @@ class Observation:
         return verdict
 
 
-def analyze(output, part, case, length, classify, parent=None):
+def analyze(output, part, case, length, classify, parent=None, curvature=0):
     from build123d import export_step
     job = Run(output,case.name)
     fem = job.structural(parent.record["run_id"] if parent else None)
     record = job.record
     uid = record["run_id"]
     root = Path(output)/uid
-    settings = dict(order=2, min_mm=length/6, max_mm=length, curvature=0)
+    settings = dict(order=2, min_mm=length/6, max_mm=length, curvature=curvature)
     record.update(design_version=parent.record["design_version"] if parent else case.name,
                   policy_version=POLICY["version"])
     record["inputs"]["parameters"] = dict(case=asdict(case), mesh=settings, policy_hash=HASH)
@@ -66,7 +67,7 @@ def analyze(output, part, case, length, classify, parent=None):
             job.fingerprint(step)
         job.checkpoint()
         with job.stage("mesh"):
-            model = mesh.mesh(step,length)
+            model = mesh.mesh(step,length,curvature)
             sets = classify(model,case)
             job.counts.update(nodes=len(model.xyz),elements=len(model.cells),
                               restraints=len(sets.fixed),loaded=len(sets.loaded))
@@ -74,7 +75,7 @@ def analyze(output, part, case, length, classify, parent=None):
                        probe=sets.probe)
         with job.stage("deck"):
             text = deck.write(model,sets,case)
-            digest = runner.hashlib.sha256(text.encode()).hexdigest()
+            digest = sha256(text.encode()).hexdigest()
             fem["artifacts"]["deck_sha256"] = digest
         job.checkpoint()
         with job.stage("solve"):
