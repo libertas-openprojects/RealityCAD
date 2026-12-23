@@ -1,5 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [{
+    "if": {"properties": {"schema_version": {"const": "M2"}}},
+    "then": {"required": ["fem"], "properties": {
+      "fem": {"type": "object",
+        "required": ["parent", "children", "state", "history", "credibility", "artifacts", "final"],
+        "properties": {
+          "parent": {"type": ["null", "string"], "format": "uuid"},
+          "children": {"type": "array", "items": {"type": "string", "format": "uuid"}},
+          "final": {"type": "boolean"},
+          "state": {"enum": ["incomplete", "complete", "blocked"]},
+          "history": {"type": "object"}, "credibility": {"type": "object"},
+          "artifacts": {"type": "object"}
+        },
+        "if": {"properties": {"state": {"const": "complete"}}},
+        "else": {"required": ["reason"]}
+      }
+    }}
+  }],
   "type": "object",
   "required": [
     "schema_version",
@@ -14,7 +32,7 @@
     "results",
     "gate"
   ],
-  "if": {"properties": {"schema_version": {"const": "M1"}}},
+  "if": {"properties": {"schema_version": {"enum": ["M1", "M2"]}}},
   "then": {
     "required": ["timings_s", "counts", "findings"],
     "properties": {
@@ -28,7 +46,7 @@
   },
   "properties": {
     "schema_version": {
-      "enum": ["M0", "M1"]
+      "enum": ["M0", "M1", "M2"]
     },
     "run_id": {
       "type": "string",
