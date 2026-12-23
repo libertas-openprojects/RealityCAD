@@ -4,3 +4,14 @@ __pycache__/
 manifests/runs/
 *.pyc
 build/m1/
+
+# M2 staged solver binaries/artifacts. Pinned by m2-assets/SHA256SUMS and reproducible
+# from the m2-assets/README.md recipe; kept on disk for the build container but not in
+# git (operator decision 2026-12-22: recipe + hashes only). run-ccx stays tracked.
+m2-assets/ccx/bin/
+m2-assets/ccx/lib/
+m2-assets/wheels/
+m2-assets/debs/
+m2-assets/ccxsrc/
+m2-assets/ccx_2.24.src.tar.bz2
+m2-assets/build*.log

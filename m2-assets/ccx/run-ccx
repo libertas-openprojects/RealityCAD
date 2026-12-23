@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run staged CalculiX ccx 2.24 with its bundled libs (self-contained, no host env needed).
+# Usage: m2-assets/ccx/run-ccx -i jobname
+D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export LD_LIBRARY_PATH="$D/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$D/bin/CalculiX" "$@"
