@@ -1,0 +1,61 @@
+{
+  "schema_version": "M1",
+  "run_id": "5a1c6db0-9a2f-433a-9a53-5f8ec86319ef",
+  "timestamp": "2026-12-23T03:02:38.188337+00:00",
+  "design_version": "unknown",
+  "policy_version": "unknown",
+  "software": {
+    "python": "3.11.2",
+    "build123d": "0.14.0",
+    "realitycad": "M1",
+    "revision": "1e5ff9ffe20b5ae1d91c3daba15719772dd58214",
+    "ocp": "8.0.1.1.0"
+  },
+  "inputs": {
+    "model_files": [
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/params.py"
+    ],
+    "parameters": {
+      "mask_gap_mm": 0.03
+    },
+    "sha256": {
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/__init__.py": "d539d4d73248c86c1537e8d347efea409f7bb0c3da4334009c81d676cdac4ac3",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/params.py": "b66134794cb6e76d9e3d1001c75973a95a78880650e6ff39ebc552f932e56e3f",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/load_lock.py": "116ba0a37bdfc2e108408c908b465d92404c3267c22d9a9824c4b71ce9a6156c",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/mask_aligner.py": "c80d88f48dd5cd5a368ea2fbf47ac0b1ca1a90f9e96ccbb507796c04ec420114",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/rie_chamber.py": "ab1104ecec8dcdf8edf8c6bf3d11d0bc6c7d5d150bd525cf4f0299eeb123e2dd",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/assembly.py": "42c7e36da91a68a1da6c4413f337165dfbb547e8c6670463d408932b053762a8",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/export.py": "aa1d385f987410a5e315c864af2034198487659a25770cf4225a957db9c4b547",
+      "tests/fixtures/chamber.json": "a9d141ea2c45244cd359f02b17d5ecd43fc30f6458ee24595228cf697f997e22",
+      "build/m6/candidate.step": "7ff77811188d5444163e8a3d8782419c2a04892c60b2374301844dde8d250db1"
+    }
+  },
+  "solvers": [],
+  "assumptions": [],
+  "results": {
+    "quantities": {},
+    "uncertainty": {}
+  },
+  "gate": {
+    "verdict": "PASS",
+    "checks_run": [
+      "design"
+    ],
+    "failures": [],
+    "skipped": {
+      "gate": "Design generation only. Requires separate gate run."
+    },
+    "limits": [
+      "Synthetic geometry. No physical, TCAD or buildability conclusions.",
+      "Wall seconds before final write {'design': 0.37995385902468115, 'total': 0.38045866100583225}. Counts {'checks': 1}"
+    ]
+  },
+  "timings_s": {
+    "design": 0.37995385902468115,
+    "total": 0.38045866100583225
+  },
+  "counts": {
+    "checks": 1
+  },
+  "findings": []
+}

@@ -11,18 +11,21 @@ python3 -m venv .venv
 source .venv/bin/activate
 mkdir -p .venv/tmp
 export TMPDIR="$PWD/.venv/tmp"
-# On minimal Bookworm amd64 with missing GL/X11, run these two lines.
-python scripts/cad_runtime.py
-export LD_LIBRARY_PATH="$PWD/.venv/native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-pip install -r requirements.txt && pytest
+pip install -r requirements.txt
+(cd m2-assets && sha256sum -c SHA256SUMS)
+python -m pip install --no-index m2-assets/wheels/gmsh-*.whl
+bash m2-assets/install-native-libs.sh
+python scripts/stage_fmi.py
+export LD_LIBRARY_PATH="$PWD/.venv/native/usr/lib/x86_64-linux-gnu"
+pytest
 ```
 
-The optional helper uses dpkg-deb and verifies package hashes from the
-[Debian Bookworm amd64 index](https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz)
-against [local pins](../scripts/bookworm-amd64.sha256). It extracts into the
-venv only. Repeat activation and exports in new shells. The suite runs offline
-after installation. OpenCASCADE may print a parser diagnostic during the
-deliberately malformed STEP test.
+These commands assume that the operator has staged the binary assets in
+[m2-assets](../m2-assets/README.md). In the provisioned workspace, activate
+the existing venv and repeat the exports. Package installation and initial FMI
+staging require network access unless the archives are cached. The test
+suite runs offline afterwards. OpenCASCADE may print a parser diagnostic
+during the deliberately malformed STEP test.
 
 ## Run the gate
 
@@ -208,7 +211,7 @@ Use [the chamber request](../tests/fixtures/chamber.json) as a template.
 The Python API takes `structural=path, nominate_final=True`. Without nomination
 the analysis is exploratory. Each case still needs adjacent mesh evidence.
 The request binds the baseline STEP hash to the verified local chamber source.
-Changed geometry blocks this analysis pending a verified mapping. The
+A new STEP must pass the chamber identity check described under M6. The
 [fixture parameters](../tests/fixtures/ol-000-001/source/fabmachine/params.py)
 supply steel properties and default atmospheric pressure. Cases may override
 `pressure_MPa`. Each needs a unique identifier, regime and decreasing
@@ -281,3 +284,56 @@ The benchmark compares successive communication intervals and the analytic
 solution of the combined linear model. The [fixture policy](../src/sim/fmi/policy.json)
 defines the synthetic schedule and runtime pins. This exercise checks the
 coupling implementation. It supplies no calibrated assembly prediction.
+
+## M6 end-to-end submission
+
+Run the following from the repository root with the environment above.
+
+```bash
+python -m scripts.fresh_design
+python -m src.gate build/m6/candidate.step \
+  --declarations build/m6/declarations.json \
+  --systems tests/fixtures/systems.json \
+  --structural build/m6/request.json --nominate-final \
+  --coupled --bom tests/fixtures/bom.json
+```
+
+The [generator](../scripts/fresh_design.py) doubles the initial proximity
+gap from [the aligner parameters](../tests/fixtures/ol-000-001/source/fabmachine/params.py).
+It exports fresh geometry and binds the request to its content hash. It
+makes no claim about exposure resolution. The chamber adapter transforms
+the identified STEP part to local coordinates, checks both solid differences
+against the verified chamber and meshes the submitted geometry. A difference
+that leaves solid material or a failed Boolean blocks the analysis.
+
+The equivalent Python call is `run(step, declarations=sidecar, systems=model,
+structural=request, nominate_final=True, coupled=True, bom=purchases)`
+from `src.gate.runner`. Use paths for each document. The optional coupled
+check runs the synthetic FMI benchmark described above. It does not model
+temperature inside the submitted machine. System paths and state coverage
+are recorded under `systems`, FEM evidence under `fem` and `results`,
+and FMI evidence under `coupling`.
+
+The [purchasing example](../tests/fixtures/bom.json) exercises direct
+approved substitutions using the [synthetic Digi-Key snapshot](../tests/fixtures/digikey/search.json).
+Stock is reserved across selected SKU lines within the calculation only.
+A missing price or insufficient approved stock fails the request. The
+subtotal covers only quoted lines. There is no live supplier verification,
+automatic purchase or claim that all manufactured parts have been priced.
+
+Read `gate.feedback` for the cause, consequence and proposed corrective
+action of each failure. Correct the input and rerun before signoff. The
+verification note is attached after aggregate checks. The operator still
+owns independent review, empirical recipe-DOE evidence where relevant,
+and physical build and test. The gate never performs those steps.
+
+### Reviewed M6 evidence
+
+The [aggregate manifest](../manifests/m6/baba8eb9-8276-4fe6-9d30-827a025e7b29.json)
+and [verification note](../manifests/m6/baba8eb9-8276-4fe6-9d30-827a025e7b29.md)
+record the run at revision d77d145. The child solver manifests are beside
+the parent. The [input archive](../manifests/m6/inputs/) includes the
+generation record and matching sidecars. To replay those exact inputs,
+decompress candidate.step.gz into a new directory and use the archived
+request and declarations in the command above. Generated solver scratch
+files are local to the original workspace. New runs produce new IDs.

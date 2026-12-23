@@ -1,0 +1,1313 @@
+{
+  "schema_version": "M2",
+  "run_id": "baba8eb9-8276-4fe6-9d30-827a025e7b29",
+  "timestamp": "2026-12-23T03:03:25.046798+00:00",
+  "design_version": "Astra-mask-gap-B",
+  "policy_version": "M2.1",
+  "software": {
+    "python": "3.11.2",
+    "build123d": "0.14.0",
+    "realitycad": "M2",
+    "revision": "d77d145b4f815484083bb558fdac46753ef44f08",
+    "ocp": "8.0.1.1.0"
+  },
+  "inputs": {
+    "model_files": [
+      "build/m6/candidate.step"
+    ],
+    "parameters": {
+      "substances": [],
+      "processes": [],
+      "metal_method": "none",
+      "planar": true
+    },
+    "sha256": {
+      "/workspace/src/gate/constraints.json": "7873c8911af6661c5b02abd0359ca2d85e40425a72112f43151b86764a43b0fc",
+      "build/m6/candidate.step": "7ff77811188d5444163e8a3d8782419c2a04892c60b2374301844dde8d250db1",
+      "build/m6/declarations.json": "3f2df6a6bed2628641bb907448f7ea97a1860e232035c57389ad011189198f4a",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/__init__.py": "d539d4d73248c86c1537e8d347efea409f7bb0c3da4334009c81d676cdac4ac3",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/assembly.py": "42c7e36da91a68a1da6c4413f337165dfbb547e8c6670463d408932b053762a8",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/export.py": "aa1d385f987410a5e315c864af2034198487659a25770cf4225a957db9c4b547",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/load_lock.py": "116ba0a37bdfc2e108408c908b465d92404c3267c22d9a9824c4b71ce9a6156c",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/mask_aligner.py": "c80d88f48dd5cd5a368ea2fbf47ac0b1ca1a90f9e96ccbb507796c04ec420114",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/params.py": "b66134794cb6e76d9e3d1001c75973a95a78880650e6ff39ebc552f932e56e3f",
+      "/workspace/tests/fixtures/ol-000-001/source/fabmachine/rie_chamber.py": "ab1104ecec8dcdf8edf8c6bf3d11d0bc6c7d5d150bd525cf4f0299eeb123e2dd",
+      "/workspace/tests/fixtures/ol-000-001/reference/test_assembly.py": "b1282ed73ec5854b681d5b550bac87632b7426c9d48306e447786b0fda23e157",
+      "/workspace/src/gate/contracts/ol_000_001.py": "958ae9dc454332f6604977621b4722538ece50eb2164e1aae48f49755e435d15",
+      "tests/fixtures/systems.json": "7fad633e3c1cbcd3636a5b9c526f19b88e26813d6b8a6c89ee4e416a32731c88",
+      "/workspace/src/systems/ol.json": "1cfb78053b94c0d7924dbd3eca75b64e0d0b5d559d134df3574c5e2b3e02bf6a",
+      "build/m6/request.json": "0c421f5953f9e10c3eb5064a9b4a4c63500b605e45fbe4761315daf08077c188",
+      "/workspace/src/validate/policy.json": "518abbafd27e4a4bc42f5f5df67ad392e6695f9033d2e7ea480f5b36ce43d5e3",
+      "/workspace/src/sim/fmi/policy.json": "b1ef5a1c06f8661ade509d809c8c31ba095da3d80ddced9740ced4d7b76d8176",
+      "/workspace/src/sim/fmi/pins.json": "0baba749d6389605b13f299d9ea627a6cf0fdcda6abe86d07139252e4ee61f3d",
+      "/workspace/.venv/om/usr/bin/omc": "7fbcc6a4d63cca3321da32fd13a4d40c86de8faa8bb5303ad43985cd67ede1df",
+      "/workspace/.venv/om/usr/bin/gcc-12": "75e997ec62297a6484f491bae28ab0ccb489daba23e398fd10fe68e9e6f0def8",
+      "/workspace/.venv/om/usr/lib/x86_64-linux-gnu/omc/libOpenModelicaCompiler.so": "bb567bdd998e01114de8944f9e5f921ded1d509e0cb0d7fbc2e9f982d987087a",
+      "/workspace/.venv/om/usr/lib/x86_64-linux-gnu/omc/libSimulationRuntimeFMI.a": "a2e7b83641db3baedac05fb731e792eb3bc64c8c36dc1c549ec0fa12b070d012",
+      "/workspace/src/sim/fmi/Heat.mo": "2bba9cccd1465badd29e9d21c66fb997eed0336ef2f8899cf68ef0088a1a4f08",
+      "/workspace/manifests/runs/m6/baba8eb9-8276-4fe6-9d30-827a025e7b29/fmi/Heat.fmu": "61a9a9e27245b373c66ba31c37b4a2e7cd6ef5a42f7ec95e9cda601e4a72f6bf",
+      "/workspace/src/sim/fmi/Spring.mo": "e88b111edb89d0421a226b6307d6d74f26130c7137ed07ca51cfcee2f62a31d8",
+      "/workspace/manifests/runs/m6/baba8eb9-8276-4fe6-9d30-827a025e7b29/fmi/Spring.fmu": "69b4b0d620eac92115e257bf294d417391d2e7bad3343d86f0756428e5a1cdf3",
+      "tests/fixtures/bom.json": "64a4977a0712519296be7302e16f0c1675e7c56662642d50a68ccecd87d1e1c9",
+      "/workspace/tests/fixtures/digikey/search.json": "007cfcaa51cf210b612ef24e3c3cf158cba5683fa0760e9e8d258c3f18d3ab15",
+      "/workspace/src/feedback/actions.json": "3194a87bb3e680f49b85658c59edb470d38582df76c5252d5c16681e9219d3c8"
+    }
+  },
+  "solvers": [
+    {
+      "name": "CalculiX",
+      "version": "2.24",
+      "pin": "313194ffe7e2e883ca8efb32a934f41fb747ab206c05f248afa65f34c111ed0e",
+      "libraries": {
+        "ccx/lib/libarpack.so.2": "84021d8767785866cf547f832bb3564613efed32f3e3921f52d1a805ab650fb8",
+        "ccx/lib/libblas.so.3": "5b50307ccdfbb3ff8de9285c17b79b8f8f69f7680e9357dff6bacbec5a035297",
+        "ccx/lib/libgcc_s.so.1": "2bd1552c47799ef67e701e81d4383061fd76059868e446e63560f0dd0d5ec14e",
+        "ccx/lib/libgfortran.so.5": "59811b6f7cff9cc414fcca4f5c29deaed251d410a2384602f323cf011a845877",
+        "ccx/lib/libgomp.so.1": "f9a9ad78a8dc39c0e90a265ffa551fae6c92a40f360889b44a7e141f9a2adfb1",
+        "ccx/lib/liblapack.so.3": "379e77b455f3b66fed1b74b8a4aad43b72d1398521a25e07a0addf953d17f41b",
+        "ccx/lib/libopenblas.so.0": "234bd1960ceeed3c44b275ba10583407ed7b9760d45d33d743420f70c46a0745",
+        "ccx/lib/libquadmath.so.0": "8c3e12967a5e6dccb0dc2a2b92f415d76ab2b90bea645eb5ec8a01531d01cefb"
+      },
+      "wheel": "4076a948ce22625330d1413d4982e22b5c69fc2f0f7951f5df64c778cf54108c",
+      "wrapper": "m2-assets/ccx/run-ccx",
+      "inventory": "m2-assets/SHA256SUMS",
+      "ccx": "2.24",
+      "gmsh": "4.15.2",
+      "glibc": "2.36",
+      "threads": 1,
+      "timeout": 1800,
+      "inventory_hash": "584928b9f1f634d213ee9fefd145f73fbd968ee65aed476d893f1f73cebffffc",
+      "wrapper_hash": "7c2c689c1226e18343232c63abf615d1c02ea76dfb60c142b44b80bc065db66e"
+    },
+    {
+      "name": "OpenModelica",
+      "version": "v1.28.0-dev.beta.2+cmake",
+      "pin": "7fbcc6a4d63cca3321da32fd13a4d40c86de8faa8bb5303ad43985cd67ede1df",
+      "fmpy": "0.3.22",
+      "fmi": "2.0"
+    }
+  ],
+  "assumptions": [
+    "Screening covers only declared policy names and aliases.",
+    "PASS applies only to checks listed as run.",
+    "Local verified ll_chamber, isolated. Fully fixed flange underside.",
+    "Linear isotropic steel E 193.0 GPa, nu 0.3 per fixture params.py.",
+    "Pressure on atmosphere faces only. Quadratic tetrahedra, minimum size max/6, curvature 12."
+  ],
+  "results": {
+    "residuals": [],
+    "geometry": {
+      "bed top": 0.0,
+      "bed underside": -20.0,
+      "ll lowest Z": 0.0,
+      "ll_chamber to bed": 0.0,
+      "rie lowest Z": 0.0,
+      "rie_vessel to bed": 0.0,
+      "ma lowest Z": 0.0,
+      "ma_base to bed": 0.0,
+      "ll_chamber min X": -285.0,
+      "ll_chamber max X": -95.0,
+      "ll_chamber min Y": -108.0000001,
+      "ll_chamber max Y": 95.0,
+      "ll_pedestal min X": -210.0,
+      "ll_pedestal max X": -170.0,
+      "ll_pedestal min Y": -20.0,
+      "ll_pedestal max Y": 20.0,
+      "rie_vessel min X": -75.0,
+      "rie_vessel max X": 75.0,
+      "rie_vessel min Y": -88.0000001,
+      "rie_vessel max Y": 75.0,
+      "rie_door min X": -75.0,
+      "rie_door max X": 75.0,
+      "rie_door min Y": -75.0,
+      "rie_door max Y": 75.0,
+      "rie_window min X": 16.0,
+      "rie_window max X": 54.0,
+      "rie_window min Y": -19.0,
+      "rie_window max Y": 19.0,
+      "rie_electrode_lower min X": -30.0,
+      "rie_electrode_lower max X": 30.0,
+      "rie_electrode_lower min Y": -30.0,
+      "rie_electrode_lower max Y": 30.0,
+      "rie_electrode_upper min X": -40.0,
+      "rie_electrode_upper max X": 40.0,
+      "rie_electrode_upper min Y": -40.0,
+      "rie_electrode_upper max Y": 40.0,
+      "rie_insulator min X": -40.0,
+      "rie_insulator max X": 40.0,
+      "rie_insulator min Y": -40.0,
+      "rie_insulator max Y": 40.0,
+      "rie_post_0 min X": 31.0,
+      "rie_post_0 max X": 39.0,
+      "rie_post_0 min Y": -4.0,
+      "rie_post_0 max Y": 4.0,
+      "rie_post_1 min X": -21.5,
+      "rie_post_1 max X": -13.5,
+      "rie_post_1 min Y": 26.310889132455,
+      "rie_post_1 max Y": 34.310889132455,
+      "rie_post_2 min X": -21.5,
+      "rie_post_2 max X": -13.5,
+      "rie_post_2 min Y": -34.31088913245,
+      "rie_post_2 max Y": -26.31088913245,
+      "ma_base min X": 115.0,
+      "ma_base max X": 265.0,
+      "ma_base min Y": -100.0,
+      "ma_base max Y": 100.0,
+      "ma_column min X": 170.0,
+      "ma_column max X": 210.0,
+      "ma_column min Y": 50.0,
+      "ma_column max Y": 90.0,
+      "ma_chuck_stage min X": 167.5,
+      "ma_chuck_stage max X": 212.5,
+      "ma_chuck_stage min Y": -22.5,
+      "ma_chuck_stage max Y": 22.5,
+      "ma_bearing_stub min X": 182.0,
+      "ma_bearing_stub max X": 198.0,
+      "ma_bearing_stub min Y": -8.0,
+      "ma_bearing_stub max Y": 8.0,
+      "ma_chuck min X": 174.0,
+      "ma_chuck max X": 206.0,
+      "ma_chuck min Y": -16.0,
+      "ma_chuck max Y": 16.0,
+      "ma_wafer min X": 183.75,
+      "ma_wafer max X": 196.25,
+      "ma_wafer min Y": -6.25,
+      "ma_wafer max Y": 6.25,
+      "ma_mask min X": 177.3,
+      "ma_mask max X": 202.70000000000002,
+      "ma_mask min Y": -12.7,
+      "ma_mask max Y": 12.7,
+      "ma_mask_holder min X": 167.5,
+      "ma_mask_holder max X": 212.5,
+      "ma_mask_holder min Y": -22.5,
+      "ma_mask_holder max Y": 22.5,
+      "ma_z_stage min X": 165.0,
+      "ma_z_stage max X": 215.0,
+      "ma_z_stage min Y": 20.0,
+      "ma_z_stage max Y": 50.0,
+      "ma_lamp_head min X": 145.0,
+      "ma_lamp_head max X": 235.0,
+      "ma_lamp_head min Y": -45.0,
+      "ma_lamp_head max Y": 50.0,
+      "ma_fresnel min X": 145.0,
+      "ma_fresnel max X": 235.0,
+      "ma_fresnel min Y": -45.0,
+      "ma_fresnel max Y": 45.0,
+      "ma_microscope_0 min X": 134.0,
+      "ma_microscope_0 max X": 156.0,
+      "ma_microscope_0 min Y": -11.0,
+      "ma_microscope_0 max Y": 11.0,
+      "ma_microscope_1 min X": 224.0,
+      "ma_microscope_1 max X": 246.0,
+      "ma_microscope_1 min Y": -11.0,
+      "ma_microscope_1 max Y": 11.0,
+      "ll to rie X gap": 20.0,
+      "rie to ma X gap": 40.0,
+      "aligner_wafer": 60.5,
+      "aligner_fresnel": 237.0,
+      "loadlock_wafer": 44.0,
+      "loadlock_gate": 178.0,
+      "rie_wafer": 34.0,
+      "rie_door_seat": 120.0000001,
+      "rie_door_top": 132.0,
+      "rie_door underside": 120.0
+    },
+    "geometry_basis": {
+      "frame": "Bed coordinates in mm, nominal STEP geometry only",
+      "source": "tests/fixtures/ol-000-001/reference/test_assembly.py",
+      "dimension_mm": 0.01,
+      "overlap_mm3": 1e-06,
+      "probe_radius_reduction_mm": 0.5,
+      "assertions": [
+        "test_modules_seated_on_bed:84,87-88",
+        "test_bed_envelope_contains_modules:96-99",
+        "test_module_gaps_meet_clearance:111",
+        "test_bed_mount_holes_match_modules:139-141,151-153",
+        "test_transfer_planes_match_placed_geometry:163-178",
+        "test_no_cross_module_interference:124",
+        "test_track_corridor_clear:194",
+        "test_port_access_columns_clear:212,215",
+        "test_exposure_volume_clear:230"
+      ]
+    },
+    "quantities": {
+      "Euler/6": {
+        "value": 430.5455,
+        "units": "1"
+      },
+      "vacuum/12": {
+        "value": 4716.49,
+        "units": "1"
+      },
+      "vacuum/12/critical_MPa": {
+        "value": 477.89834924999997,
+        "units": "MPa"
+      },
+      "vacuum/12/factor": {
+        "value": 4716.49,
+        "units": "1"
+      },
+      "vacuum/8": {
+        "value": 4681.585,
+        "units": "1"
+      },
+      "vacuum/8/critical_MPa": {
+        "value": 474.361600125,
+        "units": "MPa"
+      },
+      "vacuum/8/factor": {
+        "value": 4681.585,
+        "units": "1"
+      },
+      "vacuum/6": {
+        "value": 4664.123,
+        "units": "1"
+      },
+      "vacuum/6/critical_MPa": {
+        "value": 472.5922629749999,
+        "units": "MPa"
+      },
+      "vacuum/6/factor": {
+        "value": 4664.123,
+        "units": "1"
+      }
+    },
+    "uncertainty": {
+      "Euler/6": {
+        "lower": 430.5455,
+        "upper": 431.7951925476594,
+        "observations": [
+          430.5455,
+          431.7951925476594
+        ],
+        "method": "analytic comparison",
+        "support": [
+          "e48988f3-bbad-44af-9632-45c261d878ae",
+          "m2-assets/reference/test_fem.py cantilever"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/12": {
+        "lower": 4681.585,
+        "upper": 4716.49,
+        "observations": [
+          4716.49,
+          4681.585
+        ],
+        "method": "adjacent mesh",
+        "support": [
+          "9cbd8410-df5c-458d-8bed-9bd319ba1783",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/12/critical_MPa": {
+        "lower": 474.361600125,
+        "upper": 477.89834924999997,
+        "observations": [
+          477.89834924999997,
+          474.361600125
+        ],
+        "method": "pressure propagation",
+        "support": [
+          "9cbd8410-df5c-458d-8bed-9bd319ba1783",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/12/factor": {
+        "lower": 4681.585,
+        "upper": 4716.49,
+        "observations": [
+          4716.49,
+          4681.585
+        ],
+        "method": "margin propagation",
+        "support": [
+          "9cbd8410-df5c-458d-8bed-9bd319ba1783",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/8": {
+        "lower": 4664.123,
+        "upper": 4681.585,
+        "observations": [
+          4681.585,
+          4664.123
+        ],
+        "method": "adjacent mesh",
+        "support": [
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f",
+          "229eb273-bb49-45ac-a0b1-b299e87f304b"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/8/critical_MPa": {
+        "lower": 472.5922629749999,
+        "upper": 474.361600125,
+        "observations": [
+          474.361600125,
+          472.5922629749999
+        ],
+        "method": "pressure propagation",
+        "support": [
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f",
+          "229eb273-bb49-45ac-a0b1-b299e87f304b"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/8/factor": {
+        "lower": 4664.123,
+        "upper": 4681.585,
+        "observations": [
+          4681.585,
+          4664.123
+        ],
+        "method": "margin propagation",
+        "support": [
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f",
+          "229eb273-bb49-45ac-a0b1-b299e87f304b"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/6": {
+        "lower": 4664.123,
+        "upper": 4681.585,
+        "observations": [
+          4664.123,
+          4681.585
+        ],
+        "method": "adjacent mesh",
+        "support": [
+          "229eb273-bb49-45ac-a0b1-b299e87f304b",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/6/critical_MPa": {
+        "lower": 472.5922629749999,
+        "upper": 474.361600125,
+        "observations": [
+          472.5922629749999,
+          474.361600125
+        ],
+        "method": "pressure propagation",
+        "support": [
+          "229eb273-bb49-45ac-a0b1-b299e87f304b",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum/6/factor": {
+        "lower": 4664.123,
+        "upper": 4681.585,
+        "observations": [
+          4664.123,
+          4681.585
+        ],
+        "method": "margin propagation",
+        "support": [
+          "229eb273-bb49-45ac-a0b1-b299e87f304b",
+          "3b0e6496-75ea-4c82-9740-89629d4b4a5f"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      }
+    }
+  },
+  "gate": {
+    "verdict": "PASS",
+    "checks_run": [
+      "check_zero",
+      "assembly",
+      "interference",
+      "seating",
+      "envelope",
+      "mounting",
+      "transfer",
+      "access",
+      "interfaces and systems",
+      "solid validity",
+      "Euler regression",
+      "case vacuum",
+      "FMI build",
+      "FMI exchange 10",
+      "FMI exchange 20",
+      "FMI exchange 40",
+      "catalogue"
+    ],
+    "failures": [],
+    "skipped": {
+      "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
+      "unmodeled interfaces": "STEP cannot identify all wiring, media or hidden dependencies",
+      "measurement correlation": "No measured dataset",
+      "live pricing": "No live keys. Synthetic US/USD snapshot only."
+    },
+    "limits": [
+      "Novel failures can escape screening. Critical paths require physical build and test.",
+      "Process/device claims require empirical recipe-DOE evidence. No TCAD claim is made.",
+      "DIY buildability requires human judgment and DFM review.",
+      "Fit checks use static nominal geometry. Physical clearances require verification.",
+      "Identity uses exporter order and geometry signatures. Identical bodies retain export order. Mounting probes test nominal clearance, not thread engagement.",
+      "OL-000-001 assembly.py and reference/test_assembly.py for mounts, gaps and transfers. Additional domain links and operating states are explicit engineering assumptions for this fixture.",
+      "Static clearance references and declared state coverage only. No dynamic reachability or measured fault rates.",
+      "Nonlinear geometry excluded from linear analysis",
+      "Nonlinear material excluded from linear analysis",
+      "Contact excluded from linear analysis",
+      "Dynamics excluded from linear analysis",
+      "Numerical checks cannot detect wrong assumptions, failure mode, load path or missed physics.",
+      "Novel failures remain possible. Expert review and physical testing required on critical paths.",
+      "No TCAD prediction. Process claims require empirical data. DIY buildability needs human review.",
+      "Synthetic linear thermal expansion and proportional heater feedback. No fixture calibration, nonlinear effects or physical validation.",
+      "Only submitted purchased lines priced. No fabrication costs or ordering.",
+      "Wall seconds before final write {'check_zero': 5.309894913807511e-05, 'assembly': 0.4950270560220815, 'interference': 0.07324824901297688, 'seating': 0.002964349987450987, 'envelope': 0.0017498040106147528, 'mounting': 0.03468792303465307, 'transfer': 0.0023936450015753508, 'access': 0.03338687599170953, 'interfaces and systems': 0.25950679898960516, 'solid validity': 0.2107657020096667, 'e48988f3-bbad-44af-9632-45c261d878ae/pins': 0.09466416697250679, 'e48988f3-bbad-44af-9632-45c261d878ae/geometry': 0.0053504109964706, 'e48988f3-bbad-44af-9632-45c261d878ae/mesh': 0.11345464701298624, 'e48988f3-bbad-44af-9632-45c261d878ae/deck': 0.008985100022982806, 'e48988f3-bbad-44af-9632-45c261d878ae/solve': 0.6149151439894922, 'e48988f3-bbad-44af-9632-45c261d878ae/parse': 0.00020832900190725923, 'e48988f3-bbad-44af-9632-45c261d878ae/total': 0.8396581779816188, 'Euler regression': 0.8467278039897792, '9cbd8410-df5c-458d-8bed-9bd319ba1783/pins': 0.08148859103675932, '9cbd8410-df5c-458d-8bed-9bd319ba1783/geometry': 0.0345259919995442, '9cbd8410-df5c-458d-8bed-9bd319ba1783/mesh': 1.311250640952494, '9cbd8410-df5c-458d-8bed-9bd319ba1783/deck': 0.11503778101177886, '9cbd8410-df5c-458d-8bed-9bd319ba1783/solve': 15.695640777994413, '9cbd8410-df5c-458d-8bed-9bd319ba1783/parse': 0.0001032730215229094, '9cbd8410-df5c-458d-8bed-9bd319ba1783/total': 17.239859665976837, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/pins': 0.08935744903283194, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/geometry': 0.034035646996926516, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/mesh': 1.9229731090017594, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/deck': 0.16108884901041165, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/solve': 29.61814921500627, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/parse': 0.0001103150425478816, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/total': 31.82762451801682, '229eb273-bb49-45ac-a0b1-b299e87f304b/pins': 0.07859592599561438, '229eb273-bb49-45ac-a0b1-b299e87f304b/geometry': 0.03596834099153057, '229eb273-bb49-45ac-a0b1-b299e87f304b/mesh': 3.293843128019944, '229eb273-bb49-45ac-a0b1-b299e87f304b/deck': 0.24994742800481617, '229eb273-bb49-45ac-a0b1-b299e87f304b/solve': 66.98575591400731, '229eb273-bb49-45ac-a0b1-b299e87f304b/parse': 8.571898797526956e-05, '229eb273-bb49-45ac-a0b1-b299e87f304b/total': 70.64644560200395, 'case vacuum': 119.73833906499203, 'FMI build': 4.458094731031451, 'FMI exchange 10': 0.0015928110224194825, 'FMI exchange 20': 0.001396525010932237, 'FMI exchange 40': 0.0008746319799683988, 'catalogue': 0.00012815900845453143, 'total': 126.967646531004}. Counts {'parts': 26, 'bodies': 30, 'pairs': 435, 'culled': 394, 'candidates': 41, 'completed': 41, 'dimensions': 114, 'probes': 102, 'interfaces': 39, 'modes': 16, 'paths': 4, 'e48988f3-bbad-44af-9632-45c261d878ae/nodes': 4433, '9cbd8410-df5c-458d-8bed-9bd319ba1783/nodes': 54977, '3b0e6496-75ea-4c82-9740-89629d4b4a5f/nodes': 77269, '229eb273-bb49-45ac-a0b1-b299e87f304b/nodes': 116770, 'FMI steps 10': 10, 'FMI steps 20': 20, 'FMI steps 40': 40, 'checks': 17}"
+    ],
+    "final": true,
+    "feedback": [],
+    "disposition": "Declared checks passed. Expert review and physical testing remain pending."
+  },
+  "timings_s": {
+    "check_zero": 5.309894913807511e-05,
+    "assembly": 0.4950270560220815,
+    "interference": 0.07324824901297688,
+    "seating": 0.002964349987450987,
+    "envelope": 0.0017498040106147528,
+    "mounting": 0.03468792303465307,
+    "transfer": 0.0023936450015753508,
+    "access": 0.03338687599170953,
+    "interfaces and systems": 0.25950679898960516,
+    "solid validity": 0.2107657020096667,
+    "e48988f3-bbad-44af-9632-45c261d878ae/pins": 0.09466416697250679,
+    "e48988f3-bbad-44af-9632-45c261d878ae/geometry": 0.0053504109964706,
+    "e48988f3-bbad-44af-9632-45c261d878ae/mesh": 0.11345464701298624,
+    "e48988f3-bbad-44af-9632-45c261d878ae/deck": 0.008985100022982806,
+    "e48988f3-bbad-44af-9632-45c261d878ae/solve": 0.6149151439894922,
+    "e48988f3-bbad-44af-9632-45c261d878ae/parse": 0.00020832900190725923,
+    "e48988f3-bbad-44af-9632-45c261d878ae/total": 0.8396581779816188,
+    "Euler regression": 0.8467278039897792,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/pins": 0.08148859103675932,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/geometry": 0.0345259919995442,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/mesh": 1.311250640952494,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/deck": 0.11503778101177886,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/solve": 15.695640777994413,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/parse": 0.0001032730215229094,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/total": 17.239859665976837,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/pins": 0.08935744903283194,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/geometry": 0.034035646996926516,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/mesh": 1.9229731090017594,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/deck": 0.16108884901041165,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/solve": 29.61814921500627,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/parse": 0.0001103150425478816,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/total": 31.82762451801682,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/pins": 0.07859592599561438,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/geometry": 0.03596834099153057,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/mesh": 3.293843128019944,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/deck": 0.24994742800481617,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/solve": 66.98575591400731,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/parse": 8.571898797526956e-05,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/total": 70.64644560200395,
+    "case vacuum": 119.73833906499203,
+    "FMI build": 4.458094731031451,
+    "FMI exchange 10": 0.0015928110224194825,
+    "FMI exchange 20": 0.001396525010932237,
+    "FMI exchange 40": 0.0008746319799683988,
+    "catalogue": 0.00012815900845453143,
+    "total": 126.967646531004
+  },
+  "counts": {
+    "parts": 26,
+    "bodies": 30,
+    "pairs": 435,
+    "culled": 394,
+    "candidates": 41,
+    "completed": 41,
+    "dimensions": 114,
+    "probes": 102,
+    "interfaces": 39,
+    "modes": 16,
+    "paths": 4,
+    "e48988f3-bbad-44af-9632-45c261d878ae/nodes": 4433,
+    "9cbd8410-df5c-458d-8bed-9bd319ba1783/nodes": 54977,
+    "3b0e6496-75ea-4c82-9740-89629d4b4a5f/nodes": 77269,
+    "229eb273-bb49-45ac-a0b1-b299e87f304b/nodes": 116770,
+    "FMI steps 10": 10,
+    "FMI steps 20": 20,
+    "FMI steps 40": 40,
+    "checks": 17
+  },
+  "findings": [],
+  "fem": {
+    "parent": null,
+    "children": [
+      "e48988f3-bbad-44af-9632-45c261d878ae",
+      "9cbd8410-df5c-458d-8bed-9bd319ba1783",
+      "3b0e6496-75ea-4c82-9740-89629d4b4a5f",
+      "229eb273-bb49-45ac-a0b1-b299e87f304b"
+    ],
+    "state": "complete",
+    "history": {
+      "Euler": [
+        {
+          "job": "e48988f3-bbad-44af-9632-45c261d878ae",
+          "length": 6,
+          "nodes": 4433,
+          "elements": 2356,
+          "quantity": "Euler/6",
+          "deck_sha256": "1803d3c9b96c8f1edbb29dd6fc4729d7d53742010a67782fd7403b1489f8c755",
+          "units": "1"
+        }
+      ],
+      "vacuum": [
+        {
+          "job": "9cbd8410-df5c-458d-8bed-9bd319ba1783",
+          "length": 12,
+          "nodes": 54977,
+          "elements": 30427,
+          "quantity": "vacuum/12",
+          "deck_sha256": "584110b9c59595a93c9b35ead2186fcc5b3a08dae990cddea2c66edaa4c7d77c",
+          "units": "1"
+        },
+        {
+          "job": "3b0e6496-75ea-4c82-9740-89629d4b4a5f",
+          "length": 8,
+          "nodes": 77269,
+          "elements": 43440,
+          "quantity": "vacuum/8",
+          "deck_sha256": "5fac7b5d91821770b2fc6ca596e057f4a6abd2ff69cf190820bf20182b24392a",
+          "units": "1"
+        },
+        {
+          "job": "229eb273-bb49-45ac-a0b1-b299e87f304b",
+          "length": 6,
+          "nodes": 116770,
+          "elements": 67212,
+          "quantity": "vacuum/6",
+          "deck_sha256": "b7ce2ded8133c9d7b398a7acfbd3d0f4fa28776bda92437eeaf6e9099a15c6fd",
+          "units": "1"
+        }
+      ]
+    },
+    "credibility": {
+      "Euler": {
+        "regime": "buckling",
+        "criticality": "pipeline verification",
+        "decision": "first positive multiplier",
+        "policy": "M2-v0",
+        "policy_hash": "518abbafd27e4a4bc42f5f5df67ad392e6695f9033d2e7ea480f5b36ce43d5e3",
+        "source": "m2-assets/reference/design-verification-procedure.md \u00a7\u00a71,3,6,8 and docs/m2-handoff.md \u00a72",
+        "evidence": {
+          "name": "Euler",
+          "current": true,
+          "job": "e48988f3-bbad-44af-9632-45c261d878ae",
+          "target": 431.7951925476594,
+          "quantity": "Euler/6",
+          "deviation": -0.002894178928408157,
+          "passed": true,
+          "specification": {
+            "source": "m2-assets/reference/test_fem.py cantilever",
+            "width": 20,
+            "height": 200,
+            "E": 210000,
+            "nu": 0.3,
+            "pressure": 1,
+            "length": 6,
+            "nev": 3,
+            "threshold": 0.02
+          }
+        },
+        "correlation": "uncorrelated pending measurements",
+        "status": "numerically checked",
+        "reasons": [],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      },
+      "vacuum": {
+        "regime": "buckling",
+        "criticality": "critical vacuum boundary",
+        "decision": "first positive multiplier",
+        "policy": "M2-v0",
+        "policy_hash": "518abbafd27e4a4bc42f5f5df67ad392e6695f9033d2e7ea480f5b36ce43d5e3",
+        "source": "m2-assets/reference/design-verification-procedure.md \u00a7\u00a71,3,6,8 and docs/m2-handoff.md \u00a72",
+        "evidence": {
+          "name": "Euler",
+          "current": true,
+          "job": "e48988f3-bbad-44af-9632-45c261d878ae",
+          "target": 431.7951925476594,
+          "quantity": "Euler/6",
+          "deviation": -0.002894178928408157,
+          "passed": true,
+          "specification": {
+            "source": "m2-assets/reference/test_fem.py cantilever",
+            "width": 20,
+            "height": 200,
+            "E": 210000,
+            "nu": 0.3,
+            "pressure": 1,
+            "length": 6,
+            "nev": 3,
+            "threshold": 0.02
+          }
+        },
+        "correlation": "uncorrelated pending measurements",
+        "status": "numerically checked",
+        "reasons": [],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty.",
+        "floor": 3,
+        "reference_MPa": 0.101325,
+        "allowable_mm": null,
+        "change": 0.0037438978345983682,
+        "threshold": 0.01
+      }
+    },
+    "artifacts": {
+      "e48988f3-bbad-44af-9632-45c261d878ae": {
+        "mesh": {
+          "order": 2,
+          "min_mm": 1.0,
+          "max_mm": 6,
+          "curvature": 0
+        },
+        "faces": {
+          "tip": 44
+        },
+        "permutation": [
+          5,
+          6,
+          7,
+          8,
+          10,
+          9
+        ],
+        "deck_sha256": "1803d3c9b96c8f1edbb29dd6fc4729d7d53742010a67782fd7403b1489f8c755",
+        "raw": "manifests/runs/m6/e48988f3-bbad-44af-9632-45c261d878ae/ccx/job.dat",
+        "raw_sha256": "98a72ce41a93a3af388cec2d569cdf27721a53b6fb32077505ec882df3ff8e80"
+      },
+      "9cbd8410-df5c-458d-8bed-9bd319ba1783": {
+        "mesh": {
+          "order": 2,
+          "min_mm": 2.0,
+          "max_mm": 12,
+          "curvature": 12
+        },
+        "faces": {
+          "atmosphere": 8805,
+          "mount": 3368,
+          "bore": 1237,
+          "floor_passage": 112,
+          "floor_top": 304,
+          "flange_under_cavity": 266,
+          "gate_bore": 55,
+          "pump_bore": 239
+        },
+        "permutation": [
+          5,
+          6,
+          7,
+          8,
+          10,
+          9
+        ],
+        "deck_sha256": "584110b9c59595a93c9b35ead2186fcc5b3a08dae990cddea2c66edaa4c7d77c",
+        "raw": "manifests/runs/m6/9cbd8410-df5c-458d-8bed-9bd319ba1783/ccx/job.dat",
+        "raw_sha256": "6ed37e8edd360546e16fb7ce525f6b1ade6e3bfcff1353b275669f1141baf138"
+      },
+      "3b0e6496-75ea-4c82-9740-89629d4b4a5f": {
+        "mesh": {
+          "order": 2,
+          "min_mm": 1.3333333333333333,
+          "max_mm": 8,
+          "curvature": 12
+        },
+        "faces": {
+          "atmosphere": 11733,
+          "mount": 4051,
+          "bore": 2310,
+          "floor_passage": 112,
+          "floor_top": 510,
+          "flange_under_cavity": 446,
+          "gate_bore": 55,
+          "pump_bore": 239
+        },
+        "permutation": [
+          5,
+          6,
+          7,
+          8,
+          10,
+          9
+        ],
+        "deck_sha256": "5fac7b5d91821770b2fc6ca596e057f4a6abd2ff69cf190820bf20182b24392a",
+        "raw": "manifests/runs/m6/3b0e6496-75ea-4c82-9740-89629d4b4a5f/ccx/job.dat",
+        "raw_sha256": "23b9b8914269a383528e58f09e24df0e7d95cf33edcd051cbaf52aca170edd22"
+      },
+      "229eb273-bb49-45ac-a0b1-b299e87f304b": {
+        "mesh": {
+          "order": 2,
+          "min_mm": 1.0,
+          "max_mm": 6,
+          "curvature": 12
+        },
+        "faces": {
+          "atmosphere": 16663,
+          "mount": 5144,
+          "bore": 3695,
+          "floor_top": 787,
+          "flange_under_cavity": 733,
+          "floor_passage": 146,
+          "pump_bore": 300,
+          "gate_bore": 106
+        },
+        "permutation": [
+          5,
+          6,
+          7,
+          8,
+          10,
+          9
+        ],
+        "deck_sha256": "b7ce2ded8133c9d7b398a7acfbd3d0f4fa28776bda92437eeaf6e9099a15c6fd",
+        "raw": "manifests/runs/m6/229eb273-bb49-45ac-a0b1-b299e87f304b/ccx/job.dat",
+        "raw_sha256": "652b11a6c31f43b3a97acfca14a9394832a8e1a79c7dd4ba9a04b3cb345157cc"
+      }
+    },
+    "final": true,
+    "request": {
+      "revision": "Astra-mask-gap-B",
+      "author": "RealityCAD automated verification",
+      "criticality": "critical vacuum boundary",
+      "solid": "ll_chamber",
+      "frame": "local-mm",
+      "step_sha256": "7ff77811188d5444163e8a3d8782419c2a04892c60b2374301844dde8d250db1",
+      "cases": [
+        {
+          "name": "vacuum",
+          "regime": "buckling",
+          "lengths_mm": [
+            12,
+            8,
+            6
+          ]
+        }
+      ]
+    },
+    "nominated": true,
+    "note": {
+      "path": "baba8eb9-8276-4fe6-9d30-827a025e7b29.md",
+      "sha256": "82005104f3f478ed857753bdc84fd8bdf95631765983266a4e40c79303cb7b8b"
+    }
+  },
+  "contract": "ol-000-001",
+  "systems": {
+    "physical": {
+      "ll_mount": [
+        "bed",
+        "ll_chamber",
+        "mechanical",
+        "mounting"
+      ],
+      "ma_mount": [
+        "bed",
+        "ma_base",
+        "mechanical",
+        "mounting"
+      ],
+      "rie_seat": [
+        "bed",
+        "rie_vessel",
+        "mechanical",
+        "seating"
+      ],
+      "ll_gap": [
+        "ll_chamber",
+        "rie_vessel",
+        "mechanical",
+        "envelope"
+      ],
+      "rie_gap": [
+        "rie_vessel",
+        "ma_base",
+        "mechanical",
+        "envelope"
+      ],
+      "ll_transfer": [
+        "ll_chamber",
+        "ll_pedestal",
+        "vacuum",
+        "transfer"
+      ],
+      "rie_transfer": [
+        "rie_door",
+        "rie_electrode_lower",
+        "vacuum",
+        "transfer"
+      ],
+      "ma_transfer": [
+        "track_rail",
+        "ma_wafer",
+        "mechanical",
+        "transfer"
+      ],
+      "exposure": [
+        "ma_fresnel",
+        "ma_wafer",
+        "optical",
+        "access"
+      ],
+      "inlet": [
+        "rie_door",
+        "rie_vessel",
+        "fluidic",
+        "access"
+      ],
+      "isolation": [
+        "rie_insulator",
+        "rie_electrode_lower",
+        "electrical",
+        "interference"
+      ],
+      "conduction": [
+        "ma_wafer",
+        "ma_chuck",
+        "thermal",
+        "interference"
+      ],
+      "contact/bed/ll_chamber": [
+        "bed",
+        "ll_chamber",
+        "mechanical",
+        "interference"
+      ],
+      "contact/bed/ma_base": [
+        "bed",
+        "ma_base",
+        "mechanical",
+        "interference"
+      ],
+      "contact/bed/rie_vessel": [
+        "bed",
+        "rie_vessel",
+        "mechanical",
+        "interference"
+      ],
+      "contact/bed/track_rail": [
+        "bed",
+        "track_rail",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ll_chamber/ll_pedestal": [
+        "ll_chamber",
+        "ll_pedestal",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_base/ma_chuck_stage": [
+        "ma_base",
+        "ma_chuck_stage",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_base/ma_column": [
+        "ma_base",
+        "ma_column",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_base/ma_microscope_0": [
+        "ma_base",
+        "ma_microscope_0",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_base/ma_microscope_1": [
+        "ma_base",
+        "ma_microscope_1",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_bearing_stub/ma_chuck": [
+        "ma_bearing_stub",
+        "ma_chuck",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_bearing_stub/ma_chuck_stage": [
+        "ma_bearing_stub",
+        "ma_chuck_stage",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_chuck/ma_wafer": [
+        "ma_chuck",
+        "ma_wafer",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_column/ma_lamp_head": [
+        "ma_column",
+        "ma_lamp_head",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_column/ma_z_stage": [
+        "ma_column",
+        "ma_z_stage",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_fresnel/ma_lamp_head": [
+        "ma_fresnel",
+        "ma_lamp_head",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_mask/ma_mask_holder": [
+        "ma_mask",
+        "ma_mask_holder",
+        "mechanical",
+        "interference"
+      ],
+      "contact/ma_mask_holder/ma_z_stage": [
+        "ma_mask_holder",
+        "ma_z_stage",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_door/rie_vessel": [
+        "rie_door",
+        "rie_vessel",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_door/rie_window": [
+        "rie_door",
+        "rie_window",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_electrode_lower/rie_insulator": [
+        "rie_electrode_lower",
+        "rie_insulator",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_electrode_upper/rie_post_0": [
+        "rie_electrode_upper",
+        "rie_post_0",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_electrode_upper/rie_post_1": [
+        "rie_electrode_upper",
+        "rie_post_1",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_electrode_upper/rie_post_2": [
+        "rie_electrode_upper",
+        "rie_post_2",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_insulator/rie_post_0": [
+        "rie_insulator",
+        "rie_post_0",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_insulator/rie_post_1": [
+        "rie_insulator",
+        "rie_post_1",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_insulator/rie_post_2": [
+        "rie_insulator",
+        "rie_post_2",
+        "mechanical",
+        "interference"
+      ],
+      "contact/rie_insulator/rie_vessel": [
+        "rie_insulator",
+        "rie_vessel",
+        "mechanical",
+        "interference"
+      ]
+    },
+    "states": [
+      "off/park/closed/normal",
+      "off/park/closed/pump_loss",
+      "off/park/open/normal",
+      "off/park/open/pump_loss",
+      "off/transfer/closed/normal",
+      "off/transfer/closed/pump_loss",
+      "off/transfer/open/normal",
+      "off/transfer/open/pump_loss",
+      "on/park/closed/normal",
+      "on/park/closed/pump_loss",
+      "on/park/open/normal",
+      "on/park/open/pump_loss",
+      "on/transfer/closed/normal",
+      "on/transfer/closed/pump_loss",
+      "on/transfer/open/normal",
+      "on/transfer/open/pump_loss"
+    ],
+    "paths": [
+      {
+        "origin": "bed",
+        "path": [
+          [
+            "ll_mount",
+            "mount offset",
+            "ll_chamber"
+          ],
+          [
+            "ll_transfer",
+            "transfer misalignment",
+            "ll_pedestal"
+          ]
+        ],
+        "event": "wafer transfer blocked"
+      },
+      {
+        "origin": "bed",
+        "path": [
+          [
+            "rie_seat",
+            "lost seating",
+            "rie_vessel"
+          ],
+          [
+            "inlet",
+            "seal loss",
+            "rie_door"
+          ]
+        ],
+        "event": "vacuum boundary lost"
+      },
+      {
+        "origin": "ll_chamber",
+        "path": [
+          [
+            "ll_transfer",
+            "transfer misalignment",
+            "ll_pedestal"
+          ]
+        ],
+        "event": "wafer transfer blocked"
+      },
+      {
+        "origin": "rie_vessel",
+        "path": [
+          [
+            "inlet",
+            "seal loss",
+            "rie_door"
+          ]
+        ],
+        "event": "vacuum boundary lost"
+      }
+    ]
+  },
+  "coupling": {
+    "results": {
+      "quantities": {
+        "rise/10": {
+          "value": 0.9474347700963669,
+          "units": "K"
+        },
+        "rise/20": {
+          "value": 0.947239906286464,
+          "units": "K"
+        },
+        "rise/40": {
+          "value": 0.9471173753891031,
+          "units": "K"
+        },
+        "rise": {
+          "value": 0.9471173753891031,
+          "units": "K"
+        },
+        "force/10": {
+          "value": 0.9474347700963669,
+          "units": "N"
+        },
+        "force/20": {
+          "value": 0.947239906286464,
+          "units": "N"
+        },
+        "force/40": {
+          "value": 0.9471173753891032,
+          "units": "N"
+        },
+        "force": {
+          "value": 0.9471173753891032,
+          "units": "N"
+        }
+      },
+      "uncertainty": {
+        "rise/10": {
+          "lower": 0.947239906286464,
+          "upper": 0.9474347700963669,
+          "observations": [
+            0.9474347700963669,
+            0.947239906286464
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            10,
+            20
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "rise/20": {
+          "lower": 0.9471173753891031,
+          "upper": 0.947239906286464,
+          "observations": [
+            0.947239906286464,
+            0.9471173753891031
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            20,
+            40
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "rise/40": {
+          "lower": 0.9471173753891031,
+          "upper": 0.947239906286464,
+          "observations": [
+            0.9471173753891031,
+            0.947239906286464
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            40,
+            20
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "rise": {
+          "lower": 0.9469624063951979,
+          "upper": 0.9471173753891031,
+          "observations": [
+            0.9471173753891031,
+            0.9469624063951979
+          ],
+          "method": "analytic comparison",
+          "support": [
+            "Heat.mo",
+            "Spring.mo"
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "force/10": {
+          "lower": 0.947239906286464,
+          "upper": 0.9474347700963669,
+          "observations": [
+            0.9474347700963669,
+            0.947239906286464
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            10,
+            20
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "force/20": {
+          "lower": 0.9471173753891032,
+          "upper": 0.947239906286464,
+          "observations": [
+            0.947239906286464,
+            0.9471173753891032
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            20,
+            40
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "force/40": {
+          "lower": 0.9471173753891032,
+          "upper": 0.947239906286464,
+          "observations": [
+            0.9471173753891032,
+            0.947239906286464
+          ],
+          "method": "adjacent communication steps",
+          "support": [
+            40,
+            20
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        },
+        "force": {
+          "lower": 0.9469624063951979,
+          "upper": 0.9471173753891032,
+          "observations": [
+            0.9471173753891032,
+            0.9469624063951979
+          ],
+          "method": "analytic comparison",
+          "support": [
+            "Heat.mo",
+            "Spring.mo"
+          ],
+          "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+        }
+      }
+    },
+    "policy": {
+      "version": "v1.28.0-dev.beta.2+cmake",
+      "pins": {
+        "usr/bin/omc": "7fbcc6a4d63cca3321da32fd13a4d40c86de8faa8bb5303ad43985cd67ede1df",
+        "usr/bin/gcc-12": "75e997ec62297a6484f491bae28ab0ccb489daba23e398fd10fe68e9e6f0def8",
+        "usr/lib/x86_64-linux-gnu/omc/libOpenModelicaCompiler.so": "bb567bdd998e01114de8944f9e5f921ded1d509e0cb0d7fbc2e9f982d987087a",
+        "usr/lib/x86_64-linux-gnu/omc/libSimulationRuntimeFMI.a": "a2e7b83641db3baedac05fb731e792eb3bc64c8c36dc1c549ec0fa12b070d012"
+      },
+      "fmpy": "0.3.22",
+      "cmake": "4.5.1",
+      "steps": [
+        10,
+        20,
+        40
+      ],
+      "duration_s": 1,
+      "source": "Synthetic benchmark defined by Heat.mo and Spring.mo. FMI 2.0 co-simulation. Refinement criterion from src/validate/policy.json."
+    },
+    "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty.",
+    "correlation": "uncorrelated",
+    "status": "numerically checked"
+  },
+  "catalogue": {
+    "lines": [
+      {
+        "requested": "DEMO-SENSOR",
+        "quantity": 2,
+        "selected": {
+          "mpn": "TEST-1",
+          "sku": "TEST-1-ND",
+          "stock": 7,
+          "unit_usd": "1.25",
+          "quantity": 2,
+          "total_usd": "2.50"
+        },
+        "available": [
+          {
+            "mpn": "TEST-1",
+            "sku": "TEST-1-ND",
+            "stock": 7,
+            "unit_usd": "1.25",
+            "quantity": 2,
+            "total_usd": "2.50"
+          }
+        ]
+      }
+    ],
+    "source": "/workspace/tests/fixtures/digikey/search.json",
+    "synthetic": true,
+    "quoted_subtotal_usd": "2.50"
+  }
+}
