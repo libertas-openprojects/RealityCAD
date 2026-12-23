@@ -19,7 +19,10 @@ def parse(path, case, probe=None):
         if modes != sorted(modes) or modes[0]<=0:
             raise ValueError("nonpositive or unordered modes")
         return modes
-    header,row = [s for s in text.splitlines() if s.strip()]
+    lines = [s for s in text.splitlines() if s.strip()]
+    if " ".join(lines[:2]).split() == ["S","T","E","P","1","INCREMENT","1"]:
+        lines = lines[2:]
+    header,row = lines
     node,*values = row.split()
     if ("displacements (vx,vy,vz) for set PROBE" not in header or int(node)!=probe
             or len(values)!=3 or not all(math.isfinite(float(v)) for v in values)
