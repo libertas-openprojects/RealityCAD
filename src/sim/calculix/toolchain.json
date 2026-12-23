@@ -1,0 +1,11 @@
+{
+  "wrapper": "m2-assets/ccx/run-ccx",
+  "inventory": "m2-assets/SHA256SUMS",
+  "ccx": "2.24",
+  "gmsh": "4.15.2",
+  "glibc": "2.36",
+  "threads": 1,
+  "timeout": 1800,
+  "inventory_hash": "584928b9f1f634d213ee9fefd145f73fbd968ee65aed476d893f1f73cebffffc",
+  "wrapper_hash": "7c2c689c1226e18343232c63abf615d1c02ea76dfb60c142b44b80bc065db66e"
+}
