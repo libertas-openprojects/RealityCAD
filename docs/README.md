@@ -262,3 +262,22 @@ do not reconstruct historical accidents. The parent records detection as
 PASS only if the child gate fails with each expected finding. The conditions
 in the systems example are contract assumptions, without measured seal
 qualification or evidence of real controller timing.
+
+## M5 thermal and structural co-simulation
+
+After M2 setup, install the current requirements and run
+`python scripts/stage_fmi.py` from the repository root. The script
+downloads the [pinned packages](../src/sim/fmi/pins.json) on first use and
+verifies the cached archives on repeat runs. It extracts the OpenModelica
+and Debian compiler packages into the project venv. Q2 remains staged
+artifacts with runtime hashes and pinned Python dependencies.
+
+Run `python -m src.sim.fmi` for the standalone synthetic benchmark.
+OpenModelica exports [Heat](../src/sim/fmi/Heat.mo) and
+[Spring](../src/sim/fmi/Spring.mo) as FMI 2.0 co-simulation units.
+FMPy exchanges temperature rise and reaction force with explicit feedback.
+The force signal reduces heater power through a proportional controller.
+The benchmark compares successive communication intervals and the analytic
+solution of the combined linear model. The [fixture policy](../src/sim/fmi/policy.json)
+defines the synthetic schedule and runtime pins. This exercise checks the
+coupling implementation. It supplies no calibrated assembly prediction.

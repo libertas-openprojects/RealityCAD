@@ -1,0 +1,110 @@
+{
+  "binutils-x86-64-linux-gnu": [
+    "https://deb.debian.org/debian/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.40-2_amd64.deb",
+    "2d7ea8a570d768224d7f2424abbe6f373d2154865a1fa7f56c80d43ecf492521"
+  ],
+  "cpp-12": [
+    "https://deb.debian.org/debian/pool/main/g/gcc-12/cpp-12_12.2.0-14+deb12u1_amd64.deb",
+    "fedbb98e877adde83c983c6071537ea25ac52b277ac6e4637d85025949ca1454"
+  ],
+  "gcc-12": [
+    "https://deb.debian.org/debian/pool/main/g/gcc-12/gcc-12_12.2.0-14+deb12u1_amd64.deb",
+    "b46f33cc2ec245e435e043807038cecf4b201ef004800e9dfc1455240360e49d"
+  ],
+  "libaec0": [
+    "https://deb.debian.org/debian/pool/main/liba/libaec/libaec0_1.0.6-1+b1_amd64.deb",
+    "8a403015309664cff739053569062eb99fa92646029191d056a587a3fabd1845"
+  ],
+  "libbinutils": [
+    "https://deb.debian.org/debian/pool/main/b/binutils/libbinutils_2.40-2_amd64.deb",
+    "fcf55b99e5f8a78f3c8ce9b6957f1024f394cf20c196b100d308a57e43547710"
+  ],
+  "libc6": [
+    "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.36-9+deb12u14_amd64.deb",
+    "ba4f88f73dbc3ae9055f3c20f4523bfdbaf1ad13ff95e258924f77d20b4fbedf"
+  ],
+  "libc6-dev": [
+    "https://deb.debian.org/debian/pool/main/g/glibc/libc6-dev_2.36-9+deb12u14_amd64.deb",
+    "0218fc2befcd784c1b0c6292c0a137ce89fad054efaa579ad083bee0f2c01aae"
+  ],
+  "libctf0": [
+    "https://deb.debian.org/debian/pool/main/b/binutils/libctf0_2.40-2_amd64.deb",
+    "3fb7b6f326be3fae4a87a3d33b9269bd06c1e4346a24bd737f265067e3b7427f"
+  ],
+  "libcurl4": [
+    "https://deb.debian.org/debian/pool/main/c/curl/libcurl4_7.88.1-10+deb12u15_amd64.deb",
+    "3042904de01f9c4fbdcf1452b8f81abedcf2b015f9b9deba109063322b5bd68b"
+  ],
+  "libgcc-12-dev": [
+    "https://deb.debian.org/debian/pool/main/g/gcc-12/libgcc-12-dev_12.2.0-14+deb12u1_amd64.deb",
+    "d720259380a84f2ffc6fe516eff5cbe9c8a005138e8d6a5748747ba4b3404a82"
+  ],
+  "libgcc-s1": [
+    "https://deb.debian.org/debian/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb",
+    "3016e62cb4b7cd8038822870601f5ed131befe942774d0f745622cc77d8a88f7"
+  ],
+  "libhdf5-103-1": [
+    "https://deb.debian.org/debian/pool/main/h/hdf5/libhdf5-103-1_1.10.8+repack1-1_amd64.deb",
+    "25d7c1c734f054b8f3f94f2d4e12484462b058ebc81ced239d2abe97a301ab23"
+  ],
+  "libisl23": [
+    "https://deb.debian.org/debian/pool/main/i/isl/libisl23_0.25-1.1_amd64.deb",
+    "ebff0b2f8b220c74224197523019366e97ee4770d464bebc48e4865114e4da0e"
+  ],
+  "libjansson4": [
+    "https://deb.debian.org/debian/pool/main/j/jansson/libjansson4_2.14-2_amd64.deb",
+    "3fc9742f9f1a37bcb9931df6074b4d1483419ef832ad5349f47323e75fc27864"
+  ],
+  "libminizip1": [
+    "https://deb.debian.org/debian/pool/main/m/minizip/libminizip1_1.1-8+deb12u1_amd64.deb",
+    "b2999b980cbb9e6dcaa2d5154c9d1f1b9d55f5a0ca8166699de7ab47afaf4a36"
+  ],
+  "libmpc3": [
+    "https://deb.debian.org/debian/pool/main/m/mpclib3/libmpc3_1.3.1-1_amd64.deb",
+    "d7f79544790e44f9b0c8cb9034a18c58d37f8702a15f32539050718679e52f80"
+  ],
+  "libmpfr6": [
+    "https://deb.debian.org/debian/pool/main/m/mpfr4/libmpfr6_4.2.0-1_amd64.deb",
+    "37b7a2b4e78890b6a074777f27b96c84f58e81558ba08410c2b6c0ca4a4ad77b"
+  ],
+  "libomc": [
+    "https://build.openmodelica.org/apt/pool/contrib-bookworm/libomc_1.28.0~dev.beta.2-1_amd64.deb",
+    "446def60038d7c06b587570bdd9083c1e2d17794f6636f6e4872bdd3effda0e1"
+  ],
+  "libomcsimulation": [
+    "https://build.openmodelica.org/apt/pool/contrib-bookworm/libomcsimulation_1.28.0~dev.beta.2-1_amd64.deb",
+    "7089964dc4bf75a7bbdcf7fb631bfb241bb7ccd9bdfa83d2fa73b1404d0d62fc"
+  ],
+  "libsz2": [
+    "https://deb.debian.org/debian/pool/main/liba/libaec/libsz2_1.0.6-1+b1_amd64.deb",
+    "a8513083422773f2862cff32e43feb4b2133b4aaad6f9633ba31eb34530580a9"
+  ],
+  "libzstd1": [
+    "https://deb.debian.org/debian/pool/main/libz/libzstd/libzstd1_1.5.4+dfsg2-5_amd64.deb",
+    "6315b5ac38b724a710fb96bf1042019398cb656718b1522279a5185ed39318fa"
+  ],
+  "linux-libc-dev": [
+    "https://deb.debian.org/debian/pool/main/l/linux/linux-libc-dev_6.1.176-1_amd64.deb",
+    "8bb258735b9dffbb111da778ebdd024750878e435ffd9dfcadcb6762ede6b4cf"
+  ],
+  "make": [
+    "https://deb.debian.org/debian/pool/main/m/make-dfsg/make_4.3-4.1_amd64.deb",
+    "a1a83af8cbd854af887b72ad196b1f4af58387815e21ced1000253a116a46e2a"
+  ],
+  "omc": [
+    "https://build.openmodelica.org/apt/pool/contrib-bookworm/omc_1.28.0~dev.beta.2-1_amd64.deb",
+    "7f840af46d1f9516e07bd588cd7e7dcefae201d42dbb3ecd27c34a7ec581535e"
+  ],
+  "omc-common": [
+    "https://build.openmodelica.org/apt/pool/contrib-bookworm/omc-common_1.28.0~dev.beta.2-1_all.deb",
+    "48c4976943f4b9098e47bb97a0431357ad12255994feebe1f25571493b87c6a1"
+  ],
+  "unzip": [
+    "https://deb.debian.org/debian/pool/main/u/unzip/unzip_6.0-28_amd64.deb",
+    "b3d9529c34382cc8d2e6cc8299a18536504edbc284b9133ffbe522704865068e"
+  ],
+  "zip": [
+    "https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-13_amd64.deb",
+    "8877a360e455c7b9b6d448503eeaacc6b9a1325b548f3fb7eef69a87ab558b96"
+  ]
+}

@@ -7,7 +7,7 @@
     "buckling": {"benchmark": "Euler", "units": "1", "decision": "first positive multiplier"},
     "static": {"benchmark": "bar", "units": "mm", "decision": "probe displacement"}
   },
-  "methods": ["adjacent mesh", "analytic comparison", "pressure propagation", "margin propagation"],
+  "methods": ["adjacent communication steps", "adjacent mesh", "analytic comparison", "pressure propagation", "margin propagation"],
   "Euler": {"source": "m2-assets/reference/test_fem.py cantilever", "width": 20, "height": 200,
             "E": 210000, "nu": 0.3, "pressure": 1, "length": 6, "nev": 3, "threshold": 0.02},
   "bar": {"source": "docs/m2-plan.md §6, uniform uniaxial Hooke law with zero Poisson ratio, synthetic regression",
