@@ -53,6 +53,19 @@ def compare(job, parts, model, policy):
         job.findings.append(dict(check=check, interface=key, state=state,
                                  message=f"{key} {state or ''} {reason}".strip()))
 
+    for key, rule in policy["evidence"].items():
+        actual = model.get("conditions", {}).get(key, {})
+        if "qualified" in rule and actual.get("regime") not in rule["qualified"]:
+            fail("applicability", key, "operating regime outside qualified evidence")
+        if "unit" in rule and actual.get("unit") != rule["unit"]:
+            fail("units", key, f"expected {rule['unit']}, received {actual.get('unit')}")
+        if "before" in rule:
+            events = actual.get("events", [])
+            first, second = rule["before"]
+            if (not isinstance(events, list) or events.count(first) != 1 or
+                    events.count(second) != 1 or events.index(first) >= events.index(second)):
+                fail("ordering", key, f"{first} required before {second}")
+
     for layer in ("agent", "simulation"):
         declared = model[layer]
         for key in sorted(edges.keys() | declared.keys()):

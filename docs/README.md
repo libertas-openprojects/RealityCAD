@@ -252,3 +252,13 @@ coverage map must reference the applicable gate checks. The example is a
 synthetic coverage declaration derived from the fixture. A declared check
 does not demonstrate dynamic motion. The manifest lists propagation paths
 to top events for engineering review, without probabilities or certification.
+
+## M4 regression harness
+
+Run `python -m src.redteam tests/fixtures/ol-000-001/machine_assembly.step tests/fixtures/systems.json`.
+Each [corpus entry](../src/redteam/corpus.json) changes existing declarations
+to exercise a failure class from design brief §7. These synthetic analogues
+do not reconstruct historical accidents. The parent records detection as
+PASS only if the child gate fails with each expected finding. The conditions
+in the systems example are contract assumptions, without measured seal
+qualification or evidence of real controller timing.

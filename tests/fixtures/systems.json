@@ -1128,5 +1128,19 @@
       "contact/rie_insulator/rie_post_2": "interference",
       "contact/rie_insulator/rie_vessel": "interference"
     }
+  },
+  "conditions": {
+    "rie_door": {
+      "regime": "nominal"
+    },
+    "ll_transfer": {
+      "events": [
+        "gate_confirmed",
+        "transfer_start"
+      ]
+    },
+    "ll_gap": {
+      "unit": "mm"
+    }
   }
 }

@@ -1,0 +1,22 @@
+{
+  "MCAS": {
+    "source": "DESIGN-BRIEF.md §7.2, mode combination and interface ambiguity",
+    "patches": [[["states","on/transfer/closed/pump_loss"],null],[["agent","ll_transfer"],null]],
+    "expected": [["mode","assembly"],["interface","ll_transfer"]]
+  },
+  "Challenger": {
+    "source": "DESIGN-BRIEF.md §7.2, cold regime extrapolation",
+    "patches": [[["conditions","rie_door","regime"],"cold"]],
+    "expected": [["applicability","rie_door"]]
+  },
+  "Therac-25": {
+    "source": "DESIGN-BRIEF.md §7.2, software and hardware race",
+    "patches": [[["conditions","ll_transfer","events"],["transfer_start","gate_confirmed"]]],
+    "expected": [["ordering","ll_transfer"]]
+  },
+  "Mars Climate Orbiter": {
+    "source": "DESIGN-BRIEF.md §7.2, unit mismatch",
+    "patches": [[["conditions","ll_gap","unit"],"inch"]],
+    "expected": [["units","ll_gap"]]
+  }
+}

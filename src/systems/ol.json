@@ -1,26 +1,149 @@
 {
   "source": "OL-000-001 assembly.py and reference/test_assembly.py for mounts, gaps and transfers. Additional domain links and operating states are explicit engineering assumptions for this fixture.",
-  "domains": ["mechanical","electrical","thermal","fluidic","optical","vacuum"],
-  "axes": {"power":["off","on"],"motion":["park","transfer"],"maintenance":["closed","open"],"fault":["normal","pump_loss"]},
-  "interfaces": {
-    "ll_mount":["bed","ll_chamber","mechanical","mounting"],
-    "ma_mount":["bed","ma_base","mechanical","mounting"],
-    "rie_seat":["bed","rie_vessel","mechanical","seating"],
-    "ll_gap":["ll_chamber","rie_vessel","mechanical","envelope"],
-    "rie_gap":["rie_vessel","ma_base","mechanical","envelope"],
-    "ll_transfer":["ll_chamber","ll_pedestal","vacuum","transfer"],
-    "rie_transfer":["rie_door","rie_electrode_lower","vacuum","transfer"],
-    "ma_transfer":["track_rail","ma_wafer","mechanical","transfer"],
-    "exposure":["ma_fresnel","ma_wafer","optical","access"],
-    "inlet":["rie_door","rie_vessel","fluidic","access"],
-    "isolation":["rie_insulator","rie_electrode_lower","electrical","interference"],
-    "conduction":["ma_wafer","ma_chuck","thermal","interference"]
-  },
-  "propagation":[
-    ["bed","ll_mount","ll_chamber","mount offset"],
-    ["ll_chamber","ll_transfer","ll_pedestal","transfer misalignment"],
-    ["bed","rie_seat","rie_vessel","lost seating"],
-    ["rie_vessel","inlet","rie_door","seal loss"]
+  "domains": [
+    "mechanical",
+    "electrical",
+    "thermal",
+    "fluidic",
+    "optical",
+    "vacuum"
   ],
-  "top_events":{"ll_pedestal":"wafer transfer blocked","rie_door":"vacuum boundary lost"}
+  "axes": {
+    "power": [
+      "off",
+      "on"
+    ],
+    "motion": [
+      "park",
+      "transfer"
+    ],
+    "maintenance": [
+      "closed",
+      "open"
+    ],
+    "fault": [
+      "normal",
+      "pump_loss"
+    ]
+  },
+  "interfaces": {
+    "ll_mount": [
+      "bed",
+      "ll_chamber",
+      "mechanical",
+      "mounting"
+    ],
+    "ma_mount": [
+      "bed",
+      "ma_base",
+      "mechanical",
+      "mounting"
+    ],
+    "rie_seat": [
+      "bed",
+      "rie_vessel",
+      "mechanical",
+      "seating"
+    ],
+    "ll_gap": [
+      "ll_chamber",
+      "rie_vessel",
+      "mechanical",
+      "envelope"
+    ],
+    "rie_gap": [
+      "rie_vessel",
+      "ma_base",
+      "mechanical",
+      "envelope"
+    ],
+    "ll_transfer": [
+      "ll_chamber",
+      "ll_pedestal",
+      "vacuum",
+      "transfer"
+    ],
+    "rie_transfer": [
+      "rie_door",
+      "rie_electrode_lower",
+      "vacuum",
+      "transfer"
+    ],
+    "ma_transfer": [
+      "track_rail",
+      "ma_wafer",
+      "mechanical",
+      "transfer"
+    ],
+    "exposure": [
+      "ma_fresnel",
+      "ma_wafer",
+      "optical",
+      "access"
+    ],
+    "inlet": [
+      "rie_door",
+      "rie_vessel",
+      "fluidic",
+      "access"
+    ],
+    "isolation": [
+      "rie_insulator",
+      "rie_electrode_lower",
+      "electrical",
+      "interference"
+    ],
+    "conduction": [
+      "ma_wafer",
+      "ma_chuck",
+      "thermal",
+      "interference"
+    ]
+  },
+  "propagation": [
+    [
+      "bed",
+      "ll_mount",
+      "ll_chamber",
+      "mount offset"
+    ],
+    [
+      "ll_chamber",
+      "ll_transfer",
+      "ll_pedestal",
+      "transfer misalignment"
+    ],
+    [
+      "bed",
+      "rie_seat",
+      "rie_vessel",
+      "lost seating"
+    ],
+    [
+      "rie_vessel",
+      "inlet",
+      "rie_door",
+      "seal loss"
+    ]
+  ],
+  "top_events": {
+    "ll_pedestal": "wafer transfer blocked",
+    "rie_door": "vacuum boundary lost"
+  },
+  "evidence": {
+    "rie_door": {
+      "qualified": [
+        "nominal"
+      ]
+    },
+    "ll_transfer": {
+      "before": [
+        "gate_confirmed",
+        "transfer_start"
+      ]
+    },
+    "ll_gap": {
+      "unit": "mm"
+    }
+  }
 }
