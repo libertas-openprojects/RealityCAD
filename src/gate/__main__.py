@@ -7,15 +7,18 @@ from .runner import run
 
 
 def main():
-    parser = argparse.ArgumentParser(description="RealityCAD M1 declaration and STEP gate")
+    parser = argparse.ArgumentParser(description="RealityCAD declaration and STEP gate")
     parser.add_argument("design", type=Path)
     parser.add_argument("--contract", choices=["ol-000-001"])
     parser.add_argument("--declarations", type=Path)
+    parser.add_argument("--structural", type=Path)
+    parser.add_argument("--nominate-final", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("manifests/runs"))
     args = parser.parse_args()
     try:
         path, gate = run(args.design, args.output, contract=args.contract,
-                         declarations=args.declarations)
+                         declarations=args.declarations, structural=args.structural,
+                         nominate_final=args.nominate_final)
     except OSError:
         print("Manifest persistence failed. No verdict available.", file=sys.stderr)
         return 3

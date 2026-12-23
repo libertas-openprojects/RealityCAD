@@ -1,0 +1,9 @@
+{
+  "revision": "OL-000-001-v1",
+  "author": "RealityCAD automated verification",
+  "criticality": "critical vacuum boundary",
+  "solid": "ll_chamber",
+  "frame": "local-mm",
+  "step_sha256": "97dbf04628a7bb4257792868f534b5b7c313b742f1db80d4fa3ae4baed783027",
+  "cases": [{"name": "vacuum", "regime": "buckling", "lengths_mm": [12, 8, 6]}]
+}

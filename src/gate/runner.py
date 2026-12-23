@@ -136,11 +136,15 @@ def evaluate(job, path, contract, declarations):
         gate["skipped"]["cad"] = "No synthetic box requested"
 
 
-def run(design_path, output="manifests/runs", *, contract=None, declarations=None):
+def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
+        structural=None, nominate_final=False):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
-    with Run(output, path) as job:
+    job = Run(output, path)
+    if structural or nominate_final:
+        job.structural()
+    with job:
         job.gate["limits"] = LIMITS.copy()
         job.gate["skipped"] = dict(DEFERRED, check_zero="Input validation incomplete")
         job.record["assumptions"] = [
@@ -153,4 +157,47 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             stage = (job.gate["checks_run"] or ["input validation"])[-1]
             detail = str(exc) if type(exc) is ValueError else type(exc).__name__
             job.gate.update(verdict="ERROR", failures=[f"{stage} failed ({detail})"])
+        if structural or nominate_final:
+            finish_structural(job, path, structural, nominate_final)
     return job.path, job.gate
+
+
+def finish_structural(job, path, request, nominated):
+    from src.validate import note
+    gate, fem = job.gate, job.record["fem"]
+    previous = gate["verdict"]
+    gate["verdict"] = "ERROR"  # checkpoints remain provisional
+    if "assembly" not in gate["checks_run"] or "interference" not in gate["checks_run"]:
+        reason = "Requires check zero and identified assembly"
+        gate["skipped"]["structural"] = reason
+        fem.update(state="blocked", reason=reason)
+        if previous == "PASS":
+            previous = "FAIL"
+            gate["failures"].append(reason)
+    else:
+        try:
+            if not request:
+                raise ValueError("Nomination requires a structural request")
+            from .structural import assess
+            assess(job, path, request, nominated)
+        except Exception as exc:
+            reason = f"Structural assessment incomplete ({exc})"
+            fem.update(state="incomplete", reason=reason)
+            gate["skipped"]["structural remainder"] = reason
+            job.findings.append(dict(check="structural", message=reason,
+                                     severity="FAIL" if isinstance(exc, ValueError) else "ERROR"))
+    statuses = {previous}
+    for item in job.findings:
+        statuses.add(item.get("severity", "ERROR" if item.get("error") else "FAIL"))
+        if item["message"] not in gate["failures"]:
+            gate["failures"].append(item["message"])
+    gate["verdict"] = next(s for s in ("FAIL", "ERROR", "REVIEW_REQUIRED", "PASS") if s in statuses)
+    if nominated:
+        try:
+            note.attach(job)
+            fem["final"] = gate["verdict"] == "PASS" and fem["state"] == "complete" and bool(fem["note"])
+        except Exception:
+            gate["failures"].append("V&V note attachment failed")
+            if gate["verdict"] != "FAIL":
+                gate["verdict"] = "ERROR"
+        gate["final"] = fem["final"]
