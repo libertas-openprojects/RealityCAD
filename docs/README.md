@@ -239,3 +239,16 @@ and [V&V note](../manifests/m2/21cecf89-7ef0-48b8-b8a1-7d750ba2c974.md)
 capture the live results at revision 5110795. The linked child JSON files
 are preserved alongside them. Raw local meshes, decks and job outputs
 remain under the original run path and are excluded from Git.
+
+## M3 systems contract
+
+Add `--systems tests/fixtures/systems.json` to the STEP command. Each
+agent and simulation edge specifies endpoints, domain and static check.
+[Fixture policy](../src/systems/ol.json) lists functional assumptions,
+mode axes and directed failure effects. The gate adds measured STEP contacts
+using the OCP confusion tolerance, compares both submitted maps in both
+directions, and enumerates the Cartesian product of states. Each state's
+coverage map must reference the applicable gate checks. The example is a
+synthetic coverage declaration derived from the fixture. A declared check
+does not demonstrate dynamic motion. The manifest lists propagation paths
+to top events for engineering review, without probabilities or certification.

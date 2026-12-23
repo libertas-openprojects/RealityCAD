@@ -8,7 +8,7 @@ from .check_zero import POLICY, check_zero
 from .models import validate_design
 
 DEFERRED = {
-    "interfaces and systems": "Interface graph and coupled checks deferred",
+    "interfaces and systems": "No systems model supplied",
     "simulation and validation": "No solvers or empirical measurements in M1",
     "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
     "catalogue": "Mock-tested client only, live credentials pending",
@@ -42,7 +42,7 @@ ASSEMBLY_CHECKS = ("assembly", "interference", "seating", "envelope", "mounting"
                    "transfer", "access")
 
 
-def inspect_assembly(job, path):
+def inspect_assembly(job, path, systems=None):
     from src.cad.assembly import load_assembly
     from src.cad.interference import interference
     from .contracts import ol_000_001 as ol
@@ -85,12 +85,18 @@ def inspect_assembly(job, path):
                 job.findings.append(dict(check=name, error=True,
                                          message=f"{name} incomplete ({type(exc).__name__})"))
                 job.gate["skipped"][name+" remainder"] = "Geometry operation failed"
+    if systems:
+        from src.systems.graph import inspect
+        try:
+            inspect(job, parts, systems)
+        except Exception as exc:
+            job.findings.append(dict(check="systems", error=True, message=f"Incomplete systems input ({exc})"))
     if job.findings:
         verdict = "FAIL" if any(not f.get("error") for f in job.findings) else "ERROR"
         job.gate.update(verdict=verdict, failures=[f["message"] for f in job.findings])
 
 
-def evaluate(job, path, contract, declarations):
+def evaluate(job, path, contract, declarations, systems=None):
     record, gate = job.record, job.gate
     policy = read_input(record, POLICY)
     record["policy_version"] = policy["version"]
@@ -127,7 +133,9 @@ def evaluate(job, path, contract, declarations):
     if decision.verdict != "PASS":
         return
     if contract:
-        inspect_assembly(job, path)
+        inspect_assembly(job, path, systems)
+    elif systems:
+        raise ValueError("Systems model requires an assembly")
     elif "box_mm" in design:
         with job.stage("cad"):
             if not check_box(record, job.output):
@@ -137,7 +145,7 @@ def evaluate(job, path, contract, declarations):
 
 
 def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
-        structural=None, nominate_final=False):
+        structural=None, nominate_final=False, systems=None):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
@@ -152,7 +160,7 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             "PASS applies only to checks listed as run.",
         ]
         try:
-            evaluate(job, path, contract, declarations)
+            evaluate(job, path, contract, declarations, systems)
         except Exception as exc:
             stage = (job.gate["checks_run"] or ["input validation"])[-1]
             detail = str(exc) if type(exc) is ValueError else type(exc).__name__
