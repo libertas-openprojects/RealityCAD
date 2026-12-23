@@ -1,4 +1,4 @@
-# RealityCAD M0 and M1
+# RealityCAD headless gate
 
 Run from the repository root. The verified environment uses Python 3.11 on
 Debian Bookworm amd64. Python pins are in [requirements.txt](../requirements.txt).
@@ -99,7 +99,7 @@ The first command should PASS. The second should FAIL at check zero with
 exit status 1 before loading CAD. STEP and STP inputs default to OL-000-001.
 The Python equivalent is `src.gate.runner.run(path, contract="ol-000-001", declarations=sidecar)`.
 The existing JSON-only workflow is still available. Newly created gate
-records use the M1 schema. The writer also validates archived M0 records.
+geometry-only records use the M1 schema. The writer also validates archived M0 records.
 
 Without a sidecar the gate assumes a geometry-only fixture with no declared
 process operations. The manifest flags the missing material inventory.
@@ -174,3 +174,68 @@ counts and wall times through evaluation before the final write. Timings
 are observations under the [performance budget](perf-budget.md).
 M1 still skips system coupling, solvers, physical safety validation and
 live catalogue lookup. Critical paths require physical build and test.
+
+## M2 structural verification
+
+Use the repository venv on Debian Bookworm amd64 with glibc 2.36.
+The [staging record](../m2-assets/README.md) defines the pinned versions,
+wrapper and library closure. The M2 offline extraction supersedes the
+optional M0 CAD download. Verify the inventory before first use.
+
+```bash
+source .venv/bin/activate
+mkdir -p .venv/tmp
+export TMPDIR="$PWD/.venv/tmp"
+(cd m2-assets && sha256sum -c SHA256SUMS)
+# Only for a fresh environment missing the staged runtime
+python -m pip install --no-index m2-assets/wheels/gmsh-*.whl
+bash m2-assets/install-native-libs.sh
+export LD_LIBRARY_PATH="$PWD/.venv/native/usr/lib/x86_64-linux-gnu"
+pytest -q
+```
+
+OCP and gmsh share that loader path. The adapter verifies the inventory,
+wrapper and actual versions and invokes the absolute path of
+`m2-assets/ccx/run-ccx -i job` in a fresh directory per job. The wrapper
+sets its own library path. Do not start the binary directly.
+
+```bash
+python -m src.gate tests/fixtures/ol-000-001/machine_assembly.step \
+  --structural tests/fixtures/chamber.json --nominate-final
+```
+
+Use [the chamber request](../tests/fixtures/chamber.json) as a template.
+The Python API takes `structural=path, nominate_final=True`. Without nomination
+the analysis is exploratory. Each case still needs adjacent mesh evidence.
+The request binds the baseline STEP hash to the verified local chamber source.
+Changed geometry blocks this analysis pending a verified mapping. The
+[fixture parameters](../tests/fixtures/ol-000-001/source/fabmachine/params.py)
+supply steel properties and default atmospheric pressure. Cases may override
+`pressure_MPa`. Each needs a unique identifier, regime and decreasing
+`lengths_mm`. Static cases also need a named `location`, `point_mm` in local
+coordinates present as a node at every level, a one-based `component`,
+and for nomination a positive `allowable_mm` with a `source`.
+The operator must review applicability of that evidence.
+
+An OCP validity check, shell closure, edge incidence and self-interference
+check precede meshing. The [verification policy](../src/validate/policy.json)
+and [procedure](../m2-assets/reference/design-verification-procedure.md)
+govern regression, convergence, mandatory finer rechecks and review.
+A nominated PASS requires an attached, hashed V&V note. Each benchmark
+and mesh level has a linked record. The raw solver files in the local
+run directories retain diagnostic modes. Only the decision quantity and
+derived predictions are reported with observed numerical spreads.
+An observed spread is neither statistical coverage nor a physical error
+bound. FINAL applies only to the declared decision. Review assumptions,
+load paths and other failure modes, and physically test critical paths.
+
+For declaration screening, optional `selv_V_dc` and `touch_C` are checked
+against [design brief §10](../DESIGN-BRIEF.md). A declared `hv` object
+requires true values for grounded, interlocked, metal and bleeders.
+Physical verification remains outside this screen.
+
+The [verified nomination](../manifests/m2/21cecf89-7ef0-48b8-b8a1-7d750ba2c974.json)
+and [V&V note](../manifests/m2/21cecf89-7ef0-48b8-b8a1-7d750ba2c974.md)
+capture the live results at revision 5110795. The linked child JSON files
+are preserved alongside them. Raw local meshes, decks and job outputs
+remain under the original run path and are excluded from Git.

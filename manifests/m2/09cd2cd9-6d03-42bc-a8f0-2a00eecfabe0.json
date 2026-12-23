@@ -1,0 +1,222 @@
+{
+  "schema_version": "M2",
+  "run_id": "09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0",
+  "timestamp": "2026-12-23T02:43:54.741900+00:00",
+  "design_version": "OL-000-001-v1",
+  "policy_version": "M2-v0",
+  "software": {
+    "python": "3.11.2",
+    "build123d": "0.14.0",
+    "realitycad": "M2",
+    "revision": "51107952738a047ef5732a276047cbeb4fcafa73",
+    "ocp": "8.0.1.1.0"
+  },
+  "inputs": {
+    "model_files": [
+      "manifests/runs/demo/09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0/solid.step"
+    ],
+    "parameters": {
+      "case": {
+        "name": "Euler",
+        "regime": "buckling",
+        "E": 210000,
+        "nu": 0.3,
+        "pressure": 1,
+        "nev": 3,
+        "tol": 0.01,
+        "ncv": 0,
+        "mxiter": 1000,
+        "component": 3,
+        "point": [
+          10.0,
+          10.0,
+          200
+        ]
+      },
+      "mesh": {
+        "order": 2,
+        "min_mm": 1.0,
+        "max_mm": 6,
+        "curvature": 0
+      },
+      "policy_hash": "297b4a91ca48743f946a89b6501931629f967798d71e795f01f14510d4aa6121"
+    },
+    "sha256": {
+      "manifests/runs/demo/09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0/solid.step": "d96fce10a9f06a6cceab8a9730d7490d6c62202927b46e3ef4183ffd5f329f9f"
+    }
+  },
+  "solvers": [
+    {
+      "name": "CalculiX",
+      "version": "2.24",
+      "pin": "313194ffe7e2e883ca8efb32a934f41fb747ab206c05f248afa65f34c111ed0e",
+      "libraries": {
+        "ccx/lib/libarpack.so.2": "84021d8767785866cf547f832bb3564613efed32f3e3921f52d1a805ab650fb8",
+        "ccx/lib/libblas.so.3": "5b50307ccdfbb3ff8de9285c17b79b8f8f69f7680e9357dff6bacbec5a035297",
+        "ccx/lib/libgcc_s.so.1": "2bd1552c47799ef67e701e81d4383061fd76059868e446e63560f0dd0d5ec14e",
+        "ccx/lib/libgfortran.so.5": "59811b6f7cff9cc414fcca4f5c29deaed251d410a2384602f323cf011a845877",
+        "ccx/lib/libgomp.so.1": "f9a9ad78a8dc39c0e90a265ffa551fae6c92a40f360889b44a7e141f9a2adfb1",
+        "ccx/lib/liblapack.so.3": "379e77b455f3b66fed1b74b8a4aad43b72d1398521a25e07a0addf953d17f41b",
+        "ccx/lib/libopenblas.so.0": "234bd1960ceeed3c44b275ba10583407ed7b9760d45d33d743420f70c46a0745",
+        "ccx/lib/libquadmath.so.0": "8c3e12967a5e6dccb0dc2a2b92f415d76ab2b90bea645eb5ec8a01531d01cefb"
+      },
+      "wheel": "4076a948ce22625330d1413d4982e22b5c69fc2f0f7951f5df64c778cf54108c",
+      "wrapper": "m2-assets/ccx/run-ccx",
+      "inventory": "m2-assets/SHA256SUMS",
+      "ccx": "2.24",
+      "gmsh": "4.15.2",
+      "glibc": "2.36",
+      "threads": 1,
+      "timeout": 1800,
+      "inventory_hash": "584928b9f1f634d213ee9fefd145f73fbd968ee65aed476d893f1f73cebffffc",
+      "wrapper_hash": "7c2c689c1226e18343232c63abf615d1c02ea76dfb60c142b44b80bc065db66e"
+    }
+  ],
+  "assumptions": [
+    "Isotropic linear elasticity, mm and MPa, fully clamped base",
+    "Uniform normal pressure on selected surface"
+  ],
+  "results": {
+    "quantities": {
+      "Euler/6": {
+        "value": 430.5455,
+        "units": "1"
+      }
+    },
+    "uncertainty": {
+      "Euler/6": {
+        "lower": 430.5455,
+        "upper": 431.7951925476594,
+        "observations": [
+          430.5455,
+          431.7951925476594
+        ],
+        "method": "analytic comparison",
+        "support": [
+          "09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0",
+          "m2-assets/reference/test_fem.py cantilever"
+        ],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      }
+    }
+  },
+  "gate": {
+    "verdict": "PASS",
+    "checks_run": [
+      "pins",
+      "geometry",
+      "mesh",
+      "deck",
+      "solve",
+      "parse"
+    ],
+    "failures": [],
+    "skipped": {
+      "measurement correlation": "No measured dataset"
+    },
+    "limits": [
+      "Nonlinear geometry excluded from linear analysis",
+      "Nonlinear material excluded from linear analysis",
+      "Contact excluded from linear analysis",
+      "Dynamics excluded from linear analysis",
+      "Numerical checks cannot detect wrong assumptions, failure mode, load path or missed physics.",
+      "Novel failures remain possible. Expert review and physical testing required on critical paths.",
+      "No TCAD prediction. Process claims require empirical data. DIY buildability needs human review.",
+      "Wall seconds before final write {'pins': 0.12087592401076108, 'geometry': 0.007094906002748758, 'mesh': 0.13050294399727136, 'deck': 0.009790444979444146, 'solve': 0.7152102330001071, 'parse': 0.0002055040095001459, 'total': 0.9859425959875807}. Counts {'nodes': 4433, 'elements': 2356, 'restraints': 105, 'loaded': 44, 'parsed': 3, 'checks': 6}"
+    ]
+  },
+  "timings_s": {
+    "pins": 0.12087592401076108,
+    "geometry": 0.007094906002748758,
+    "mesh": 0.13050294399727136,
+    "deck": 0.009790444979444146,
+    "solve": 0.7152102330001071,
+    "parse": 0.0002055040095001459,
+    "total": 0.9859425959875807
+  },
+  "counts": {
+    "nodes": 4433,
+    "elements": 2356,
+    "restraints": 105,
+    "loaded": 44,
+    "parsed": 3,
+    "checks": 6
+  },
+  "findings": [],
+  "fem": {
+    "parent": "21cecf89-7ef0-48b8-b8a1-7d750ba2c974",
+    "children": [],
+    "state": "complete",
+    "history": {
+      "Euler": [
+        {
+          "job": "09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0",
+          "length": 6,
+          "nodes": 4433,
+          "elements": 2356,
+          "quantity": "Euler/6",
+          "deck_sha256": "1803d3c9b96c8f1edbb29dd6fc4729d7d53742010a67782fd7403b1489f8c755",
+          "units": "1"
+        }
+      ]
+    },
+    "credibility": {
+      "Euler/6": {
+        "regime": "buckling",
+        "criticality": "pipeline verification",
+        "decision": "first positive multiplier",
+        "policy": "M2-v0",
+        "policy_hash": "297b4a91ca48743f946a89b6501931629f967798d71e795f01f14510d4aa6121",
+        "source": "m2-assets/reference/design-verification-procedure.md \u00a7\u00a71,3,6,8 and docs/m2-handoff.md \u00a72",
+        "evidence": {
+          "name": "Euler",
+          "current": true,
+          "job": "09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0",
+          "target": 431.7951925476594,
+          "quantity": "Euler/6",
+          "deviation": -0.002894178928408157,
+          "passed": true,
+          "specification": {
+            "source": "m2-assets/reference/test_fem.py cantilever",
+            "width": 20,
+            "height": 200,
+            "E": 210000,
+            "nu": 0.3,
+            "pressure": 1,
+            "length": 6,
+            "nev": 3,
+            "threshold": 0.02
+          }
+        },
+        "correlation": "uncorrelated pending measurements",
+        "status": "numerically checked",
+        "reasons": [],
+        "confidence": "Observed numerical spread only. No statistical coverage or physical error guarantee. Excludes model form, fabrication and load uncertainty."
+      }
+    },
+    "artifacts": {
+      "deck_sha256": "1803d3c9b96c8f1edbb29dd6fc4729d7d53742010a67782fd7403b1489f8c755",
+      "raw": "manifests/runs/demo/09cd2cd9-6d03-42bc-a8f0-2a00eecfabe0/ccx/job.dat",
+      "raw_sha256": "98a72ce41a93a3af388cec2d569cdf27721a53b6fb32077505ec882df3ff8e80"
+    },
+    "final": false,
+    "mesh": {
+      "order": 2,
+      "min_mm": 1.0,
+      "max_mm": 6,
+      "curvature": 0
+    },
+    "permutation": [
+      5,
+      6,
+      7,
+      8,
+      10,
+      9
+    ],
+    "faces": {
+      "tip": 44
+    },
+    "probe": 8
+  }
+}
