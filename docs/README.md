@@ -77,7 +77,30 @@ and [Product Information v4 KeywordSearch](https://developer.digikey.com/product
 Both use POST. Neither places orders. Results contain exact MPN matches from
 the first page, product stock and US/USD standard price breaks per SKU.
 An empty list cannot establish nonexistence. Tests use synthetic responses.
-Live credentials and vendor data remain unverified.
+The default BOM check stays offline. To request live pricing, set both
+credential variables in the process environment and run the following
+with a real BOM in the [example format](../tests/fixtures/bom.json).
+
+```bash
+python -m src.gate tests/fixtures/ol-000-001/machine_assembly.step \
+  --bom purchased-parts.json --live-catalogue
+```
+
+The Python equivalent is `run(step, bom=path, live_catalogue=True)`.
+After check zero and assembly identification, live mode sends only the
+requested MPNs and explicitly approved alternative MPNs as search keywords.
+The STEP file and required quantities stay local. The gate checks both
+ExactMatches and Products, package stock, minimum quantities and applicable
+standard prices per SKU. The first qualifying direct approval is selected
+when the requested part lacks a qualifying offer. It never places orders.
+
+The manifest records the source, lookup times, selected SKUs and quoted
+subtotal. A failed request or missing credentials blocks the run. There
+is no fallback to synthetic data. Missing package evidence cannot qualify
+an offer. A first-page miss does not establish that the part is unavailable.
+Taxes, freight, contract discounts and packaging fees are excluded.
+The live path has mock coverage. Authenticated quotes still require operator
+credentials.
 
 ## Scope of an M0 pass
 
@@ -318,8 +341,8 @@ The [purchasing example](../tests/fixtures/bom.json) exercises direct
 approved substitutions using the [synthetic Digi-Key snapshot](../tests/fixtures/digikey/search.json).
 Stock is reserved across selected SKU lines within the calculation only.
 A missing price or insufficient approved stock fails the request. The
-subtotal covers only quoted lines. There is no live supplier verification,
-automatic purchase or claim that all manufactured parts have been priced.
+subtotal covers only quoted lines. This offline example makes no live supplier query, places no orders and
+does not price manufactured parts.
 
 Read `gate.feedback` for the cause, consequence and proposed corrective
 action of each failure. Correct the input and rerun before signoff. The

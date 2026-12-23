@@ -11,7 +11,7 @@ DEFERRED = {
     "interfaces and systems": "No systems model supplied",
     "simulation and validation": "No structural analysis requested",
     "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
-    "catalogue": "Mock-tested client only, live credentials pending",
+    "catalogue": "No purchased parts list supplied",
 }
 LIMITS = [
     "Novel failures can escape screening. Critical paths require physical build and test.",
@@ -146,7 +146,7 @@ def evaluate(job, path, contract, declarations, systems=None):
 
 
 def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
-        structural=None, nominate_final=False, systems=None, coupled=False, bom=None):
+        structural=None, nominate_final=False, systems=None, coupled=False, bom=None, live_catalogue=False):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
@@ -168,13 +168,17 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             job.gate.update(verdict="ERROR", failures=[f"{stage} failed ({detail})"])
         if structural or nominate_final:
             finish_structural(job, path, structural, nominate_final)
+        if live_catalogue and not bom:
+            job.findings.append(dict(check="catalogue", severity="ERROR",
+                                     message="Live catalogue requires a BOM"))
+            aggregate(job, job.gate["verdict"])
         if coupled or bom:
             if "interference" not in job.gate["checks_run"]:
                 job.gate["skipped"]["additional checks"] = "Check zero and identified assembly required"
                 if job.gate["verdict"] == "PASS":
                     job.gate.update(verdict="ERROR", failures=["Additional checks require STEP"])
             else:
-                extra_checks(job, coupled, bom)
+                extra_checks(job, coupled, bom, live_catalogue)
         if nominate_final:
             attach_note(job)
         from src.feedback import explain
@@ -208,12 +212,12 @@ def finish_structural(job, path, request, nominated):
     aggregate(job, previous)
 
 
-def extra_checks(job, coupled, bom):
-    from src.catalog.offline import check
+def extra_checks(job, coupled, bom, live_catalogue):
+    from src.catalog.bom import check
     from src.sim.fmi.coupling import couple
     previous = job.gate["verdict"]
     for name, enabled, execute in (("FMI", coupled, lambda: couple(job)),
-                                   ("catalogue", bom, lambda: check(job, bom))):
+                                   ("catalogue", bom, lambda: check(job, bom, live=live_catalogue))):
         if enabled:
             try:
                 execute()

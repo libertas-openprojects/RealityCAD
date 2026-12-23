@@ -13,6 +13,8 @@ def main():
     parser.add_argument("--declarations", type=Path)
     parser.add_argument("--systems", type=Path)
     parser.add_argument("--bom", type=Path)
+    parser.add_argument("--live-catalogue", action="store_true",
+                        help="Send requested and approved MPNs to Digi-Key for live pricing")
     parser.add_argument("--coupled", action="store_true")
     parser.add_argument("--structural", type=Path)
     parser.add_argument("--nominate-final", action="store_true")
@@ -22,7 +24,7 @@ def main():
         path, gate = run(args.design, args.output, contract=args.contract,
                          declarations=args.declarations, structural=args.structural,
                          nominate_final=args.nominate_final, systems=args.systems,
-                         coupled=args.coupled, bom=args.bom)
+                         coupled=args.coupled, bom=args.bom, live_catalogue=args.live_catalogue)
     except OSError:
         print("Manifest persistence failed. No verdict available.", file=sys.stderr)
         return 3
