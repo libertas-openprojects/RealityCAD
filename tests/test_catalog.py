@@ -59,3 +59,29 @@ def test_lookup_errors(client, responses):
     with pytest.raises(CatalogError) as error:
         client.search("TEST")
     assert "secret" not in str(error.value)
+
+
+def test_exact_package_stock(client):
+    payload = json.loads(Path("tests/fixtures/digikey/search.json").read_text())
+    product = payload["Products"][-1]
+    product["ProductVariations"][0].update(QuantityAvailableforPackageType=2,
+                                              MinimumOrderQuantity=2)
+    payload["ExactMatches"] = [product]
+    client.session.post.side_effect = [response({"access_token": "token"}), response(payload)]
+    part, = client.search("TEST-1")
+    assert part.stock == 7
+    assert part.offers[0].stock == part.offers[0].minimum == 2
+
+
+def test_exact_only(client):
+    payload = json.loads(Path("tests/fixtures/digikey/search.json").read_text())
+    client.session.post.side_effect = [response({"access_token": "token"}),
+                                       response({"ExactMatches": payload["Products"]})]
+    assert client.search("TEST-1")[0].mpn == "TEST-1"
+
+
+def test_reject_other_currency(client):
+    payload = {"Products": [], "SearchLocaleUsed": {"Currency": "EUR"}}
+    client.session.post.side_effect = [response({"access_token": "token"}), response(payload)]
+    with pytest.raises(CatalogError):
+        client.search("TEST-1")

@@ -6,6 +6,8 @@ from decimal import Decimal
 class Offer:
     sku: str
     prices: tuple[tuple[int, Decimal], ...]
+    stock: int | None = None
+    minimum: int | None = None
 
 
 @dataclass(frozen=True)
