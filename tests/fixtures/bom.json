@@ -1,0 +1,5 @@
+{
+  "description": "Synthetic purchased accessory for the mask aligner demonstration",
+  "lines": [{"mpn": "DEMO-SENSOR", "quantity": 2}],
+  "approved": {"DEMO-SENSOR": ["TEST-1"]}
+}
