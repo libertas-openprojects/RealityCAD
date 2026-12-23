@@ -9,7 +9,7 @@ from .models import validate_design
 
 DEFERRED = {
     "interfaces and systems": "No systems model supplied",
-    "simulation and validation": "No solvers or empirical measurements in M1",
+    "simulation and validation": "No structural analysis requested",
     "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
     "catalogue": "Mock-tested client only, live credentials pending",
 }
@@ -55,6 +55,7 @@ def inspect_assembly(job, path, systems=None):
         job.fingerprint(Path(ol.__file__))
         p = ol.AssemblyParams()
         parts = load_assembly(path, ol.nominal(p), ol.VOLUME_REL)
+        job.parts = parts
         job.counts["parts"] = len(parts)
         record["results"]["uncertainty"] = {
             "frame": "Bed coordinates in mm, nominal STEP geometry only",
@@ -107,7 +108,7 @@ def evaluate(job, path, contract, declarations, systems=None):
         if path.is_file():
             job.fingerprint(path)
         gate["skipped"].update(dict.fromkeys(ASSEMBLY_CHECKS, "Requires check zero and valid assembly"))
-        gate["limits"].append("Static nominal geometry only. Physical clearances require verification.")
+        gate["limits"].append("Fit checks use static nominal geometry. Physical clearances require verification.")
         if declarations is None:
             design = dict(design_version=path.stem, substances=[], processes=[],
                           planar=True, metal_method="none")
@@ -145,7 +146,7 @@ def evaluate(job, path, contract, declarations, systems=None):
 
 
 def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
-        structural=None, nominate_final=False, systems=None):
+        structural=None, nominate_final=False, systems=None, coupled=False, bom=None):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
@@ -167,11 +168,21 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             job.gate.update(verdict="ERROR", failures=[f"{stage} failed ({detail})"])
         if structural or nominate_final:
             finish_structural(job, path, structural, nominate_final)
+        if coupled or bom:
+            if "interference" not in job.gate["checks_run"]:
+                job.gate["skipped"]["additional checks"] = "Check zero and identified assembly required"
+                if job.gate["verdict"] == "PASS":
+                    job.gate.update(verdict="ERROR", failures=["Additional checks require STEP"])
+            else:
+                extra_checks(job, coupled, bom)
+        if nominate_final:
+            attach_note(job)
+        from src.feedback import explain
+        explain(job)
     return job.path, job.gate
 
 
 def finish_structural(job, path, request, nominated):
-    from src.validate import note
     gate, fem = job.gate, job.record["fem"]
     previous = gate["verdict"]
     gate["verdict"] = "ERROR"  # checkpoints remain provisional
@@ -194,18 +205,42 @@ def finish_structural(job, path, request, nominated):
             gate["skipped"]["structural remainder"] = reason
             job.findings.append(dict(check="structural", message=reason,
                                      severity="FAIL" if isinstance(exc, ValueError) else "ERROR"))
+    aggregate(job, previous)
+
+
+def extra_checks(job, coupled, bom):
+    from src.catalog.offline import check
+    from src.sim.fmi.coupling import couple
+    previous = job.gate["verdict"]
+    for name, enabled, execute in (("FMI", coupled, lambda: couple(job)),
+                                   ("catalogue", bom, lambda: check(job, bom))):
+        if enabled:
+            try:
+                execute()
+            except Exception as exc:
+                job.findings.append(dict(check=name, severity="ERROR",
+                                         message=f"{name} incomplete ({exc})"))
+    aggregate(job, previous)
+
+
+def aggregate(job, previous):
+    gate = job.gate
     statuses = {previous}
     for item in job.findings:
         statuses.add(item.get("severity", "ERROR" if item.get("error") else "FAIL"))
         if item["message"] not in gate["failures"]:
             gate["failures"].append(item["message"])
     gate["verdict"] = next(s for s in ("FAIL", "ERROR", "REVIEW_REQUIRED", "PASS") if s in statuses)
-    if nominated:
-        try:
-            note.attach(job)
-            fem["final"] = gate["verdict"] == "PASS" and fem["state"] == "complete" and bool(fem["note"])
-        except Exception:
-            gate["failures"].append("V&V note attachment failed")
-            if gate["verdict"] != "FAIL":
-                gate["verdict"] = "ERROR"
-        gate["final"] = fem["final"]
+
+
+def attach_note(job):
+    from src.validate import note
+    gate, fem = job.gate, job.record["fem"]
+    try:
+        note.attach(job)
+        fem["final"] = gate["verdict"] == "PASS" and fem["state"] == "complete" and bool(fem["note"])
+    except Exception:
+        gate["failures"].append("V&V note attachment failed")
+        if gate["verdict"] != "FAIL":
+            gate["verdict"] = "ERROR"
+    gate["final"] = fem["final"]

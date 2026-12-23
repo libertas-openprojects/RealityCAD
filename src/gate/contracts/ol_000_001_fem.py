@@ -60,3 +60,24 @@ def classify(mesh,case):
     if case.regime=="static":
         probe, = nodes(mesh,lambda *p: dist(p,case.point)<1e-9)
     return Sets(fixed,pressure,dict(census),probe)
+
+
+def selected_chamber(step, parts):
+    """Use submitted STEP solid for variants, only after bidirectional comparison."""
+    if digest(step) == STEP_HASH:
+        return chamber(step)
+    from build123d import Pos
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from .ol_000_001 import AssemblyParams, STEP
+
+    p = AssemblyParams()
+    actual = Pos(-p.loadlock_x, -p.loadlock_y, -p.loadlock.flange_t) * parts["ll_chamber"]
+    reference = chamber(STEP)
+    for a,b in ((actual,reference), (reference,actual)):
+        delta = BRepAlgoAPI_Cut(a.wrapped,b.wrapped)
+        if (not delta.IsDone() or delta.Shape().IsNull() or
+                TopExp_Explorer(delta.Shape(), TopAbs_SOLID).More()):
+            raise ValueError("Chamber geometry differs from validated local pressure contract")
+    return actual

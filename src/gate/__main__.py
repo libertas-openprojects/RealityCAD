@@ -12,6 +12,8 @@ def main():
     parser.add_argument("--contract", choices=["ol-000-001"])
     parser.add_argument("--declarations", type=Path)
     parser.add_argument("--systems", type=Path)
+    parser.add_argument("--bom", type=Path)
+    parser.add_argument("--coupled", action="store_true")
     parser.add_argument("--structural", type=Path)
     parser.add_argument("--nominate-final", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("manifests/runs"))
@@ -19,7 +21,8 @@ def main():
     try:
         path, gate = run(args.design, args.output, contract=args.contract,
                          declarations=args.declarations, structural=args.structural,
-                         nominate_final=args.nominate_final, systems=args.systems)
+                         nominate_final=args.nominate_final, systems=args.systems,
+                         coupled=args.coupled, bom=args.bom)
     except OSError:
         print("Manifest persistence failed. No verdict available.", file=sys.stderr)
         return 3

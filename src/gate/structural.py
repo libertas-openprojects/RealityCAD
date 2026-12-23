@@ -7,7 +7,7 @@ from src.validate.benchmarks import benchmark
 from src.validate.geometry import check_solid
 from src.sim.calculix import Case
 from src.sim.calculix.analysis import LIMITS
-from .contracts.ol_000_001_fem import chamber, classify, params
+from .contracts.ol_000_001_fem import selected_chamber, classify, params
 
 
 def positive(x):
@@ -62,12 +62,12 @@ def assess(job, path, request, nominated):
     r["results"]["geometry_basis"] = r["results"].pop("uncertainty")
     r["results"].update(quantities={}, uncertainty={})
     r["assumptions"] += [
-        "Local parametric ll_chamber, isolated. Fully fixed flange underside.",
+        "Local verified ll_chamber, isolated. Fully fixed flange underside.",
         f"Linear isotropic steel E {params.STEEL_E_GPA} GPa, nu {params.STEEL_NU} per fixture params.py.",
         "Pressure on atmosphere faces only. Quadratic tetrahedra, minimum size max/6, curvature 12.",
     ]
     with job.stage("solid validity"):
-        part = chamber(path)
+        part = selected_chamber(path, job.parts)
         check_solid(part)
     proofs = {}
     regimes = {item["regime"] for item in spec["cases"]}
