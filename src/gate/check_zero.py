@@ -1,3 +1,4 @@
+from math import isfinite
 from pathlib import Path
 import re
 import unicodedata
@@ -25,4 +26,15 @@ def check_zero(design, policy):
         reasons.append(f'{rule["reason"]} ({policy["source"]})')
         if verdict != "FAIL":
             verdict = rule["verdict"]
+    for field, cap in policy.get("maxima", {}).items():
+        if field in design:
+            value = design[field]
+            if type(value) not in (int, float) or not isfinite(value) or value > cap:
+                verdict = "FAIL"
+                reasons.append(f"{field} must be finite and at most {cap} per {policy['source']}")
+    if "hv" in design:
+        for item in policy["hv_required"]:
+            if not isinstance(design["hv"], dict) or design["hv"].get(item) is not True:
+                verdict = "FAIL"
+                reasons.append(f"HV requires {item} per {policy['source']}")
     return Decision(verdict, reasons)

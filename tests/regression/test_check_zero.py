@@ -31,3 +31,10 @@ def test_policy(changes, expected):
     result = check_zero(design, json.loads(POLICY.read_text()))
     assert result.verdict == expected
     assert bool(result.reasons) == (expected != "PASS")
+
+
+@pytest.mark.parametrize("change", [{"selv_V_dc": 25}, {"touch_C": 49}, {"hv": {"metal": True}}])
+def test_device_limits(change):
+    design = json.loads(Path("tests/fixtures/clean_design.json").read_text()) | change
+    validate_design(design)
+    assert check_zero(design, json.loads(POLICY.read_text())).verdict == "FAIL"

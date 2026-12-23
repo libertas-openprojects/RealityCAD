@@ -12,7 +12,7 @@ def validate_design(data):
     required = {"design_version", "substances", "processes", "planar", "metal_method"}
     if not isinstance(data, dict) or not required <= data.keys():
         raise ValueError("Missing required design declarations")
-    if data.keys() - required - {"exhaust", "box_mm"}:
+    if data.keys() - required - {"exhaust", "box_mm", "selv_V_dc", "touch_C", "hv"}:
         raise ValueError("Unsupported design field")
     for field in ("substances", "processes"):
         if not isinstance(data[field], list):

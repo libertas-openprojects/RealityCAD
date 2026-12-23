@@ -1,5 +1,5 @@
 {
-  "version": "M0.1",
+  "version": "M2.1",
   "source": "DESIGN-BRIEF.md §10",
   "rules": [
     {
@@ -84,5 +84,15 @@
         "metal_method": "none"
       }
     }
+  ],
+  "maxima": {
+    "selv_V_dc": 24,
+    "touch_C": 48
+  },
+  "hv_required": [
+    "grounded",
+    "interlocked",
+    "metal",
+    "bleeders"
   ]
 }
