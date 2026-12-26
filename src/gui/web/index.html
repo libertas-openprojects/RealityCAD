@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RealityCAD · Assembly inspector</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="32"
+          height="34"
+          viewBox="0 0 32 34"
+          fill="none"
+          stroke="#55e4d1"
+          stroke-width="2.3"
+          stroke-linejoin="round"
+        >
+          <path d="M16 2 30 10 16 18 2 10Z M2 10v14l14 8 14-8V10 M16 18v14 M9 14v-0.1l14-8 M23 14v7l-7 4" />
+          <path d="m2 10 14 8v14L2 24Z" fill="#55e4d1" fill-opacity=".26" /></svg
+        >Reality<span>CAD</span>
+      </div>
+      <button id="examples" class="title" title="Choose assembly">
+        <i data-i="box"></i><b id="project">OL-000-001</b><span id="projectName">Machine assembly</span
+        ><i data-i="down"></i>
+      </button>
+      <div class="spacer"></div>
+      <button class="plain" id="help" title="Controls and shortcuts"><i data-i="help"></i></button>
+      <input id="file" type="file" accept=".step,.stp" hidden />
+      <button id="import" class="outlined"><i data-i="upload"></i>Import STEP</button>
+      <div class="run">
+        <button id="run"><i data-i="play"></i>Run gate</button
+        ><button id="profiles" title="Select gate profile"><i data-i="down"></i></button>
+      </div>
+    </header>
+    <main>
+      <aside id="left">
+        <div class="panelHead">
+          <i data-i="tree"></i>Assembly
+          <div class="spacer"></div>
+          <button id="collapse" title="Collapse or expand all"><i data-i="collapse"></i></button>
+        </div>
+        <div class="search">
+          <i data-i="search"></i
+          ><input placeholder="Find a part…" type="search" aria-label="Find a part" id="search" /><kbd>/</kbd>
+        </div>
+        <div id="tree"></div>
+        <button id="showAll"><i data-i="eye"></i>Show all parts</button>
+      </aside>
+      <section id="workspace">
+        <div id="stage"></div>
+        <button id="view"><i data-i="box"></i><span>Isometric</span><i data-i="down"></i></button>
+        <button id="fullscreen" title="Expand viewport"><i data-i="expand"></i></button>
+        <canvas id="axes" width="188" height="188"></canvas>
+        <div id="tools">
+          <button id="orbit" class="on" title="Orbit · drag"><i data-i="orbit"></i></button>
+          <button id="pan" title="Pan · right drag"><i data-i="hand"></i></button>
+          <button id="fit" title="Fit assembly · F"><i data-i="fit"></i></button>
+          <div class="separator"></div>
+          <button id="edges" class="on" title="Feature edges · E"><i data-i="edges"></i></button>
+          <button id="xray" title="X-ray view · X"><i data-i="xray"></i></button>
+          <button id="explode" title="Exploded view · B"><i data-i="layers"></i></button>
+          <button id="grid" class="on" title="Toggle grid · G"><i data-i="grid"></i></button>
+        </div>
+        <div id="loading">
+          <div class="spinner"></div>
+          <span>Loading assembly…</span>
+        </div>
+        <div id="toast" role="status" hidden></div>
+        <div id="hover" hidden></div>
+      </section>
+      <aside id="right">
+        <nav>
+          <button class="active" id="reportTab"><i data-i="shield"></i>Gate report</button
+          ><button id="propsTab"><i data-i="sliders"></i>Properties</button>
+        </nav>
+        <div id="report"></div>
+        <div id="properties" hidden></div>
+        <div id="downloads">
+          <button id="download" class="outlined" disabled><i data-i="download"></i>Export manifest</button>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span><em></em><span id="status">Local engine</span></span>
+      <span id="stats"></span>
+      <div class="spacer"></div>
+      <span class="hints"
+        ><i data-i="mouse"></i>Drag to orbit <b>·</b> Right drag to pan <b>·</b> Scroll to zoom</span
+      >
+      <div class="spacer"></div>
+      <span id="scale"></span><span>mm</span><span>OpenCASCADE</span>
+    </footer>
+    <div id="menu" hidden></div>
+    <dialog id="dialog">
+      <div id="dialogBody"></div>
+      <button class="outlined" id="close">Close</button>
+    </dialog>
+  </body>
+</html>

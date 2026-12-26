@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export TMPDIR="$PWD/.venv/tmp"
+export LD_LIBRARY_PATH="$PWD/.venv/native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$PWD/.venv/bin:$PATH"
+mkdir -p "$TMPDIR"
+if [ ! -x .venv/bin/python ]; then
+    echo "Install the project venv first. See docs/README.md." >&2
+    exit 1
+fi
+if [ ! -f src/gui/web/dist/app.js ]; then
+    npm ci --prefix src/gui/web --cache "$PWD/.venv/npm-cache" --no-audit --no-fund
+    npm run build --prefix src/gui/web
+fi
+if [ "${1:-}" = "--archive" ]; then
+    exec .venv/bin/python -m src.gui.archive
+fi
+exec .venv/bin/python -m src.gui "$@"
