@@ -16,3 +16,6 @@ m2-assets/ccxsrc/
 m2-assets/ccx_2.24.src.tar.bz2
 m2-assets/build*.log
 build/m6/
+build/gui/
+src/gui/web/node_modules/
+src/gui/web/dist/
