@@ -14,7 +14,13 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT/"src/gui/web"
 FILES = ROOT/"build/gui"
 MAX_UPLOAD = 64 * 1024 * 1024
-lock = Lock()
+cad_lock = Lock()
+solver_lock = Lock()
+
+
+def queue_for(path, profile):
+    """Keep long solver nominations independent of STEP previews."""
+    return solver_lock if (path, profile) == ("/gate", "structural") else cad_lock
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -77,7 +83,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         if profile not in PROFILES:
             return self.send_error(400)
-        with lock, tempfile.TemporaryDirectory(dir=FILES) as work:
+        if url.path == "/gate" and profile == "structural" and key != "baseline":
+            return self.send_error(400)
+        with queue_for(url.path, profile), tempfile.TemporaryDirectory(dir=FILES) as work:
             dest = Path(work)/"response.gz"
             result = subprocess.run([sys.executable, "-m", "src.gui.worker", url.path[1:],
                                      model, profile, dest], cwd=ROOT, capture_output=True)

@@ -37,3 +37,11 @@ def test_preview_error(tmp_path):
     assert record["gate"]["verdict"] == "ERROR"
     with pytest.raises(ValueError):
         resolve_model("../anything")
+
+
+def test_solver_does_not_block_previews():
+    from src.gui.__main__ import queue_for
+    with queue_for("/gate", "structural"):
+        assert not queue_for("/open", "structural").locked()
+        assert not queue_for("/gate", "geometry").locked()
+        assert queue_for("/gate", "structural").locked()
