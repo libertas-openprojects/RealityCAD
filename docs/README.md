@@ -1,8 +1,49 @@
-# RealityCAD headless gate
+# RealityCAD
 
 Run from the repository root. The verified environment uses Python 3.11 on
 Debian Bookworm amd64. Python pins are in [requirements.txt](../requirements.txt).
 OpenCASCADE loads GL and X11 shared libraries even in headless mode.
+
+## Open the 3D viewer
+
+After [installation](#install-and-test), run `./realitycad` and open
+[RealityCAD](http://127.0.0.1:8765) in a WebGL 2 browser on the same machine.
+The server listens on loopback only. Use `./realitycad --port 8766` to change
+the port and Ctrl+C to stop the server. The first build needs Node.js, npm and
+registry access. The launcher installs the locked frontend dependencies and
+bundles the assets locally. Rebuild after frontend edits with
+`npm run build --prefix src/gui/web`.
+
+![RealityCAD showing the reference assembly and its geometry report](gui.png)
+
+1. The reference assembly opens and runs its geometry checks. Drag to orbit,
+   right-drag to pan and scroll to zoom. Select a part in the tree or model
+   to inspect its measured bounds, hide it or isolate it.
+2. Choose **Machine assembly → Module collision** in the header. In the failed
+   report, choose **Inspect parts** to isolate the offending pair. The outline
+   marks overlap bounds. Display meshes, exploded views and visibility changes
+   never affect the checks on the original STEP.
+3. **Run gate** repeats the current profile. Choosing a profile from its arrow
+   starts that run immediately. **Assembly + systems** uses the example
+   `tests/fixtures/systems.json`. **Chamber buckling · FINAL** nominates the
+   reference chamber case from `tests/fixtures/chamber.json` for CalculiX and
+   offers the resulting V&V note. It is available only on the built-in baseline.
+4. Review **Scope & limits** and use **Export manifest** for the gate record.
+   Preview and gate runs have separate manifests under `manifests/runs/`.
+   A pass applies only to the checks and inputs recorded there.
+
+**Import STEP** accepts trusted solid models up to the [server limit](../src/gui/__main__.py)
+of 64 MiB. Uploaded copies stay under `build/gui/` with random filenames.
+Models outside the OL-000-001 contract are view-only. The viewer cannot edit
+geometry or infer materials from a STEP file.
+
+### Portable viewer
+
+Run `./realitycad --archive` to generate `build/gui/RealityCAD.html`. Copy
+that single file out of the workspace and open it directly in a modern browser.
+It contains the reference, collision, floating and blocked-access scenes and
+their saved geometry reports. It supports interactive inspection and manifest
+downloads offline. Importing files and running fresh checks require the server.
 
 ## Install and test
 
