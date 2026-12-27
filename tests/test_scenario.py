@@ -115,3 +115,16 @@ def test_primary_photons(study):
         part="solid_1", axis="X", compound="H2O", energy_keV=50))
     assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
     assert 0 < r["scenario"]["studies"]["transmission"]["primary_fraction"] < 1
+
+
+def test_cavity(study):
+    from pathlib import Path
+    if not Path(".venv/physics/usr/bin/icoFoam").exists():
+        pytest.skip("Optional native runtime")
+    r = study(flow=dict(part="solid_1", cells=[4, 4, 4], dt_s=.001, steps=4,
+                        viscosity_m2_s=1e-6, lid_m_s=.001))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["flow"]
+    assert out["time_s"] == .004
+    assert len(out["velocity_m_s"]) == 64
+    assert 0 < out["max_speed_m_s"] < .001

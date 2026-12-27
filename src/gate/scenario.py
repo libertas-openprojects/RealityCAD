@@ -6,6 +6,7 @@ from src.provenance.manifest import read_input
 from src.sim.part import part_study
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
+from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
 
 
@@ -78,7 +79,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission}
+            "transmission": transmission, "flow": cavity}
 
 
 def execute(job):
