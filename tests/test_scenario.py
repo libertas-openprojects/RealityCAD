@@ -190,3 +190,8 @@ def test_overcurrent_trip_prevents_travel(study):
     assert failed["gate"]["verdict"] == "FAIL"
     assert any("after overcurrent trip" in m for m in failed["gate"]["failures"])
     assert failed["scenario"]["studies"]["mechanism"]["targets"][0]["position"] == 0
+
+
+def test_static_only(study):
+    assert study(static=True)["gate"]["verdict"] == "PASS"
+    assert study(static=False)["gate"]["verdict"] == "ERROR"

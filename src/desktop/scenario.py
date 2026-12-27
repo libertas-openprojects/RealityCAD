@@ -184,7 +184,7 @@ class ScenarioEditor(QDialog):
         try:
             self.doc = self.read()
             if not self.doc.keys()-{"version", "model_sha256"}:
-                raise ValueError("Assign a material or add a study first.")
+                self.doc["static"] = True
         except ValueError as exc:
             self.error.setText(str(exc))
             return
@@ -266,6 +266,59 @@ def fields(record):
                                    np.linalg.norm(studies["magnetic"]["B_T"], axis=1), None)
 
 
+def highlights(record):
+    """Show scalar readings and actionable events before long arrays."""
+    studies = record["scenario"]["studies"]
+    for part, item in studies.get("materials", {}).items():
+        yield f"{part} · {item['name']} · {item['mass_kg']:.6g} kg"
+    for name in ("program", "mechanism"):
+        if name in studies:
+            motion = studies[name]
+            counts = motion["counts"]
+            yield (f"Motion · {counts['frames']} poses · {counts['collisions']} overlaps · "
+                   f"{counts['uncertain_intervals']} unresolved intervals")
+            for event in motion.get("events", []):
+                yield f"  {event['time_s']:g} s · {event['cause']} → {event['effect']}"
+            for target in motion.get("targets", []):
+                status = "reached" if target["reached"] else "missed"
+                yield f"  Step {target['step']} · {target['part']} · target {status}"
+            forces = [c["normal_N"] for h in motion.get("history", []) for c in h["contacts"]]
+            if forces:
+                yield f"  Peak normal force at one contact · {max(forces):.6g} N"
+    if "circuit" in studies:
+        c = studies["circuit"]
+        yield f"DC supply · {c['current_A']:.6g} A · {c['supply_W']:.6g} W"
+    if "part" in studies:
+        part = studies["part"]
+        if "temperature_C" in part:
+            t = part["temperature_C"]
+            yield f"Temperature · {min(t):.6g} to {max(t):.6g} °C"
+        if "peak_von_mises_MPa" in part:
+            yield f"Peak stress · {part['peak_von_mises_MPa']:.6g} MPa"
+            yield f"Maximum displacement · {part['max_displacement_mm']:.6g} mm"
+    if "magnetic" in studies:
+        b = np.linalg.norm(studies["magnetic"]["B_T"], axis=1)
+        yield f"Highest field at a probe · {max(b):.6g} T"
+    if "flow" in studies:
+        yield f"Peak cell speed · {studies['flow']['max_speed_m_s']:.6g} m/s"
+    if "fracture" in studies:
+        crack = studies["fracture"]
+        yield "Crack growth · "+crack["termination"].replace("_", " ")
+        if crack["history"]:
+            last = crack["history"][-1]
+            yield f"  Last half-length · {last['sizes'][0]:.6g} mm at {last['cycles']:g} cycles"
+    if "recipe" in studies:
+        rows = studies["recipe"]["matched"]
+        yield f"Recipe · {len(rows)} matching samples · {sum(r['outside'] for r in rows)} outside limits"
+    if "transmission" in studies:
+        yield f"Unscattered primary fraction · {studies['transmission']['primary_fraction']:.6g}"
+    if "transport" in studies:
+        t = studies["transport"]
+        yield (f"Mean deposited energy · {t['mean_keV']:.6g} keV per photon · "
+               f"standard error {t['standard_error_keV']:.6g} keV")
+    yield from record["gate"].get("failures", [])
+
+
 class ScenarioResults(QDialog):
     def __init__(self, owner, record):
         super().__init__(owner)
@@ -301,7 +354,11 @@ class ScenarioResults(QDialog):
             scale.valueChanged.connect(update)
             update()
             self.tabs.addTab(tab, "Fields")
-        for title, data in (("Results", record["scenario"]["studies"]),
+        summary = QPlainTextEdit()
+        summary.setReadOnly(True)
+        summary.setPlainText("\n\n".join(highlights(record)) or "Static checks completed. See Checks and limits.")
+        self.tabs.addTab(summary, "Summary")
+        for title, data in (("Raw data", record["scenario"]["studies"]),
                             ("Checks and limits", record["gate"]), ("Inputs", record["scenario"]["request"])):
             text = QPlainTextEdit()
             text.setReadOnly(True)

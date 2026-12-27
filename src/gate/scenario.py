@@ -19,8 +19,10 @@ def load(job, path, design, digest):
     json.dumps(doc, allow_nan=False)
     if "moves" in doc:
         doc = dict(version=1, model_sha256=digest, program=doc)
-    unknown = doc.keys() - {"version", "model_sha256", "materials", "program", *ADAPTERS}
-    if unknown or not doc.keys() & {"materials", "program", *ADAPTERS}:
+    if "static" in doc and doc["static"] is not True:
+        raise ValueError("Static checks cannot be disabled")
+    unknown = doc.keys() - {"version", "model_sha256", "static", *ADAPTERS}
+    if unknown or not doc.keys() & {"static", *ADAPTERS}:
         raise ValueError(f"Empty or unsupported study selection {sorted(unknown)}")
     if "program" in doc and "mechanism" in doc:
         raise ValueError("Choose prescribed or dynamic motion")
