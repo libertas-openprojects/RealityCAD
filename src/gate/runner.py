@@ -9,7 +9,7 @@ from .models import validate_design
 
 DEFERRED = {
     "interfaces and systems": "No systems model supplied",
-    "simulation and validation": "No structural analysis requested",
+    "simulation and validation": "No reference chamber analysis requested",
     "electrical, thermal and HV safety": "Requires physical verification beyond declarations",
     "catalogue": "No purchased parts list supplied",
 }

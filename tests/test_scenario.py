@@ -128,3 +128,32 @@ def test_cavity(study):
     assert out["time_s"] == .004
     assert len(out["velocity_m_s"]) == 64
     assert 0 < out["max_speed_m_s"] < .001
+
+
+def test_recipe(study):
+    sample = dict(conditions={"setting": 2}, value=5, uncertainty=.1, source="synthetic run")
+    spec = dict(id="test", conditions={"setting": 1}, metric="length", unit="mm",
+                bounds=[2, 4], samples=[sample], substances=[], processes=[])
+    report = study(recipe=spec)
+    assert report["gate"]["verdict"] == "REVIEW_REQUIRED"
+    assert "recipe comparison" in report["gate"]["skipped"]
+    spec["conditions"] = sample["conditions"]
+    assert study(recipe=spec)["gate"]["verdict"] == "FAIL"
+    spec["substances"] = ["HF"]
+    assert study(recipe=spec)["gate"]["checks_run"] == ["check_zero"]
+    assert study(moves=[], materials={"solid_1": MATERIAL})["gate"]["verdict"] == "ERROR"
+
+
+def test_growth(study):
+    pytest.importorskip("py_fatigue")
+    spec = dict(part="solid_1", width_axis="Y", half_crack_mm=.1, C=1e-10, m=3,
+                critical_MPa_sqrt_mm=1000, loads=[[0, 10, 100]], source="synthetic test")
+    for critical in (1000, 1):
+        spec["critical_MPa_sqrt_mm"] = critical
+        r = study(fracture=spec)
+        out = r["scenario"]["studies"]["fracture"]
+        if critical == 1:
+            assert r["gate"]["verdict"] == "FAIL" and out["termination"] == "toughness"
+        else:
+            assert r["gate"]["verdict"] == "REVIEW_REQUIRED"
+            assert out["history"][-1]["sizes"][0] > .1

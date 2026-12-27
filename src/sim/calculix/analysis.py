@@ -89,7 +89,9 @@ def analyze(output, part, case, length, classify, parent=None, curvature=0):
                    units=POLICY["regimes"][case.regime]["units"])
         fem["history"][case.name] = [row]
         if parent:
-            parent.record["solvers"] = record["solvers"]
+            for pin in record["solvers"]:
+                if pin not in parent.record["solvers"]:
+                    parent.record["solvers"].append(pin)
             parent.record["fem"]["artifacts"][uid] = dict(mesh=settings, faces=sets.census,
                 permutation=model.permutation, **fem["artifacts"])
     if parent:

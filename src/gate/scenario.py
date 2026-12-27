@@ -6,6 +6,7 @@ from src.provenance.manifest import read_input
 from src.sim.part import part_study
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
+from src.sim.evidence import fracture, recipe
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
 
@@ -22,6 +23,15 @@ def load(job, path, design, digest):
         raise ValueError(f"Empty or unsupported study selection {sorted(unknown)}")
     if "program" in doc and "mechanism" in doc:
         raise ValueError("Choose prescribed or dynamic motion")
+    if "program" in doc and doc["program"].keys() - {"moves", "model_sha256", "version"}:
+        raise ValueError("Unexpected motion program fields")
+    if "materials" in doc and not doc["materials"]:
+        raise ValueError("Empty material assignment")
+    if "recipe" in doc:
+        for field in ("processes", "substances"):
+            if not isinstance(doc["recipe"][field], list):
+                raise ValueError(f"Expected recipe {field} list")
+            design[field].extend(doc["recipe"][field])
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
@@ -79,7 +89,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity}
+            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe}
 
 
 def execute(job):

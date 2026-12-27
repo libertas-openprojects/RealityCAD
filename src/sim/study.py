@@ -42,7 +42,7 @@ def python_solver(job, name):
         raise ValueError(f"Incorrect {name} version. Install requirements-physics.txt")
     job.record["solvers"].append(dict(name=name, version=version(name), pin=pin))
     os.environ.setdefault("MPLCONFIGDIR", str(root/".venv/tmp/mpl"))
-    return importlib.import_module(name)
+    return importlib.import_module(name.replace("-", "_"))
 
 
 def native(job, directory, name, args=()):
