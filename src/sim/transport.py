@@ -7,7 +7,6 @@ import statistics
 import subprocess
 import sys
 
-from scripts.stage_transport import DATA, ROOT
 from .study import block, check_keys, number
 
 
@@ -15,6 +14,7 @@ MATERIALS = {"G4_Al": "Al", "G4_Fe": "Fe", "G4_WATER": "H2O", "G4_Cu": "Cu"}
 
 
 def transport(job, spec):
+    from scripts.stage_transport import DATA, ROOT
     check_keys(spec, "part axis nist energy_keV events seed cut_mm")
     if spec["axis"] not in ("X", "Y", "Z") or spec["nist"] not in MATERIALS:
         raise ValueError("Invalid beam axis or unsupported material")

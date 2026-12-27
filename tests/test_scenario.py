@@ -217,3 +217,24 @@ def test_slide_example(tmp_path):
         validate(record)
         assert gate["verdict"] == ("FAIL" if tripped else "REVIEW_REQUIRED")
         assert record["scenario"]["studies"]["mechanism"]["targets"][0]["reached"] != tripped
+
+
+def test_part_dispatch(study, monkeypatch):
+    from src.gui import bookworm
+    if bookworm.needs_worker():
+        pytest.skip("This test runs the guest directly on Bookworm")
+    monkeypatch.setattr(bookworm, "needs_worker", lambda: True)
+
+    def invoke(uid, *, part_output):
+        with monkeypatch.context() as guest:
+            guest.setattr(bookworm, "needs_worker", lambda: False)
+            guest.setattr("src.gui.worker.RUNS", part_output.parent)
+            bookworm.guest("part-"+uid)
+
+    monkeypatch.setattr(bookworm, "invoke", invoke)
+    mat = dict(MATERIAL, E_MPa=1000, nu=0, allowable_MPa=.5)
+    record = study(materials={"solid_1": mat}, part=dict(part="solid_1", mesh_mm=.8,
+                   fixed="X-", loaded="X+", pressure_MPa=1))
+    assert record["gate"]["verdict"] == "FAIL", record["gate"]["failures"]
+    assert record["scenario"]["part_worker"]["sha256"]
+    assert record["scenario"]["studies"]["part"]["peak_von_mises_MPa"] == pytest.approx(1)

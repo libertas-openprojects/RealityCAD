@@ -1,4 +1,4 @@
-"""Run only the built-in FINAL profile on Bookworm when the desktop libc differs.
+"""Run CalculiX studies on Bookworm when the desktop libc differs.
 
 The image provides userspace. The actual solver, configuration, CAD and fixtures
 come from this checkout and still go through the normal toolchain verification.
@@ -68,7 +68,7 @@ def snapshot(target):
         shutil.copy(assets/name, dest)
 
 
-def invoke(run_id=None):
+def invoke(run_id=None, *, part_output=None):
     """No network, no host venv, read-only snapshot and a private report directory."""
     from src.provenance.run import revision
     runtime = engine()
@@ -84,13 +84,15 @@ def invoke(run_id=None):
         args += ["-v", f"{target}:/workspace:ro,Z"]
         if run_id:
             output = Path("manifests/runs") / run_id
-            (ROOT/output).mkdir(parents=True)
+            host = part_output if part_output is not None else ROOT/output
+            if part_output is None:
+                host.mkdir(parents=True)
             (target/output).mkdir(parents=True)
-            args += ["-v", f"{ROOT/output}:/workspace/{output}:rw,Z"]
+            args += ["-v", f"{host}:/workspace/{output}:rw,Z"]
         args += [image(), "bash", "-ec",
                  'bash m2-assets/install-native-libs.sh /tmp/native >/dev/null\n'
                  'export LD_LIBRARY_PATH=/tmp/native/usr/lib/x86_64-linux-gnu\n'
-                 'exec python -m src.gui.bookworm "$1"', "final", run_id or "verify"]
+                 'exec python -m src.gui.bookworm "$1"', "final", ("part-"+run_id) if part_output is not None else (run_id or "verify")]
         result = subprocess.run(args)
         if result.returncode:
             raise RuntimeError(f"Bookworm worker exited with status {result.returncode}. {SETUP}")
@@ -105,6 +107,14 @@ def guest(mode):
     else:
         from uuid import UUID
         from .worker import RUNS, respond
+        if mode.startswith("part-"):
+            if needs_worker():
+                raise RuntimeError("Unexpected libc inside the Bookworm worker")
+            from src.gate.runner import run
+            output = RUNS / str(UUID(mode[5:]))
+            path, _ = run(output/"model.step", output, contract="generic", scenario=output/"scenario.json")
+            (output/"completed").write_text(path.stem)
+            return
         output = RUNS / str(UUID(mode))
         respond("gate", "baseline", "structural", output/"final.gz", output)
 

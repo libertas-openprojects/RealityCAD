@@ -69,6 +69,9 @@ def part_study(job, request):
     check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C")
     name = request["part"]
     mat = material(job, name)
+    from src.gui import bookworm
+    if bookworm.needs_worker():
+        return isolated_part(job, request, mat)
     part = job.parts[name]
     check_solid(part)
     pressure = request.get("pressure_MPa")
@@ -142,3 +145,43 @@ def part_study(job, request):
         job.findings.append(dict(check="strength", parts=[name],
             message=f"{name} peak {peak:g} MPa exceeds supplied allowable {mat['allowable_MPa']} MPa"))
     return out
+
+
+def isolated_part(job, request, mat):
+    """Only send the input STEP and selected thermal/elastic request to the pinned runtime."""
+    import json
+    from shutil import copyfile
+    from uuid import UUID, uuid4
+    from src.gui import bookworm
+    from src.provenance.manifest import validate
+
+    uid = str(uuid4())
+    root = Path(job.output).resolve()/uid
+    root.mkdir()
+    source = job.record["scenario"]["request"]
+    spec = dict(version=1, model_sha256=source["model_sha256"], part=request,
+                materials={request["part"]: mat})
+    copyfile(job.record["inputs"]["model_files"][0], root/"model.step")
+    (root/"scenario.json").write_text(json.dumps(spec, allow_nan=False))
+    link = job.record["scenario"]["part_worker"] = dict(image=bookworm.image(), directory=str(root))
+    job.checkpoint()
+    bookworm.invoke(uid, part_output=root)
+    child = str(UUID((root/"completed").read_text()))
+    path = root/(child+".json")
+    report = json.loads(path.read_text())
+    validate(report)
+    link.update(manifest=str(path), sha256=job.fingerprint(path))
+    if (report["run_id"] != child or report.get("scenario", {}).get("request") != spec
+            or source["model_sha256"] != report["inputs"]["sha256"].get(report["inputs"]["model_files"][0])):
+        raise ValueError("Bookworm worker input or result mismatch")
+    if "part" not in report["scenario"]["studies"]:
+        raise RuntimeError("Bookworm part study failed: "+" ".join(report["gate"]["failures"]))
+    job.record["solvers"].extend(report["solvers"])
+    job.gate["limits"].extend(report["gate"]["limits"])
+    for key in ("material failure", "measurement correlation"):
+        if key in report["gate"]["skipped"]:
+            job.gate["skipped"][key] = report["gate"]["skipped"][key]
+    for finding in report["findings"]:
+        if finding.get("severity") != "REVIEW_REQUIRED" and finding not in job.findings:
+            job.findings.append(finding)
+    return report["scenario"]["studies"]["part"]
