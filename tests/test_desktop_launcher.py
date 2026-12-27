@@ -1,4 +1,5 @@
 """Launcher diagnostics must also work without any desktop dependencies."""
+import hashlib
 import os
 import shutil
 import subprocess
@@ -36,6 +37,11 @@ def test_launcher_uses_active_python_and_scopes_libraries(tmp_path, staged):
 
 def test_setup_preserves_incompatible_venv(tmp_path):
     shutil.copy("realitycad-desktop", tmp_path)
+    wheel = "wheels/gmsh-4.15.2-py2.py3-none-manylinux_2_24_x86_64.whl"
+    assets = tmp_path/"m2-assets"
+    (assets/"wheels").mkdir(parents=True)
+    (assets/wheel).write_bytes(b"fixture")
+    (assets/"SHA256SUMS").write_text(f"{hashlib.sha256(b'fixture').hexdigest()}  {wheel}\n")
     old = tmp_path/".venv/bin/python"
     old.parent.mkdir(parents=True)
     (tmp_path/".venv/pyvenv.cfg").touch()
@@ -60,4 +66,10 @@ chmod +x "$3/bin/python"
         assert ".venv/desktop/bin/python -m src.desktop --check" in result.stdout
         if args == ["--setup"]:
             assert ".venv/desktop/bin/python -m pip install -r requirements-desktop.txt" in result.stdout
+            assert f".venv/desktop/bin/python -m pip install --no-index --no-deps m2-assets/{wheel}" in result.stdout
+    (assets/wheel).write_bytes(b"corrupt")
+    failed = subprocess.run([tmp_path/"realitycad-desktop", "--setup"], env=env,
+                            text=True, capture_output=True)
+    assert failed.returncode != 0
+    assert "--no-index" not in failed.stdout
     assert old.read_text() == "#!/bin/sh\nexit 1\n"

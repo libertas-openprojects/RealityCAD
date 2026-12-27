@@ -34,6 +34,14 @@ export TMPDIR="$root/.venv/tmp"
 mkdir -p "$TMPDIR"
 if [ "${1:-}" = --setup ]; then
     "$python" -m pip install -r requirements-desktop.txt
+    # The FINAL worker runs under this interpreter, even in a nested desktop venv.
+    wheel=m2-assets/wheels/gmsh-4.15.2-py2.py3-none-manylinux_2_24_x86_64.whl
+    if [ -f "$wheel" ]; then
+        (cd m2-assets && sha256sum --quiet -c SHA256SUMS)
+        "$python" -m pip install --no-index --no-deps "$wheel"
+    else
+        echo "Chamber buckling FINAL needs $wheel. Stage the M2 assets and rerun --setup." >&2
+    fi
     set -- --check
 fi
 export PATH="$venv/bin:$PATH"
