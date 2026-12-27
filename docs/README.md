@@ -11,6 +11,9 @@ You can follow this guide using the machine that opens with the app.
 [Measure](#measure-a-part) · [Try motion](#play-the-example-motion) ·
 [Read a report](#read-the-results) · [Shortcuts](#find-tools-and-change-shortcuts)
 
+For a full feature reference and a guided collision exercise, see the
+[RealityCAD user guide](../USERGUIDE.md).
+
 ## Start RealityCAD
 
 On a Linux desktop, open a terminal in the folder containing

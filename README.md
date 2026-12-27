@@ -56,5 +56,5 @@ to the example machine. A passing report does not certify a design as safe.
 
 ## Guides
 
-[Desktop user guide](docs/README.md) · [Installation help](docs/installation.md) ·
+[User guide](USERGUIDE.md) · [Desktop quick start](docs/README.md) · [Installation help](docs/installation.md) ·
 [Browser viewer](docs/web-viewer.md) · [Command line and technical reference](docs/technical-reference.md)
