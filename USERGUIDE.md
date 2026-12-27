@@ -1,261 +1,215 @@
 # RealityCAD user guide
 
-RealityCAD opens STEP models, measures solid geometry, and checks for
-collisions at rest and during programmed motion. Edit geometry in your
-CAD application and export a new STEP file to test changes.
+RealityCAD measures STEP models and checks for collisions. To reshape a
+part, edit it in your CAD app and export a new STEP file.
 
 [Setup](#setup) · [Controls](#desktop-controls) · [Measurements](#measurements) ·
 [Motion](#motion) · [Results](#results) · [Assembly checks](#assembly-checks) ·
 [Export](#save-and-export) · [Shortcuts](#tools-and-shortcuts) ·
-[Browser](#browser-viewer) · [Command line](#command-line)
+[Browser](#browser-viewer) · [Command line](#command-line) · [Troubleshooting](#troubleshooting)
 
 ## Setup
 
-On a graphical Linux desktop, install Python 3.11 with virtual environment
-support or `uv`. Run these commands from the RealityCAD folder.
+On a Linux desktop with Python 3.11 and `venv`, or with `uv`, run these
+commands from the RealityCAD folder.
 
 ```bash
-./realitycad-desktop --setup    # First installation
+./realitycad-desktop --setup    # Install once
 ./realitycad-desktop            # Launch
 ```
 
-- **Desktop icon** — Run `./realitycad-desktop --shortcut` and open
-  `build/gui/RealityCAD.desktop`. Regenerate it if you move the folder.
-- **FINAL unavailable** — If setup also reports **Desktop imports OK**,
-  you can use the app without the optional chamber analysis.
-  See [installation help](docs/installation.md).
+For a desktop icon, run `./realitycad-desktop --shortcut` and open
+`build/gui/RealityCAD.desktop`. Recreate it if you move the folder.
 
 ### Open a model
 
-Choose **File → Open STEP…** (**Ctrl+O**) or run
-`./realitycad-desktop "path/to/model.step"`. The app keeps a copy in
-`build/gui/` and leaves the original unchanged.
+Press **Ctrl+O** to replace the example machine with your STEP file, or
+launch with `./realitycad-desktop "path/to/model.step"`. The app uses a
+copy in `build/gui/`.
 
-**View only** means the preset assembly checks don't apply to your model.
-Measurements still work. Motion requires at least two parts in the assembly
-list. If the model appears as one solid, export the moving parts separately
-within the same STEP file.
+**View only** disables the example machine's preset checks. Measurements
+still work. Motion requires separate solids in the same STEP file.
 
 ## Desktop controls
 
-| Action | Control |
+![The four model views with Tool Finder open. The right sidebar shows the parts list, Properties, Checks, Measure, and the report.](docs/desktop.png)
+
+| Task | Control |
 | --- | --- |
-| Rotate the camera | Drag in the shaded Isometric view |
-| Pan | Right-drag anywhere, drag in a fixed view, or press **P** to toggle left-drag panning |
-| Zoom | Scroll over a view or use **+** and **−** |
-| Fit visible parts | **F** |
-| Restore camera angles and zoom | **View → Reset cameras** |
-| Enlarge a view | Click its expand icon or choose Top, Front, Right, or Isometric under **View** |
-| Restore four views | **4** or the restore icon |
-| Toggle grid and shaded edges | **G** and **E** |
-| Select a part | Click it in a view or the assembly list. **Properties** shows dimensions and volume |
-| Search the assembly list | **Ctrl+F**. Clear the search to restore the list |
-| Hide, isolate, or show parts | Uncheck a part to hide it. **I** isolates the selection. **A** shows all |
-| Restore the right sidebar | **View → Inspector**. Drag dividers to resize sections |
-| Hide or restore the toolbar | Top-right arrow or **View → Toolbar** |
+| Rotate the model on screen | Drag in the shaded **Isometric** view |
+| Pan | Right-drag anywhere. **P** switches left-drag to panning |
+| Zoom or fit | Scroll or use **+** and **−**. **F** fits visible parts |
+| Restore the original angles | **View → Reset cameras** |
+| Enlarge one view | Click its upper-right expand icon. **4** restores all four |
+| Toggle grid or shaded edges | **G** for grid, **E** for edges |
+| Find a part | **Ctrl+F** filters the list. Select a part to see dimensions and volume |
+| See behind a part | Uncheck it in the list. **I** isolates the selection. **A** shows all |
+| Restore hidden panels | **View → Inspector** or **View → Toolbar** |
 
-The numbered buttons on the left match **Alt+1** through **Alt+6**.
-They open properties, part search, check profiles, measurements, check
-details, and the report, respectively.
+Use **Alt** plus a sidebar number to jump directly to a panel.
 
-[Desktop screenshot](docs/desktop.png)
+| 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- |
+| Properties | Part search | Check profiles | Measurements | Check details | Report |
 
 ## Measurements
 
-Exit motion playback. Choose a tool from **Inspect** or the **Measure**
-tab. Click inside a face, away from edges and seams. **Esc** cancels.
+Choose a tool under **Inspect** or in the **Measure** tab. Click away from
+edges so the app picks the intended face. **Esc** cancels.
 
-| Tool | Select | Result |
+| Tool | Where to click | Result |
 | --- | --- | --- |
-| Distance | Two surface points | Straight-line distance between clicks in mm |
-| Angle | Two surface points | Angle between the outward surface normals in degrees |
-| Radius | A cylindrical or spherical face | Radius in mm. For a hole, click the inside wall |
-| Area | One face | Area of the entire face in mm² |
+| Distance | Two points | Straight-line distance in mm. The smallest gap may be elsewhere |
+| Angle | Two faces | Angle between the directions pointing straight out of each face |
+| Radius | A cylindrical or spherical face | Radius in mm. For a hole, click the curved inside wall |
+| Area | Anywhere inside a face | Area of the entire face in mm² |
 
-Measurements use the original STEP surfaces. Distance depends on your
-clicks and may differ from the minimum clearance. The grid has no fixed scale.
+Measurements use the STEP surfaces. The grid has no fixed scale.
 
 ## Motion
 
-### Test one movement
-
-Select a part and choose **Validate → Motion test…**. Set the axis,
-signed distance in mm, and number of steps. Click **Test motion**.
-A negative distance reverses direction. All other parts stay fixed.
-
-### Build a motion program
-
-Choose **Validate → Motion program…** or **Program…** in the playback strip.
-
-![Motion editor showing synchronized door and window movements and a later rail movement](docs/motion-program.png)
-
-1. Select the part and choose **Translate** (mm) or **Rotate** (degrees).
-   Set the model axis and signed distance or angle.
-2. For rotation, enter **Pivot X, Y, Z** in mm. Use a point on the hinge
-   at the start of the turn. Zero uses the model origin.
-3. Enter **Start** and **Duration** in seconds. You can also drag a block
-   to change its start or drag its right edge to change its duration.
-4. Set **Steps** to divide the move into equal intervals. RealityCAD checks
-   all moving parts together at every scheduled position.
-5. Use **Add move** or select a row and click **Remove**. Click
-   **Use program**, then **Test motion**.
-
-Each move starts from the previous position. Axes and pivots stay fixed
-in model coordinates. A part holds its position during gaps. Different
-parts can move simultaneously. Moves on the same part cannot overlap in time.
-
-For example, these instructions move a slide out, hold it for one second,
-and return it to its starting position.
-
-| Part | Movement | Start | Duration |
-| --- | --- | --- | --- |
-| Slide | X +20 mm | 0 s | 2 s |
-| Slide | X −20 mm | 3 s | 2 s |
+For a straight slide, select a part and open **Validate → Motion test…**.
+Set the axis, distance, and steps. Negative distances reverse direction.
+Click **Test motion**. For turns or multiple moves, use **Motion program…**.
 
 ### Run the collision example
 
 1. Choose **File → Reference assembly** and wait for the checks to finish.
-2. Choose **Validate → Motion program… → Open…** and load
+2. In **Validate → Motion program…**, click **Open…** and select
    [docs/examples/door-and-rail.json](docs/examples/door-and-rail.json).
-3. Click **Use program → Test motion**. The first detected overlap is
-   between `track_rail` and `ma_base` at [2.2 seconds](tests/test_motion.py).
-4. Click **Isolate** and compare **Prev** and **Next**. After testing finishes,
-   choose **Program…**, reduce rail travel from 50 mm to 10 mm, and rerun.
-   The sampled overlaps disappear. Rotation still requires review.
+3. Click **Use program**, then **Test motion**. Playback pauses at
+   [2.2 seconds](tests/test_motion.py) when the test detects the rail overlapping the base.
 
-[Collision screenshot](docs/program-playback.png)
+![At 2.2 seconds the orange rail overlaps the red base. Dashed boxes mark the overlap, easiest to see in the top view.](docs/program-playback.png)
+
+In the top view, the orange rail crosses the edge of the red base. Click
+**Isolate**, then **Prev** and **Next** to see where the overlap begins.
+
+After the test, click **Show all**, then **Program…**. Reduce `track_rail`
+travel from **50 mm** to **10 mm** and rerun. The red marks disappear.
+The rotating door still [requires review](#results).
+
+### Build a motion program
+
+![Each row controls one move. The door and window have matching blocks because both must lift and turn together. The rail starts later.](docs/motion-program.png)
+
+| Field | How to set it |
+| --- | --- |
+| Motion | **Translate** in mm or **Rotate** in degrees. Each move starts where the previous one ended |
+| Axis and pivot | For a vertical hinge, select **Z** and enter the hinge's XYZ coordinates in mm. Zero turns the part around the model origin |
+| Start and Duration | Enter seconds, drag a block to reschedule it, or drag its right edge to change its length |
+| Steps | Divide the move into equal intervals. At each step, the app checks all moving parts together |
+
+Use **Add move** for each instruction. Different parts can move together.
+Moves on the same part cannot overlap in time. Here the slide waits one
+second before returning.
+
+| Part | Move | Start | Duration |
+| --- | --- | --- | --- |
+| Slide | X +20 mm | 0 s | 2 s |
+| Slide | X −20 mm | 3 s | 2 s |
+
+Click **Use program**, then **Test motion**. Save the program separately
+to keep it after closing RealityCAD.
 
 ### Control playback
 
 | Control | Effect |
 | --- | --- |
-| **Play / Pause** | Start or hold playback. Calculations continue while paused |
+| **Pause** | Hold the picture while calculations continue |
+| **Play** | Continue along the requested path, even through an obstruction |
 | **Prev / Next** or timeline | Step or drag through calculated positions |
-| Speed selector | Change viewing speed. Edit **Duration** to change programmed timing |
-| **First overlap** | Jump to the earliest detected collision. Red timeline marks indicate overlapping positions |
-| **Isolate / Show all** | Show the parts involved in the current overlap or restore all parts |
-| **Stop** | Cancel calculations at a frame boundary. The result stays incomplete |
+| **First overlap** | Jump to the earliest detected collision |
+| Speed selector | Change viewing speed. Edit **Duration** to change the move itself |
+| **Stop** | Cancel after the current frame. The test stays incomplete |
 | **Exit** | Restore original positions, visibility, and the stationary report |
-
-Playback pauses at the first detected overlap. Orange indicates programmed
-parts. Red highlights an overlap partner. Dashed boxes mark the overlap area.
-Press **Play** to continue along the prescribed path through the obstruction.
 
 ## Results
 
-The **Gate report** covers the stationary assembly. **Motion test** covers
-the programmed path. Hidden parts still count in both.
+**Gate report** covers the assembly at rest. **Motion test** checks each
+programmed part against all other parts, including hidden ones.
 
-| Result | Meaning |
-| --- | --- |
-| **PASS** | The listed checks passed. Read **Skipped** and **Limits** for exclusions |
-| **FAIL** | A check found a problem. Inspect the named parts or failed condition |
-| **REVIEW REQUIRED** | The checks left an open question. Read the report for the reason |
-| **ERROR / Incomplete** | A calculation failed or stopped. Resolve the cause and rerun |
+- **Fail.** Use **First overlap** to inspect a motion failure. Touching is
+  allowed. Overlap volume (mm³) tells you how much space the solids share.
+- **Review required.** A thin obstacle can fall between frames. Increase
+  **Steps** to check more positions. Rotation always leaves uncertainty
+  between frames, even if a full turn ends where it began.
+- **Pass.** Read **Skipped** and **Limits** before relying on a result.
+- **Error / Incomplete.** Check the message for a failed or stopped calculation.
 
-Motion checks allow surfaces to touch. Overlap volume in mm³ measures how
-much space two solids share. Brackets after a part name identify a solid
-within that part.
-
-**The first red frame may be later than first contact.** A thin obstacle can
-fall between samples. Increase **Steps** to examine the path more closely.
-Rotation always leaves uncertainty between samples, even after a full turn.
-
-Motion checks skip pairs of stationary parts without instructions. They
-follow the movements you specify at constant rates. They do not infer
-attachments or calculate motor response, impact forces, or damage. A pass
-does not certify safety.
+Red timeline marks show overlap at checked positions. Contact may begin
+earlier. Program attached parts together, as with the door and window.
+The test cannot predict motor stalls or impact damage, or certify safety.
 
 ## Assembly checks
 
-The included OL-000-001 machine has preset checks, called a **gate**.
-Choose a profile in the toolbar, click **Run gate** (**Ctrl+Enter**),
-then open **Validate → Check details**.
+For the included machine, choose a profile beside **Run gate**, press
+**Ctrl+Enter**, then open **Validate → Check details**.
 
-- **Assembly checks** covers overlap, seating, spacing, mounting holes,
-  transfer heights, and access.
-- **Assembly + systems** also checks declared connections and traces
-  possible failure paths.
-- **Chamber buckling · FINAL** evaluates a specified load on the built-in
-  reference chamber. It requires [additional setup](docs/installation.md#optional-chamber-analysis).
+| Profile | Scope |
+| --- | --- |
+| Assembly checks | Overlaps, seating, spacing, mounting holes, transfer heights, and access |
+| Assembly + systems | Adds connection checks and traces how a failure could spread |
+| Chamber buckling · FINAL | Tests a specified load on the reference chamber. Requires [additional setup](docs/installation.md#optional-chamber-analysis) |
 
-Under **File → Examples**, choose **Cross module interference** to inspect
-overlapping chambers, **Floating module** or **Sunk module** for seating
-errors, **Misaligned mount** for blocked holes, or **Blocked access** for
-an obstructed port. **File → Reference assembly** restores the original.
+Use **File → Examples** to inspect deliberate faults such as misaligned
+mounts or blocked access. **File → Reference assembly** restores the original.
 
 ## Save and export
 
-| Keep | Command |
+| To keep | Choose |
 | --- | --- |
-| Picture of the views | **File → Save viewport…** (**Ctrl+Shift+S**) saves a PNG |
-| Editable movements | **Save as…** in the program editor. Reopen with **Open…** against the exact same STEP file |
-| Motion results | **Export motion manifest…** before changing inputs or leaving playback |
+| A PNG of the current views | **File → Save viewport…** (**Ctrl+Shift+S**) |
+| Editable moves | **Save as…** in the program editor. Reopen with the same STEP file |
+| Motion results | **Export motion manifest…** before exiting playback or changing inputs |
 | Stationary results | **File → Export manifest…** |
-| Structural evidence | **File → Save V&V note…** when available |
+| Structural assessment | **File → Save V&V note…** when available |
 
-A **program** contains instructions. **Use program** keeps them in memory
-for this session. Save before quitting (**Ctrl+Q**). A **manifest** is a
-JSON record of inputs, checks, and results. Run records stay in `manifests/runs/`.
+A **manifest** records inputs, checks, and results in JSON. Copies stay in
+`manifests/runs/`. To repeat a test, share the program and original STEP file.
 
 ## Tools and shortcuts
 
-Right-click a view or press **Space** for **Tool Finder**. Choose a category
-and command, or press **/** to search. Use the arrow keys and **Enter** to
-select a result. **Esc** closes Finder.
+Right-click a view or press **Space** for **Tool Finder**.
 
-**Tab** cycles categories. **Alt** plus a tile letter opens that category.
-Outside search, press the command's letter. For Radius, press **Alt+M**,
-then **R**. The lower-left gear opens display tools.
+- Press **/** to search, then use the arrows and **Enter**.
+- Press **Tab** to cycle categories, or use the letters on the tiles.
+  For Radius, press **Alt+M** for Measure, then **R**.
+- **Esc** closes Finder. The lower-left gear opens display tools.
 
-To reassign a key, open **Window → Keyboard Shortcuts…**, find the command,
-select its row, click the shortcut field, and press the new combination.
-Resolve conflicts and click **Save**. **Clear** removes a binding.
-**Restore default** resets one command. **Reset all** restores all defaults.
-**Cancel** discards edits. Different Finder categories can reuse letters.
+In **Window → Keyboard Shortcuts…**, select a command, click the shortcut
+field, and press the new keys. Resolve conflicts before saving. Finder
+categories can reuse letters. **Restore default** resets one command.
+**Reset all** resets every binding.
 
-**Help → Workspace controls** lists basic controls. **Window → Reload
-stylesheet** applies [appearance changes](docs/technical-reference.md#adjust-the-desktop-design).
+See **Help → Workspace controls** for a reminder or
+[appearance settings](docs/technical-reference.md#adjust-the-desktop-design)
+for stylesheet changes.
 
 ## Browser viewer
 
 After [browser setup](docs/web-viewer.md), run `./realitycad` and open
-[the local viewer](http://127.0.0.1:8765). Stop it with **Ctrl+C**.
+[the local viewer](http://127.0.0.1:8765). **Ctrl+C** stops the server.
 
-- Choose an example from the header or **Import STEP** for trusted models
-  up to [64 MiB](src/gui/__main__.py). Use **/** to search, the eye icons
-  to hide parts, and **Properties** for dimensions, volume, and isolation.
-- Drag to rotate, right-drag to pan, and scroll to zoom. Choose a camera
-  angle from the view menu or expand the viewport. **F** fits the assembly,
-  **E** toggles edges, **G** toggles the grid, and **Esc** clears selection.
-- **X** toggles X-ray. **B** toggles the exploded view. Checks use the
-  original positions.
-- **Run gate** repeats the current checks. Choosing a profile from the
-  arrow starts it immediately. Use **Inspect parts**, **Scope & limits**,
-  and **Export manifest** to review and save results.
-- Run `./realitycad --archive` to share `build/gui/RealityCAD.html` offline.
-  It includes saved examples and reports. New imports and checks require
-  the local viewer.
+- **/** searches parts. **X** toggles X-ray. **B** spreads parts apart.
+  Checks use the original positions.
+- Choosing a profile from the **Run gate** arrow starts it immediately.
+  **Inspect parts** isolates the problem.
+- `./realitycad --archive` creates `build/gui/RealityCAD.html` for offline
+  viewing. Imports and fresh checks require the server.
 
 ## Command line
 
-The [technical reference](docs/technical-reference.md) covers setup and
-commands for additional checks.
-
-| Task | Instructions |
-| --- | --- |
-| Screen declared substances and processes | [Design declarations](docs/technical-reference.md#design-declarations) |
-| Check stock, prices, and approved alternatives | [Parts catalogue](docs/technical-reference.md#catalogue). Live searches send part numbers to Digi-Key and never place orders |
-| Check the reference machine | [Assembly fit](docs/technical-reference.md#m1-assembly-gate) · [Chamber analysis](docs/technical-reference.md#m2-structural-verification) |
-| Trace failure paths and test detection | [System connections](docs/technical-reference.md#m3-systems-contract) · [Fault examples](docs/technical-reference.md#m4-regression-harness) |
-| Run linked simulations or a combined check | [Thermal and mechanical example](docs/technical-reference.md#m5-thermal-and-structural-co-simulation) · [Combined example](docs/technical-reference.md#m6-end-to-end-submission) |
+The [technical reference](docs/technical-reference.md) covers process
+screening, assembly fit, structural checks, failure paths, fault detection,
+and linked simulations. [Live parts searches](docs/technical-reference.md#catalogue)
+send part numbers to Digi-Key for stock and pricing. They never place orders.
 
 ## Troubleshooting
 
-- **Empty view** — Press **A**, then **F**. If needed, choose **View → Reset cameras**.
-- **Disabled tools** — Wait for calculations to finish. Exit playback before
-  opening another file, measuring, or running stationary checks.
-- **Program won't load** — Reopen the original STEP file. A revised export
-  has a different file identity.
-- **Startup errors** — See [desktop installation help](docs/installation.md)
-  or [browser setup](docs/web-viewer.md#start-the-local-viewer).
+| Problem | Fix |
+| --- | --- |
+| Empty view | Press **A**, then **F** |
+| Disabled tools | Wait for checks to finish. Exit playback before measuring or opening a file |
+| Program won't load | Reopen the exact STEP file used to create it. A new export can have a different file identity |
+| FINAL unavailable | If setup says **Desktop imports OK**, only the optional chamber analysis needs [additional setup](docs/installation.md) |
