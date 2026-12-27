@@ -195,3 +195,23 @@ def test_overcurrent_trip_prevents_travel(study):
 def test_static_only(study):
     assert study(static=True)["gate"]["verdict"] == "PASS"
     assert study(static=False)["gate"]["verdict"] == "ERROR"
+
+
+def test_slide_example(tmp_path):
+    from pathlib import Path
+    pytest.importorskip("mujoco")
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional native runtime")
+    path = Path("docs/examples/slide.step")
+    spec = path.with_suffix(".json")
+    for tripped in (True, False):
+        if not tripped:
+            request = json.loads(spec.read_text())
+            request["circuit"]["limit_A"] = 2
+            spec = tmp_path/"changed.json"
+            spec.write_text(json.dumps(request))
+        manifest, gate = run(path, tmp_path, contract="generic", scenario=spec)
+        record = json.loads(manifest.read_text())
+        validate(record)
+        assert gate["verdict"] == ("FAIL" if tripped else "REVIEW_REQUIRED")
+        assert record["scenario"]["studies"]["mechanism"]["targets"][0]["reached"] != tripped

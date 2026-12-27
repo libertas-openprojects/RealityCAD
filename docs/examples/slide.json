@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  },
+  "circuit": {
+    "voltage_V": 4,
+    "resistors": [
+      [
+        1,
+        0,
+        4
+      ]
+    ],
+    "limit_A": 0.5
+  },
+  "mechanism": {
+    "steps": 100,
+    "dt_s": 0.0001,
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0.3,
+    "joints": [
+      {
+        "part": "solid_1",
+        "kind": "slide",
+        "axis": "X",
+        "per_amp": 0.0002
+      }
+    ],
+    "targets": [
+      {
+        "part": "solid_1",
+        "step": 100,
+        "bounds": [
+          0.001,
+          0.0015
+        ]
+      }
+    ],
+    "trip_on_overcurrent": true
+  }
+}
