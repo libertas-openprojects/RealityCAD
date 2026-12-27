@@ -10,6 +10,7 @@ from src.sim.evidence import fracture, recipe
 from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
+from src.systems.graph import triggered, trace_findings
 
 
 def load(job, path, design, digest):
@@ -96,7 +97,8 @@ def prescribed(job, program):
 
 ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport}
+            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
+            "dependencies": triggered}
 
 
 def execute(job):
@@ -124,4 +126,8 @@ def execute(job):
                 job.gate["skipped"][name+" remainder"] = str(exc) or type(exc).__name__
                 job.findings.append(dict(check=name, severity="ERROR", error=True,
                                          message=f"{name} incomplete ({exc})"))
+    if "systems" in job.record:
+        with job.stage("reference failure paths"):
+            systems = job.record["systems"]
+            systems["observations"] = trace_findings(job, systems["paths"])
     job.gate["skipped"]["unrequested physics"] = "Only explicit scenario studies and listed gate checks ran"

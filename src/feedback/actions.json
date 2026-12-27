@@ -23,5 +23,11 @@
   "catalogue": ["The purchase requirement cannot be filled", "Review an approved alternate and recheck fit, availability and cost."],
   "check_zero": ["A declaration blocks downstream checks", "Resolve the cited constraint and resubmit the declarations before analysis."],
   "FMI": ["The coupled result is unresolved", "Check exchange units, step refinement and the analytic reference."],
+  "overcurrent": ["The model exceeds its declared current limit", "Check the supply, wiring model and load values against their sources."],
+  "joint target": ["The mechanism misses its required position", "Replay the target step and inspect power events, contact forces and joint limits."],
+  "strength": ["The calculated stress exceeds the declared allowable", "Check pressure, supports, material source and mesh convergence around the peak."],
+  "fracture": ["The assumed crack or load spectrum needs review", "Check toughness units, crack dimensions and load history."],
+  "recipe": ["The process claim needs measured evidence", "Review samples at the requested conditions and their measurement uncertainty."],
+  "propagation": ["A declared downstream effect is possible", "Check the initiating finding and test the affected interfaces before accepting this path."],
   "default": ["The requested check did not establish acceptance", "Resolve the reported dependency and rerun the affected checks before review."]
 }

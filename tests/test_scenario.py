@@ -257,3 +257,19 @@ def test_incomplete_checkpoints_and_independent_findings(study, monkeypatch):
     assert report["gate"]["verdict"] == "FAIL"
     assert "unavailable solver" in report["gate"]["skipped"]["circuit remainder"]
     assert report["scenario"]["studies"]["recipe"]["matched"][0]["outside"]
+
+
+def test_conditional_failure_paths(study):
+    links = [dict(id="feed", source="solid_1", target="solid_2", domain="mechanical",
+                  effect="travel obstructed")]
+    graph = dict(links=links, top_events={"solid_2": "missed transfer"})
+    clear = study(dependencies=graph)
+    assert clear["scenario"]["studies"]["dependencies"]["triggered"] == []
+    program = Program([Move("solid_1", "X", 4, 0, 1, 4)]).encode()
+    report = study(program=program, dependencies=graph)
+    path, = report["scenario"]["studies"]["dependencies"]["triggered"]
+    assert path["event"] == "missed transfer"
+    assert all(report["findings"][i]["check"] == "motion" for i in path["finding_indices"])
+    assert report["gate"]["verdict"] == "FAIL"
+    links[0]["target"] = "missing"
+    assert study(dependencies=graph)["gate"]["verdict"] == "ERROR"

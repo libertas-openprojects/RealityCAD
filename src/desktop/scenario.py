@@ -65,7 +65,8 @@ class ScenarioEditor(QDialog):
         left.addSpacing(10)
         left.addWidget(QLabel("Add a study with editable example values"))
         self.kind = combo(left, ["Pressure and heat", "DC circuit", "Driven joint", "Magnetic loop",
-                                 "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport"])
+                                 "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport",
+                                 "Failure paths"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -139,6 +140,8 @@ class ScenarioEditor(QDialog):
 
     def insert(self):
         part = self.part.currentText()
+        other = next((self.part.itemText(i) for i in range(self.part.count())
+                      if self.part.itemText(i) != part), "")
         choices = [
             ("part", dict(part=part, mesh_mm=2, fixed="X-", loaded="X+", pressure_MPa=1,
                           temperatures_C=[20, 40])),
@@ -157,6 +160,9 @@ class ScenarioEditor(QDialog):
             ("recipe", dict(id="", conditions={"setting": 1}, metric="", unit="", bounds=[0, 1],
                             samples=[dict(conditions={"setting": 1}, value=0, uncertainty=0, source="")],
                             substances=[], processes=[])),
+            ("dependencies", dict(links=[dict(id="link", source=part, target=other,
+                                              domain="mechanical", effect="lost travel")],
+                                  top_events={other: "transfer blocked"})),
         ]
         self.add(*choices[self.kind.currentIndex()])
 

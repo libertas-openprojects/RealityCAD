@@ -88,3 +88,47 @@ def compare(job, parts, model, policy):
 def inspect(job, parts, path):
     with job.stage("interfaces and systems"):
         compare(job, parts, read_input(job.record, path), read_input(job.record, POLICY))
+
+
+def triggered(job, spec):
+    """Trace possible consequences only from failures on named components."""
+    from src.sim.study import check_keys
+    from src.sim.evidence import label
+
+    check_keys(spec, "links top_events")
+    if not spec["links"] or not isinstance(spec["top_events"], dict) or not spec["top_events"]:
+        raise ValueError("Provide directed links and at least one potential consequence")
+    edges, rules = {}, []
+    domains = read_input(job.record, POLICY)["domains"]
+    for row in spec["links"]:
+        check_keys(row, "id source target domain effect")
+        key, a, b = row["id"], row["source"], row["target"]
+        if (key in edges or a not in job.parts or b not in job.parts or a == b
+                or row["domain"] not in domains):
+            raise ValueError("Expected distinct existing parts, a known domain and a unique link ID")
+        edges[label(key)] = [a, b, row["domain"]]
+        rules.append([a, key, b, label(row["effect"])])
+    for part, event in spec["top_events"].items():
+        if part not in job.parts:
+            raise ValueError(f"Unknown affected part {part}")
+        label(event)
+    paths = propagation(edges, dict(propagation=rules, top_events=spec["top_events"]))
+    if not paths:
+        raise ValueError("No link leads to a declared consequence")
+    return trace_findings(job, paths)
+
+
+def trace_findings(job, paths):
+    job.gate["limits"].append("Failure paths are conditional hypotheses from declared links. "
+                              "Only the initiating finding was observed. No downstream physics inferred.")
+    active = []
+    for path in paths:
+        indices = [i for i, f in enumerate(job.findings)
+                   if not f.get("error") and f.get("severity", "FAIL") == "FAIL"
+                   and path["origin"] in f.get("parts", [])]
+        if indices:
+            active.append(dict(**path, finding_indices=indices))
+            job.findings.append(dict(check="propagation", severity="REVIEW_REQUIRED",
+                message=f"Possible consequence from {path['origin']} via "
+                        + " → ".join(step[0] for step in path["path"])+f": {path['event']}"))
+    return dict(possible_paths=len(paths), triggered=active)

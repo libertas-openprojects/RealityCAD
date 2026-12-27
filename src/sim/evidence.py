@@ -71,7 +71,7 @@ def fracture(job, spec):
                               "No crack initiation, branching or geometric separation.")
     result = calc_crack_growth(geometry, curve, loads, **controls)
     if result.termination in ("geometry", "geometry_limit", "toughness"):
-        job.findings.append(dict(check="fracture", message=(
+        job.findings.append(dict(check="fracture", parts=[spec["part"]], message=(
             f"{spec['part']} reached the {result.termination} limit during the load spectrum")))
     elif result.termination != "spectrum_exhausted":
         raise RuntimeError(f"Unresolved crack growth: {result.termination}")
