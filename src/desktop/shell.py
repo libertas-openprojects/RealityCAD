@@ -83,7 +83,6 @@ class Rail(QFrame):
             button.setIcon(icon(image))
             button.setIconSize(QSize(26, 26))
             button.setCheckable(True)
-            button.setToolTip(f"{name}   ·   Alt+{i+1}")
             button.setStatusTip(name)
             button.setAccessibleName(name)
             button.clicked.connect(lambda checked=False, t=target: owner.phase(t))

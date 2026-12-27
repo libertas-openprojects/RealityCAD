@@ -53,3 +53,8 @@ QLabel#key {font-size:11px; font-weight:bold; border-radius:4px; border:1px soli
 QTreeWidget::indicator {width:11px; height:11px; border-radius:2px; border:1px solid $muted}
 QTreeWidget::indicator:checked {background:$accent; border:1px solid $focus}
 QTreeWidget::indicator:unchecked {background:$base}
+#shortcuts QHeaderView::section {background:$raised; color:$muted; padding:7px; border:none}
+#shortcuts QTreeWidget {background:$base; border:1px solid $line}
+#shortcuts QTreeWidget::item {height:29px; padding-left:6px}
+#shortcuts QKeySequenceEdit:focus {border:1px solid $focus; border-radius:4px}
+#shortcutError {color:$bad}

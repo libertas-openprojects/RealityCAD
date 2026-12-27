@@ -10,13 +10,14 @@ from uuid import uuid4
 
 import numpy as np
 from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QUrl
-from PySide6.QtGui import QAction, QCursor, QKeySequence, QTextDocument
+from PySide6.QtGui import QAction, QCursor, QTextDocument
 from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QWidget
 
 from src.gui.worker import VARIANTS, PROFILES
 from . import shell
 from .commands import GROUPS, PHASES
 from .finder import Finder
+from .shortcuts import Bindings, ShortcutDialog
 from .measure import TOOLS
 from .panes import Workspace
 from .theme import COLORS, SIZE, stylesheet, icon
@@ -72,13 +73,20 @@ class Window(QMainWindow):
         self.finder = Finder(self, self.actions_by_id)
         self.count = QLabel()
         self.statusBar().addPermanentWidget(self.count)
-        self.statusBar().addWidget(QLabel("  Click to select     ·     Drag to orbit     ·     Right-drag to pan     ·     Right-click for Finder     ·     Scroll to zoom     ·     F to fit"))
+        self.hints = QLabel()
+        self.statusBar().addWidget(self.hints)
+        self.bindings = Bindings(self.actions_by_id, self.menus)
+        try:
+            self.bindings.load()
+        except (ValueError, OSError) as exc:
+            self.statusBar().showMessage(f"Using default shortcuts. {exc}", 10000)
+        self.apply_shortcuts()
         self.controls()
 
     def bind_actions(self):
         def add(key, name, symbol, callback, shortcut="", color="text", checked=None):
             action = QAction(icon(symbol, color), name, self)
-            action.setToolTip(name + (f"  ({shortcut})" if shortcut else ""))
+            action.setProperty("section", menu.title().replace("&", ""))
             if shortcut:
                 action.setShortcut(shortcut)
             if checked is not None:
@@ -93,14 +101,16 @@ class Window(QMainWindow):
         self.open_file = add("open", "Open STEP…", "FolderOpen", self.browse, "Ctrl+O", "gold")
         add("baseline", "Reference assembly", "FileBox", lambda: self.load("baseline"))
         self.examples = menu.addMenu("Examples")
+        file_menu, menu = menu, self.examples
         for key in ["baseline", *VARIANTS]:
             name = "Machine assembly" if key == "baseline" else title(key)
-            self.examples.addAction(name, lambda checked=False, k=key: self.load(k))
+            add("example."+key, name, "FileBox", lambda checked=False, k=key: self.load(k))
+        menu = file_menu
         menu.addSeparator()
         add("image", "Save viewport…", "FileImage", self.save_image, "Ctrl+Shift+S", "focus")
         add("export", "Export manifest…", "Download", lambda: self.export(False))
         add("note", "Save V&&V note…", "FileText", lambda: self.export(True))
-        menu.addAction("Quit", self.close, QKeySequence("Ctrl+Q"))
+        add("quit", "Quit", "X", self.close, "Ctrl+Q")
 
         menu = self.menus.addMenu("&View")
         add("quad", "Four views", "Grid2X2", lambda: self.space.focus_view(), "4", "focus")
@@ -135,10 +145,38 @@ class Window(QMainWindow):
         add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase("profile"))
         menu = self.menus.addMenu("&Window")
         for i, (name, symbol, target) in enumerate(PHASES):
-            add("phase"+str(i), name+" phase", symbol, lambda checked=False, t=target: self.phase(t), f"Alt+{i+1}")
-        menu.addAction("Reload stylesheet", self.reload_stylesheet)
+            add("phase."+target, name+" phase", symbol, lambda checked=False, t=target: self.phase(t), f"Alt+{i+1}")
+        menu.addSeparator()
+        add("shortcuts", "Keyboard Shortcuts…", "Keyboard", self.edit_shortcuts)
+        add("reload", "Reload stylesheet", "RefreshCcw", self.reload_stylesheet)
         menu = self.menus.addMenu("&Help")
-        menu.addAction("Workspace controls", self.help)
+        add("help", "Workspace controls", "CircleHelp", self.help)
+
+    def edit_shortcuts(self):
+        dialog = ShortcutDialog(self, self.bindings)
+        if dialog.exec():
+            self.apply_shortcuts()
+        dialog.deleteLater()
+
+    def apply_shortcuts(self):
+        keys = self.bindings.current
+        for key, action in self.actions_by_id.items():
+            action.setShortcut(keys[key])
+            name = self.bindings.labels[key][0]
+            action.setToolTip(name + (f"  ({keys[key]})" if keys[key] else ""))
+        for (_, _, target), button in zip(PHASES, self.rail.buttons):
+            button.setToolTip(self.actions_by_id["phase."+target].toolTip())
+        self.finder.set_shortcuts(keys)
+        self.hints.setText("  Click to select     ·     Drag to orbit     ·     Right-drag to pan"
+                           "     ·     Right-click for Finder     ·     Scroll to zoom"
+                           + (f"     ·     {keys['fit']} to fit" if keys["fit"] else ""))
+        if self.measuring and not self.job:
+            self.measure_hint()
+
+    def measure_hint(self):
+        cancel = self.bindings.current["select"] or "Select"
+        prompt = "Pick the second surface" if self.picks else TOOLS[self.measuring][1]
+        self.statusBar().showMessage(f"{prompt}    ·    {cancel} to cancel")
 
     def reload_stylesheet(self):
         try:
@@ -147,8 +185,10 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Stylesheet error", str(exc))
 
     def help(self):
+        key = self.bindings.current["finder"]
+        alternative = f" or press {key}" if key else ""
         QMessageBox.information(self, "RealityCAD",
-            "Right-click a view or press Space for Finder. Click a tile for its tools. "
+            f"Right-click a view{alternative} for Finder. Click a tile for its tools. "
             "Use / to search, arrows and Enter to choose, or Esc to close.\n\n"
             "Drag the shaded view to orbit. Right-drag to pan. Double-check measurements "
             "on the original geometry. Use the Checks tab for skipped checks and limits.")
@@ -217,7 +257,7 @@ class Window(QMainWindow):
         if self.measuring:
             self.phase("measure")
             self.measure_info.setPlainText(TOOLS[name][1]+".")
-            self.statusBar().showMessage(TOOLS[name][1]+"    ·    Esc to cancel")
+            self.measure_hint()
         else:
             self.statusBar().clearMessage()
 
@@ -228,7 +268,7 @@ class Window(QMainWindow):
         count, help_text, _ = TOOLS[self.measuring]
         if len(self.picks) < count:
             self.measure_info.setPlainText("First pick recorded. "+help_text+".")
-            self.statusBar().showMessage("Pick the second surface    ·    Esc to cancel")
+            self.measure_hint()
             return
         self.measure_info.setPlainText("Measuring the original STEP…")
         self.start("measure", self.model, self.label)
@@ -334,6 +374,8 @@ class Window(QMainWindow):
     def controls(self):
         idle = self.job is None
         self.examples.setEnabled(idle)
+        for action in self.examples.actions():
+            action.setEnabled(idle)
         self.open_file.setEnabled(idle)
         self.run.setEnabled(idle and self.compatible)
         self.profile.setEnabled(idle and self.compatible)

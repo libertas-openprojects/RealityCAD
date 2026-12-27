@@ -97,6 +97,21 @@ to maximize or restore it. **4** restores all four. **F** fits the visible model
 in every pane. **G** toggles the visual grid, **E** toggles shaded edges.
 Projection outlines remain on. The grid is a visual aid and has no fixed mm scale.
 
+**Change keyboard shortcuts.** Open **Window → Keyboard Shortcuts…**.
+Search by command, context or key, select a row, then click the field below
+the list and press the new combination. **Clear** removes a binding.
+**Restore default** resets the selected command. **Reset all** restores every
+default. **Save** applies the changes immediately. **Cancel** discards edits.
+
+Workspace commands accept one key with optional modifiers. Finder tiles use
+**Alt** plus a letter. Finder submenu commands use a single letter that can
+be reused in other submenus. Resolve any conflict shown before saving.
+Finder navigation and menu access keys stay fixed. Examples here use defaults.
+
+RealityCAD stores overrides in `RealityCAD/shortcuts.json` in your user
+configuration directory (normally `~/.config` on Linux). If loading fails,
+the desktop displays a warning and uses the defaults.
+
 **Open Finder.** Right-click without dragging or press **Space** over a drawing.
 Choose a tile and click a command in its submenu. The menu shifts inward near
 window edges. Click outside it or press **Esc** to dismiss it.
@@ -153,6 +168,7 @@ Presentation lives in [src/desktop](../src/desktop/). The web viewer is separate
 | Qt widget appearance, hover and selected states | [style.qss](../src/desktop/style.qss) |
 | Toolbar order, Finder categories, submenu hints and phase order | [commands.py](../src/desktop/commands.py) |
 | Header, phase rail and inspector layout | [shell.py](../src/desktop/shell.py) |
+| Shortcut editor, validation and preferences | [shortcuts.py](../src/desktop/shortcuts.py) |
 | Radial placement, search and keyboard behaviour | [finder.py](../src/desktop/finder.py) |
 | Pane layout and drawing | [panes.py](../src/desktop/panes.py) and [view.py](../src/desktop/view.py) |
 | Command handlers and worker orchestration | [window.py](../src/desktop/window.py) |

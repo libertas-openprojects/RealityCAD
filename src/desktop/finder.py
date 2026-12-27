@@ -28,7 +28,6 @@ class Finder(QWidget):
         for i, (name, symbol, key, _) in enumerate(GROUPS):
             tile = QToolButton(self, objectName="tile")
             tile.setAccessibleName(name)
-            tile.setToolTip(f"{name}  ·  Alt+{key}")
             tile.setIcon(icon(symbol))
             tile.setIconSize(QSize(26, 26))
             tile.setCheckable(True)
@@ -57,6 +56,18 @@ class Finder(QWidget):
             layout.addWidget(item)
         for item in (self, self.search, self.results):
             item.installEventFilter(self)
+
+    def set_shortcuts(self, keys):
+        self.groups = []
+        for tile, (name, symbol, _, tools) in zip(self.tiles, GROUPS):
+            shortcut = keys[f"tile.{name}"]
+            letter = shortcut.removeprefix("Alt+")
+            label = tile.findChild(QLabel, "key")
+            label.setText(letter)
+            label.setVisible(bool(letter))
+            tile.setToolTip(f"{name}  ·  {shortcut}" if shortcut else name)
+            entries = [(key, keys[f"tool.{name}.{key}"]) for key, _ in tools]
+            self.groups.append((name, symbol, letter, entries))
 
     def popup(self, point):
         self.setGeometry(self.parent().rect())
@@ -109,7 +120,7 @@ class Finder(QWidget):
 
     def filter(self, text):
         query = text.strip().casefold()
-        name, _, _, tools = GROUPS[self.group]
+        name, _, _, tools = self.groups[self.group]
         self.heading.setText("Tools    ›    "+("Search" if query else name))
         self.results.clear()
         if query:
@@ -180,8 +191,8 @@ class Finder(QWidget):
                     self.results.setCurrentRow(n)
                     break
         elif event.modifiers() & Qt.AltModifier:
-            for i, (_, _, hint, _) in enumerate(GROUPS):
-                if hint == letter:
+            for i, (_, _, hint, _) in enumerate(self.groups):
+                if hint and hint == letter:
                     self.choose(i)
         elif key in (Qt.Key_Tab, Qt.Key_Backtab):
             self.choose((self.group+(1 if key == Qt.Key_Tab else -1)) % len(GROUPS))
@@ -192,7 +203,7 @@ class Finder(QWidget):
         elif key in (Qt.Key_Left, Qt.Key_Right):
             self.choose((self.group+(1 if key == Qt.Key_Right else -1)) % len(GROUPS))
         elif letter and letter.isprintable():
-            for n, (_, hint) in enumerate(GROUPS[self.group][3]):
+            for n, (_, hint) in enumerate(self.groups[self.group][3]):
                 if hint == letter and not self.search.text():
                     self.execute(self.results.item(n))
                     return True

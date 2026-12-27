@@ -10,6 +10,12 @@ pytest.importorskip("numba")
 from src.desktop.view import raster
 
 
+@pytest.fixture(autouse=True)
+def isolated_shortcuts(tmp_path, monkeypatch):
+    from src.desktop import shortcuts
+    monkeypatch.setattr(shortcuts, "preferences_path", lambda: tmp_path / "shortcuts.json")
+
+
 @pytest.mark.parametrize("order", [[0, 1], [1, 0]])
 def test_nearest_part_picked_regardless_of_draw_order(order):
     triangle = np.array([[0., 0., 0.], [6., 0., 0.], [0., 6., 0.]])
@@ -201,3 +207,101 @@ def test_reordering_phases_preserves_command_targets(monkeypatch):
     desktop.rail.buttons[-1].click()
     assert desktop.tabs.currentWidget() == desktop.props
     desktop.close()
+
+
+def test_shortcuts_menu_and_restart(tmp_path):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QMenu
+    from src.desktop.window import Window, ShortcutDialog
+
+    app = QApplication.instance() or QApplication([])
+    window = Window()
+    window.show()
+    app.processEvents()
+    menu = next(m for m in window.menus.findChildren(QMenu) if m.title() == "&Window")
+    action = next(a for a in menu.actions() if a.text() == "Keyboard Shortcuts…")
+    seen = []
+
+    def edit():
+        dialog = app.activeModalWidget()
+        try:
+            assert isinstance(dialog, ShortcutDialog)
+            dialog.search.setText("Grid")
+            dialog.capture.setFocus()
+            QTest.keyClick(dialog.capture, Qt.Key_F)
+            seen.append((dialog.save.isEnabled(), dialog.error.text()))
+            QTest.keyClick(dialog.capture, Qt.Key_J, Qt.ControlModifier)
+            dialog.save.click()
+        finally:
+            if dialog.isVisible():
+                dialog.reject()
+
+    QTimer.singleShot(0, edit)
+    action.trigger()
+    assert seen and not seen[0][0] and "Fit all views" in seen[0][1]
+    assert "Ctrl+J" in window.actions_by_id["grid"].toolTip()
+    assert window.bindings.path.is_relative_to(tmp_path)
+    window.close()
+    window = Window()
+    window.show()
+    app.processEvents()
+    grid = window.actions_by_id["grid"]
+    QTest.keyClick(window, Qt.Key_G)
+    assert grid.isChecked()
+    QTest.keyClick(window, Qt.Key_J, Qt.ControlModifier)
+    assert not grid.isChecked()
+    dialog = ShortcutDialog(window, window.bindings)
+    dialog.listing.setCurrentItem(dialog.rows["grid"])
+    dialog.clear.click()
+    assert dialog.draft["grid"] == ""
+    dialog.restore.click()
+    assert dialog.draft["grid"] == "G"
+    dialog.reject()
+    assert window.bindings.current["grid"] == "Ctrl+J"
+    window.close()
+
+
+def test_finder_shortcut_scopes_and_reset():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.window import Window, ShortcutDialog
+
+    app = QApplication.instance() or QApplication([])
+    window = Window()
+    window.show()
+    app.processEvents()
+    dialog = ShortcutDialog(window, window.bindings)
+    dialog.listing.setCurrentItem(dialog.rows["tile.Display"])
+    dialog.change("Alt+M")
+    assert not dialog.save.isEnabled()
+    dialog.change("Alt+K")
+    dialog.listing.setCurrentItem(dialog.rows["tool.Display.grid"])
+    dialog.change("Ctrl+D")
+    assert not dialog.save.isEnabled()
+    dialog.change("E")
+    assert not dialog.save.isEnabled()
+    dialog.change("D")  # also used by Measure
+    dialog.listing.setCurrentItem(dialog.rows["fit"])
+    dialog.clear.click()
+    dialog.save.click()
+    window.apply_shortcuts()
+    assert window.actions_by_id["fit"].shortcut().isEmpty()
+    window.open_finder()
+    QTest.keyClick(window.finder, Qt.Key_K, Qt.AltModifier)
+    assert "Display" in window.finder.heading.text()
+    QTest.keyClick(window.finder, Qt.Key_D)
+    app.processEvents()
+    assert not window.actions_by_id["grid"].isChecked()
+    dialog = ShortcutDialog(window, window.bindings)
+    dialog.reset_all()
+    dialog.accept()
+    assert window.bindings.current == window.bindings.defaults
+    assert window.bindings.path.read_text() == "{}"
+    window.bindings.path.write_text('{"grid": "F"}')
+    window.close()
+    reopened = Window()
+    assert reopened.bindings.current == reopened.bindings.defaults
+    assert "default shortcuts" in reopened.statusBar().currentMessage()
+    reopened.close()
