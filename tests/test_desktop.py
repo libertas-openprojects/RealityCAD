@@ -372,3 +372,105 @@ def test_motion_playback(tmp_path, monkeypatch):
     assert window.report.isVisible()
     assert window.actions_by_id["distance"].isEnabled()
     window.close()
+
+
+def test_program_editor_drag_validation_and_files(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt, QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+    from src.desktop.program import ProgramEditor
+    from src.sim.program import Move
+
+    app = QApplication.instance() or QApplication([])
+    dlg = ProgramEditor(None, ["base", "arm"], "model", [Move("arm", "Y", 3, 0, 2, 4)])
+    dlg.show()
+    app.processEvents()
+    tracks = dlg.tracks
+    center = tracks.clips[0].center()
+    QTest.mousePress(tracks, Qt.LeftButton, pos=center)
+    QTest.mouseMove(tracks, center+QPoint(40, 0))
+    QTest.mouseRelease(tracks, Qt.LeftButton, pos=center+QPoint(40, 0))
+    assert dlg.moves()[0].start_s > 0
+    app.processEvents()
+    edge = tracks.clips[0].topRight()+QPoint(-2, 10)
+    QTest.mousePress(tracks, Qt.LeftButton, pos=edge)
+    QTest.mouseMove(tracks, edge-QPoint(40, 0))
+    QTest.mouseRelease(tracks, Qt.LeftButton, pos=edge-QPoint(40, 0))
+    assert dlg.moves()[0].duration_s < 2
+    dlg.append_move()
+    dlg.table.cellWidget(1, 4).setValue(0)
+    assert not dlg.apply.isEnabled() and "Overlapping" in dlg.error.text()
+    dlg.table.cellWidget(1, 0).setCurrentText("base")
+    dlg.table.cellWidget(1, 1).setCurrentText("Rotate")
+    dlg.table.cellWidget(1, 7).setValue(8)
+    assert dlg.apply.isEnabled()
+    original = dlg.moves()
+    path = str(tmp_path / "program.json")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (path, ""))
+    dlg.save()
+    dlg.remove()
+    dlg.load()
+    assert dlg.moves() == original
+    dlg.digest = "different"
+    messages = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args[-1]))
+    dlg.load()
+    assert "another STEP" in messages[0]
+    dlg.close()
+
+
+def test_program_menu_to_playback(tmp_path):
+    from build123d import Box, Pos, Compound
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtTest import QTest
+    from src.cad.kernel import save_step
+    from src.desktop.window import Window
+    from src.sim.program import Move
+
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / "rig.step"
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    w = Window()
+    w.show()
+
+    def wait():
+        for _ in range(1200):
+            QTest.qWait(50)
+            if not w.job:
+                return
+        pytest.fail("Desktop worker timed out")
+
+    w.load(path)
+    wait()
+
+    def configure():
+        dialog = app.activeModalWidget()
+        dialog.populate([Move("solid_1", "Y", 1, 0, 2, 2),
+                         Move("solid_2", "Z", 180, 0, 2, 2, "Rotate", (2, 0, 0))])
+        dialog.apply.click()
+
+    QTimer.singleShot(0, configure)
+    w.actions_by_id["program"].trigger()
+    p = w.motion
+    assert p.program and p.quick.isVisible()
+    p.run.click()
+    wait()
+    assert p.result["verdict"] == "FAIL"
+    p.seek(0)
+    p.speed.setCurrentIndex(3)
+    p.play.click()
+    assert p.timer.interval() == 500
+    p.seek(1)
+    assert p.position.text() == "1 s"
+    for view in w.space.views.values():
+        points = view.posed_points()
+        for index, expected in enumerate(([0, .5, 0], [2, 2, 0])):
+            verts = points[view.slices[index]]
+            np.testing.assert_allclose((verts.max(0)+verts.min(0))/2, expected, atol=1e-10)
+    p.jump.click()
+    assert p.slider.value() == 2
+    p.close_btn.click()
+    assert w.actions_by_id["program"].isEnabled()
+    w.close()

@@ -125,11 +125,14 @@ class View(QWidget):
         self.update()
 
     def posed_points(self):
-        if not self.motion or self.motion[0] not in self.visible:
+        if not self.motion:
             return self.points
         moving, frame, _ = self.motion
-        points = self.points.copy()
-        points[self.slices[moving]] += frame["offset_mm"]
+        points = self.points.astype(float, copy=True)
+        for part, matrix in moving.items():
+            if part in self.slices:
+                vertices = points[self.slices[part]]
+                vertices[:] = vertices @ matrix[:, :3].T + matrix[:, 3]
         return points
 
     def basis(self):
@@ -146,8 +149,7 @@ class View(QWidget):
         if self.parts and self.visible:
             points = self.posed_points()
             if travel is not None:
-                part, offset = travel
-                points = np.vstack((points, self.points[self.slices[part]] + offset))
+                points = np.vstack((points, travel))
             proj = points @ self.basis().T
             self.center = ((proj.min(0)+proj.max(0))/2) @ self.basis()
             self.extent = np.maximum(np.ptp(proj[:, :2], axis=0), 1e-8)
@@ -203,7 +205,7 @@ class View(QWidget):
                 colors[self.selected] = rgb("selected")
             if self.motion:
                 moving, frame, obstacles = self.motion
-                colors[moving] = rgb("moving")
+                colors[list(moving)] = rgb("moving")
                 for i in obstacles:
                     colors[i] = rgb("collision")
             xyz = (self.posed_points() - self.center) @ basis.T * scale
@@ -220,8 +222,9 @@ class View(QWidget):
             # Project the exact overlap bounds, even if occluded in this view.
             moving, frame, obstacles = self.motion
             painter.setPen(QPen(QColor(COLORS["collision"]), 2, Qt.DashLine))
-            for hit, obstacle in zip(frame["hits"], obstacles):
-                if moving in self.visible and obstacle in self.visible:
+            visible_names = {self.parts[i]["id"] for i in self.visible}
+            for hit in frame["hits"]:
+                if all(name in visible_names for name in hit["parts"]):
                     low, high = np.array(hit["min_mm"]), np.array(hit["max_mm"])
                     center = origin + basis[:2] @ ((high+low)/2 - self.center) * scale
                     half = np.maximum(5, np.abs(basis[:2]) @ (high-low) * scale/2)

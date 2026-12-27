@@ -146,6 +146,7 @@ class Window(QMainWindow):
         for key, symbol in zip(TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")):
             add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
         menu = self.menus.addMenu("Va&lidate")
+        add("program", "Motion program…", "ListChecks", self.motion.open_program, color="gold")
         add("motion", "Motion test…", "Move", self.motion.open, color="gold")
         add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
         add("checks", "Check details", "ClipboardCheck", lambda: self.phase("checks"), color="good")
@@ -381,6 +382,7 @@ class Window(QMainWindow):
     def controls(self):
         editing = self.motion.isHidden()
         idle = self.job is None and editing
+        self.actions_by_id["program"].setEnabled(idle and len(self.items) > 1)
         self.actions_by_id["motion"].setEnabled(idle and len(self.items) > 1)
         self.examples.setEnabled(idle)
         for action in self.examples.actions():

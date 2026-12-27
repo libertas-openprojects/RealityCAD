@@ -117,3 +117,19 @@ def test_reject_ambiguous_commands():
         Program([Move("a", "X", 1, 0, 1, 2), Move("a", "Z", 90, .5, 1, 2, "Rotate")])
     with pytest.raises(ValueError, match="positive duration"):
         Program([Move("a", "Y", 1, 0, 0, 2)])
+
+
+def test_reference_door_and_rail(tmp_path):
+    from pathlib import Path
+    from src.gui.worker import resolve_model
+
+    program = json.loads(Path("docs/examples/door-and-rail.json").read_text())
+    record = run(resolve_model("baseline"), program=program, output=tmp_path)
+    validate(record)
+    assert record["gate"]["verdict"] == "FAIL"
+    assert record["counts"]["unresolved"] == 0
+    frames = record["results"]["frames"]
+    first = next(frame for frame in frames if frame["hits"])
+    assert first["time_s"] == pytest.approx(2.2)
+    assert first["hits"][0]["parts"] == ["track_rail", "ma_base"]
+    assert frames[-1]["time_s"] == 3

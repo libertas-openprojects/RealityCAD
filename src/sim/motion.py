@@ -100,7 +100,8 @@ def run(path, moving=None, axis=None, travel=None, steps=None, *, program=None, 
         job.gate["limits"].extend([
             "Prescribed rigid motion in model mm and degrees. Zero-volume contact is allowed.",
             "Only sampled positions receive Boolean checks. Swept bounds flag intervals "
-            "where inter-sample overlap cannot be excluded. All rotating intervals remain uncertain. Times are commanded, with constant rates and no acceleration model.",
+            "where inter-sample overlap cannot be excluded. All rotating intervals remain uncertain.",
+            "Times are commanded, with constant rates and no acceleration model.",
         ])
         job.gate["skipped"].update(
             dynamics="No forces, response, deformation or fracture model.",
@@ -115,6 +116,8 @@ def run(path, moving=None, axis=None, travel=None, steps=None, *, program=None, 
                 source = Program.decode(program)
             job.record["inputs"]["parameters"]["program"] = source.encode()
             digest = job.fingerprint(path)
+            if program is not None and program.get("model_sha256", digest) != digest:
+                raise ValueError("This program belongs to another STEP model.")
             if expected_hash is not None and digest != expected_hash:
                 raise ValueError("STEP changed since preview. Reopen the model.")
             parts, _ = read_parts(path)
@@ -133,7 +136,9 @@ if __name__ == "__main__":
     model, options, stop_file = sys.argv[1:]
     path = Path(model) if model.startswith("build/gui/") else resolve_model(model)
     try:
-        record = run(path, **json.loads(Path(options).read_text() if options.endswith(".json") else options), emit=lambda frame: send(frame=frame),
+        if options.endswith(".json"):
+            options = Path(options).read_text()
+        record = run(path, **json.loads(options), emit=lambda frame: send(frame=frame),
                      cancelled=Path(stop_file).exists)
     except Exception as exc:
         send(error=str(exc) or type(exc).__name__)

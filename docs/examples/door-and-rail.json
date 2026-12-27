@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "moves": [
+    {
+      "part": "rie_door",
+      "axis": "Z",
+      "amount": 80,
+      "start_s": 0,
+      "duration_s": 1,
+      "steps": 5,
+      "kind": "Translate",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "part": "rie_door",
+      "axis": "Y",
+      "amount": -60,
+      "start_s": 1,
+      "duration_s": 1.5,
+      "steps": 6,
+      "kind": "Rotate",
+      "pivot_mm": [
+        -75,
+        0,
+        200
+      ]
+    },
+    {
+      "part": "rie_window",
+      "axis": "Z",
+      "amount": 80,
+      "start_s": 0,
+      "duration_s": 1,
+      "steps": 5,
+      "kind": "Translate",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "part": "rie_window",
+      "axis": "Y",
+      "amount": -60,
+      "start_s": 1,
+      "duration_s": 1.5,
+      "steps": 6,
+      "kind": "Rotate",
+      "pivot_mm": [
+        -75,
+        0,
+        200
+      ]
+    },
+    {
+      "part": "track_rail",
+      "axis": "Y",
+      "amount": 50,
+      "start_s": 1,
+      "duration_s": 2,
+      "steps": 10,
+      "kind": "Translate",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "model_sha256": "97dbf04628a7bb4257792868f534b5b7c313b742f1db80d4fa3ae4baed783027"
+}
