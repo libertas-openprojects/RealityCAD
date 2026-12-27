@@ -48,3 +48,16 @@ def test_policy_before_geometry(study):
     assert record["gate"]["checks_run"] == ["check_zero"]
     assert study(bogus={})["gate"]["verdict"] == "ERROR"
     assert study(model_sha256="wrong", materials={})["gate"]["verdict"] == "ERROR"
+
+
+def test_part_fem(study):
+    mat = dict(MATERIAL, E_MPa=1000, nu=0, allowable_MPa=.5,
+               conductivity_W_mK=1, expansion_per_K=0)
+    report = study(materials={"solid_1": mat}, part=dict(part="solid_1", mesh_mm=.8,
+                   fixed="X-", loaded="X+", pressure_MPa=1, temperatures_C=[10, 30]))
+    assert report["gate"]["verdict"] == "FAIL", report["gate"]["failures"]
+    out = report["scenario"]["studies"]["part"]
+    assert out["max_displacement_mm"] == pytest.approx(.002)
+    assert out["peak_von_mises_MPa"] == pytest.approx(1)
+    for pt, temp in zip(out["xyz_mm"], out["temperature_C"], strict=True):
+        assert temp == pytest.approx(20+10*pt[0], abs=1e-4)

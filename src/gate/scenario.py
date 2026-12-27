@@ -3,6 +3,7 @@ import json
 from math import isfinite
 
 from src.provenance.manifest import read_input
+from src.sim.part import part_study
 
 
 def load(job, path, design, digest):
@@ -67,7 +68,8 @@ def prescribed(job, program):
     return trajectories(job, source.samples())
 
 
-ADAPTERS = {"materials": properties, "program": prescribed}
+
+ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study}
 
 
 def execute(job):
@@ -86,6 +88,8 @@ def execute(job):
                         job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
                             message="Clear samples cannot exclude overlap between poses"))
                 elif name != "materials":
+                    job.record["results"]["uncertainty"][name] = {
+                        "status": "Unrated exploratory output. No calibrated error bound."}
                     job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
                         message=f"{name} exploratory only. Independent validation and uncertainty review required."))
             except Exception as exc:

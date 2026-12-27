@@ -1,0 +1,144 @@
+"""Exploratory CalculiX studies of a selected solid, using model coordinates."""
+from pathlib import Path
+import numpy as np
+
+from .calculix import runner, mesh, faces, deck
+from .calculix.models import Case, Sets
+from src.validate.geometry import check_solid
+
+
+def boundary(model, selector):
+    """Select whole exterior quadratic faces on a Cartesian extremum."""
+    if selector not in ("X-", "X+", "Y-", "Y+", "Z-", "Z+"):
+        raise ValueError("Select X-, X+, Y-, Y+, Z- or Z+")
+    axis = "XYZ".index(selector[0])
+    coords = model.xyz[:, axis]
+    value = coords.max() if selector.endswith("+") else coords.min()
+    nodes, sides = set(), []
+    for element, label, _, _ in faces.boundary(model):
+        corners = faces.FACES[label-1][:3]
+        slots = [*corners, *(4+k for k, (a, b) in enumerate(mesh.EDGES)
+                              if a in corners and b in corners)]
+        ids = model.cells[element-1, slots]
+        # Only floating-point noise in mesh coordinates is allowed.
+        if np.all(np.abs(coords[ids-1]-value) <= np.spacing(max(1., abs(value)))*32):
+            nodes.update(map(int, ids))
+            sides.append((element, label))
+    if not sides:
+        raise ValueError(f"No planar exterior mesh face at {selector}")
+    return sorted(nodes), sides
+
+
+def rows(text, heading, columns):
+    lines = text.split(heading)
+    if len(lines) != 2:
+        raise ValueError(f"Missing or repeated CalculiX output {heading}")
+    data = []
+    for line in lines[1].splitlines()[1:]:
+        if not line.strip():
+            if data:
+                break
+            continue
+        row = list(map(float, line.split()))
+        if len(row) != columns or not np.isfinite(row).all():
+            raise ValueError("Invalid CalculiX field")
+        data.append(row)
+    if not data:
+        raise ValueError("Empty solver field")
+    return np.array(data)
+
+
+def nodal(text, heading, size, columns):
+    values = rows(text, heading, columns+1)
+    if not np.array_equal(values[:, 0], np.arange(1, size+1)):
+        raise ValueError("Unexpected node order or incomplete field")
+    return values[:, 1:]
+
+
+def solve(job, root, name, text):
+    job.checkpoint()
+    path = runner.solve(root/name, text)
+    job.record["scenario"].setdefault("artifacts", {})[name] = {
+        str(f): runner.digest(f) for f in (path, path.with_suffix(".inp"), path.with_suffix(".log"))}
+    return path.read_text()
+
+
+def part_study(job, request):
+    from build123d import export_step
+    from .study import check_keys, number, material
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C")
+    name = request["part"]
+    mat = material(job, name)
+    part = job.parts[name]
+    check_solid(part)
+    pressure = request.get("pressure_MPa")
+    thermal = request.get("temperatures_C")
+    if thermal is None and pressure is None:
+        raise ValueError("Supply pressure_MPa or temperatures_C")
+    job.record["solvers"].append(runner.verify())
+    root = Path(job.output)/job.record["run_id"]/"part"
+    root.mkdir(parents=True)
+    step = root/"solid.step"
+    if not export_step(part, step):
+        raise ValueError("Solid export failed")
+    job.fingerprint(step)
+    model = mesh.mesh(step, number(request["mesh_mm"], positive=True))
+    fixed, _ = boundary(model, request["fixed"])
+    end, sides = boundary(model, request["loaded"])
+    if set(fixed) & set(end):
+        raise ValueError("Support and load faces share nodes")
+    out = dict(part=name, xyz_mm=model.xyz.tolist(), cells=len(model.cells))
+    job.gate["limits"].append("Single solid, planar extrema, isolated load. Raw finite element fields "
+                              "without mesh convergence or measured correlation. No crack growth or plasticity.")
+    # Use the same numbered nodes and tetrahedra for both solves.
+    nodes = ["*NODE,NSET=NALL"] + [f"{i}," + ",".join(format(x, ".14g") for x in xyz)
+                                   for i, xyz in enumerate(model.xyz, 1)]
+    if thermal is not None:
+        if not isinstance(thermal, list) or len(thermal) != 2:
+            raise ValueError("temperatures_C needs [support, load]")
+        cold, hot = map(number, thermal)
+        if min(cold, hot) < -273.15:
+            raise ValueError("Temperature below absolute zero")
+        lines = [*nodes, "*ELEMENT,TYPE=DC3D10,ELSET=ALL"]
+        lines.extend(f"{i}," + ",".join(map(str, row)) for i, row in enumerate(model.cells, 1))
+        lines.extend(["*MATERIAL,NAME=MAT", "*CONDUCTIVITY", str(mat["conductivity_W_mK"]/1000),
+                      "*SOLID SECTION,ELSET=ALL,MATERIAL=MAT", "*STEP", "*HEAT TRANSFER,STEADY STATE",
+                      "*BOUNDARY"])
+        lines.extend(f"{i},11,11,{v}" for ids, v in ((fixed, cold), (end, hot)) for i in ids)
+        lines.extend(["*NODE PRINT,NSET=NALL", "NT", "*END STEP", ""])
+        text = solve(job, root, "heat", "\n".join(lines))
+        temps = nodal(text, "temperatures", len(model.xyz), 1).flatten()
+        out["temperature_C"] = temps.tolist()
+        job.gate["limits"].append("Steady conduction. Prescribed end temperatures, insulated remaining faces.")
+    if pressure is None:
+        return out
+    case = Case("part", "static", mat["E_MPa"], mat["nu"], number(pressure, positive=True))
+    sets = Sets(fixed, sides, {}, end[0])
+    data = deck.write(model, sets, case).replace("*NODE\n", "*NODE,NSET=NALL\n", 1)
+    if thermal is not None:
+        # The support temperature is the stress-free reference.
+        alpha = mat["expansion_per_K"]
+        data = data.replace("*SOLID SECTION", f"*EXPANSION,ZERO={cold}\n{alpha}\n*SOLID SECTION")
+        data = data.replace("*STEP", f"*INITIAL CONDITIONS,TYPE=TEMPERATURE\nNALL,{cold}\n*STEP")
+        field = "\n".join(f"{i},{v}" for i, v in enumerate(temps, 1))
+        data = data.replace("*DLOAD", f"*TEMPERATURE\n{field}\n*DLOAD")
+    data = data.replace("NSET=PROBE\nU", "NSET=NALL\nU\n*EL PRINT,ELSET=ALL\nS")
+    text = solve(job, root, "elastic", data)
+    u = nodal(text, "displacements", len(model.xyz), 3)
+    stress = rows(text, "stresses", 8)
+    if not np.array_equal(stress[:, 0], np.repeat(np.arange(1, len(model.cells)+1), 4)):
+        raise ValueError("Missing integration point stresses")
+    x, y, z, xy, xz, yz = stress[:, 2:].T
+    vm = np.sqrt(((x-y)**2+(y-z)**2+(z-x)**2)/2 + 3*(xy**2+xz**2+yz**2))
+    peak = float(vm.max())
+    out.update(displacement_mm=u.tolist(), max_displacement_mm=float(np.linalg.norm(u, axis=1).max()),
+               peak_von_mises_MPa=peak, element_peak_MPa=vm.reshape(-1, 4).max(1).tolist(),
+               element_center_mm=model.xyz[model.cells[:, :4]-1].mean(axis=1).tolist())
+    job.gate["limits"].append("Isotropic linear elasticity. Fixed support, normal pressure. "
+                              "Peak integration-point von Mises stress can be mesh sensitive.")
+    if "allowable_MPa" not in mat:
+        job.gate["skipped"]["material failure"] = "No allowable_MPa declared"
+    elif peak > mat["allowable_MPa"]:
+        job.findings.append(dict(check="strength", parts=[name],
+            message=f"{name} peak {peak:g} MPa exceeds supplied allowable {mat['allowable_MPa']} MPa"))
+    return out
