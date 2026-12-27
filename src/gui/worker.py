@@ -76,8 +76,35 @@ def inspect(path, profile, output=RUNS):
     return dict(record=json.loads(manifest.read_text()), note=note.read_text() if note.exists() else None)
 
 
-if __name__ == "__main__":
-    action, model, profile, dest = sys.argv[1:]
+def respond(action, model, profile, dest, output=RUNS):
     path = Path(model) if model.startswith("build/gui/") else resolve_model(model)
-    result = preview(path) if action == "open" else inspect(path, profile)
+    result = preview(path, output) if action == "open" else inspect(path, profile, output)
     Path(dest).write_bytes(gzip.compress(json.dumps(result, allow_nan=False).encode(), 1))
+
+
+def dispatch(action, model, profile, dest):
+    if (action, model, profile) == ("gate", "baseline", "structural"):
+        from . import bookworm
+        if bookworm.needs_worker():
+            from src.provenance.manifest import validate
+            with Run(RUNS, FIXTURE/"machine_assembly.step") as job:
+                job.gate["skipped"]["engineering checks"] = "See linked FINAL manifest."
+                job.gate["limits"].append("Dispatch success only confirms delivery of the worker report.")
+                with job.stage("Bookworm worker"):
+                    uid = job.record["run_id"]
+                    job.record["worker_image"] = bookworm.image()
+                    bookworm.invoke(uid)
+                    data = (RUNS/uid/"final.gz").read_bytes()
+                    report = json.loads(gzip.decompress(data))["record"]
+                    validate(report)
+                    if report != json.loads((RUNS/uid/(report["run_id"]+".json")).read_text()):
+                        raise ValueError("Worker response differs from the saved gate manifest")
+                    job.record["worker_run_id"] = report["run_id"]
+                    Path(dest).write_bytes(data)
+                job.gate.update(verdict="PASS", failures=[])
+            return
+    respond(action, model, profile, dest)
+
+
+if __name__ == "__main__":
+    dispatch(*sys.argv[1:])

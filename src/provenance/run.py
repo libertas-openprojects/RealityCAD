@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from hashlib import sha256
 from importlib.metadata import version
+import os
 from pathlib import Path
 from subprocess import check_output, SubprocessError
 from time import perf_counter
@@ -14,7 +15,7 @@ def revision():
         return check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent,
                             text=True).strip()
     except (OSError, SubprocessError):
-        return "unavailable"
+        return os.environ.get("REALITYCAD_SOURCE_REVISION", "unavailable")
 
 
 class Run:
