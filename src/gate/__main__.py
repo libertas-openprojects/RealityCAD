@@ -9,8 +9,9 @@ from .runner import run
 def main():
     parser = argparse.ArgumentParser(description="RealityCAD declaration and STEP gate")
     parser.add_argument("design", type=Path)
-    parser.add_argument("--contract", choices=["ol-000-001"])
+    parser.add_argument("--contract", choices=["ol-000-001", "generic"])
     parser.add_argument("--declarations", type=Path)
+    parser.add_argument("--scenario", type=Path, help="Model-bound scenario or saved motion program")
     parser.add_argument("--systems", type=Path)
     parser.add_argument("--bom", type=Path)
     parser.add_argument("--live-catalogue", action="store_true",
@@ -22,7 +23,7 @@ def main():
     args = parser.parse_args()
     try:
         path, gate = run(args.design, args.output, contract=args.contract,
-                         declarations=args.declarations, structural=args.structural,
+                         declarations=args.declarations, scenario=args.scenario, structural=args.structural,
                          nominate_final=args.nominate_final, systems=args.systems,
                          coupled=args.coupled, bom=args.bom, live_catalogue=args.live_catalogue)
     except OSError:

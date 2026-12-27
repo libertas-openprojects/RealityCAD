@@ -1,4 +1,6 @@
 {
+  "motion": ["Moving solids occupy shared space", "Inspect the named pair at this frame and revise its path or timing."],
+  "program": ["Clearance between samples is unresolved", "Inspect the swept region and refine the path. Rotation needs continuous review."],
   "interference": ["Parts occupy common volume", "Restore separation or redesign the mating faces, then recheck seating and adjacent gaps."],
   "seating": ["Mounting datum mismatch", "Restore the bed datum, then recheck the transfer planes."],
   "mounting": ["The nominal fastener path is obstructed", "Reconcile the hole pattern with the mating plate and verify remaining edge material."],

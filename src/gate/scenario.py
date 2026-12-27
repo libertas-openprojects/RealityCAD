@@ -1,0 +1,95 @@
+"""Model-bound studies. Each adapter shares the identified STEP and parent run."""
+import json
+from math import isfinite
+
+from src.provenance.manifest import read_input
+
+
+def load(job, path, design, digest):
+    doc = read_input(job.record, path)
+    if not isinstance(doc, dict) or doc.get("version") != 1 or doc.get("model_sha256") != digest:
+        raise ValueError("Expected a version 1 scenario for this exact STEP file")
+    json.dumps(doc, allow_nan=False)
+    if "moves" in doc:
+        doc = dict(version=1, model_sha256=digest, program=doc)
+    unknown = doc.keys() - {"version", "model_sha256", "materials", "program", *ADAPTERS}
+    if unknown or not doc.keys() & {"materials", "program", *ADAPTERS}:
+        raise ValueError(f"Empty or unsupported study selection {sorted(unknown)}")
+    if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
+        raise ValueError("Motion program belongs to another STEP file")
+    job.record["scenario"] = dict(request=doc, studies={})
+    for material in doc.get("materials", {}).values():
+        design["substances"].append(material["name"])
+    return doc
+
+
+def properties(job, materials):
+    result = {}
+    for part, mat in materials.items():
+        if part not in job.parts or not mat.get("source") or not isinstance(mat["source"], str):
+            raise ValueError(f"{part} requires an existing part and material source")
+        allowed = {"name", "source", "density_kg_m3", "E_MPa", "nu", "conductivity_W_mK",
+                   "expansion_per_K", "allowable_MPa"}
+        if mat.keys() - allowed:
+            raise ValueError(f"Unsupported material fields on {part}")
+        for key in mat.keys() - {"name", "source"}:
+            n = mat[key]
+            if type(n) not in (int, float) or not isfinite(n) or not (
+                    -1 < n < .5 if key == "nu" else key == "expansion_per_K" or n > 0):
+                raise ValueError(f"Invalid {key} on {part}")
+        mass = job.parts[part].volume * mat["density_kg_m3"] * 1e-9
+        result[part] = dict(name=mat["name"], mass_kg=mass)
+    job.gate["limits"].append("Mass uses nominal STEP volume and user-supplied uniform density.")
+    return result
+
+
+def trajectories(job, samples):
+    from src.sim.motion import scan
+    # The scanner owns its verdict and counters, never overwrite static findings.
+    previous, counts = job.gate.copy(), job.counts
+    job.counts = {}
+    try:
+        scan(job.parts, samples, job, lambda f: None, lambda: False)
+        return dict(verdict=job.gate["verdict"], counts=job.counts)
+    finally:
+        job.gate.update(previous)
+        job.counts = counts
+
+
+def prescribed(job, program):
+    from src.sim.program import Program
+    source = Program.decode(program)
+    if not source.tracks.keys() <= job.parts.keys() or len(job.parts) < 2:
+        raise ValueError("Motion requires matching parts in a multi-part STEP file")
+    job.gate["limits"].append("Rigid prescribed motion. Only sampled poses have exact Boolean checks. "
+                              "Unresolved swept intervals require review, including all rotation.")
+    job.gate["skipped"]["impact response"] = "Prescribed path, no contact dynamics"
+    return trajectories(job, source.samples())
+
+
+ADAPTERS = {"materials": properties, "program": prescribed}
+
+
+def execute(job):
+    study = job.record["scenario"]
+    request = study["request"]
+    for name, run in ADAPTERS.items():
+        if name not in request:
+            continue
+        with job.stage("scenario/"+name):
+            try:
+                result = run(job, request[name])
+                json.dumps(result, allow_nan=False)
+                study["studies"][name] = result
+                if name == "program":
+                    if result["verdict"] == "REVIEW_REQUIRED":
+                        job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
+                            message="Clear samples cannot exclude overlap between poses"))
+                elif name != "materials":
+                    job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
+                        message=f"{name} exploratory only. Independent validation and uncertainty review required."))
+            except Exception as exc:
+                job.gate["skipped"][name+" remainder"] = str(exc) or type(exc).__name__
+                job.findings.append(dict(check=name, severity="ERROR", error=True,
+                                         message=f"{name} incomplete ({exc})"))
+    job.gate["skipped"]["unrequested physics"] = "Only explicit scenario studies and listed gate checks ran"

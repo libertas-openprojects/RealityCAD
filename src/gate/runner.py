@@ -97,12 +97,28 @@ def inspect_assembly(job, path, systems=None):
         job.gate.update(verdict=verdict, failures=[f["message"] for f in job.findings])
 
 
-def evaluate(job, path, contract, declarations, systems=None):
+def generic(job, path):
+    from src.gui.worker import read_parts
+    from src.cad.interference import interference
+    with job.stage("assembly"):
+        job.parts, _ = read_parts(path)
+        job.counts["parts"] = len(job.parts)
+        if any(not p.is_valid or p.volume <= 0 for p in job.parts.values()):
+            raise ValueError("Invalid STEP solid")
+    for name in ASSEMBLY_CHECKS[2:]:
+        job.gate["skipped"][name] = "Generic STEP has no reference fit contract"
+    job.gate["limits"].append("Generic STEP. All positive common volumes fail. Zero-volume contact allowed.")
+    with job.stage("interference"):
+        interference(job.parts, job, 0)
+    aggregate(job, job.gate["verdict"])
+
+
+def evaluate(job, path, contract, declarations, systems=None, scenario=None):
     record, gate = job.record, job.gate
     policy = read_input(record, POLICY)
     record["policy_version"] = policy["version"]
     if contract:
-        if contract != "ol-000-001":
+        if contract not in ("ol-000-001", "generic"):
             raise ValueError("Unsupported assembly contract")
         record["contract"] = contract
         if path.is_file():
@@ -122,6 +138,11 @@ def evaluate(job, path, contract, declarations, systems=None):
         gate["skipped"]["assembly"] = "JSON declaration input without STEP"
         gate["skipped"]["cad"] = "Check zero did not pass"
         design = read_input(record, path)
+    if scenario is not None:
+        if not contract:
+            raise ValueError("Scenario requires STEP input")
+        from .scenario import load
+        load(job, scenario, design, record["inputs"]["sha256"][str(path)])
     validate_design(design)
     if contract and "box_mm" in design:
         design.pop("box_mm")
@@ -133,7 +154,11 @@ def evaluate(job, path, contract, declarations, systems=None):
     gate.update(verdict=decision.verdict, failures=decision.reasons)
     if decision.verdict != "PASS":
         return
-    if contract:
+    if contract == "generic":
+        if systems:
+            raise ValueError("Systems mapping requires the OL-000-001 contract")
+        generic(job, path)
+    elif contract:
         inspect_assembly(job, path, systems)
     elif systems:
         raise ValueError("Systems model requires an assembly")
@@ -146,7 +171,8 @@ def evaluate(job, path, contract, declarations, systems=None):
 
 
 def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
-        structural=None, nominate_final=False, systems=None, coupled=False, bom=None, live_catalogue=False):
+        structural=None, nominate_final=False, systems=None, coupled=False, bom=None, live_catalogue=False,
+        scenario=None):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
@@ -161,7 +187,16 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             "PASS applies only to checks listed as run.",
         ]
         try:
-            evaluate(job, path, contract, declarations, systems)
+            if scenario is not None:
+                job.gate["skipped"]["scenario"] = "Requires check zero and valid geometry"
+            if contract == "generic" and (structural or nominate_final or coupled or bom):
+                raise ValueError("Use OL-000-001 for reference-only checks")
+            evaluate(job, path, contract, declarations, systems, scenario)
+            if scenario is not None and hasattr(job, "parts") and "interference" in job.gate["checks_run"]:
+                from .scenario import execute
+                del job.gate["skipped"]["scenario"]
+                execute(job)
+                aggregate(job, job.gate["verdict"])
         except Exception as exc:
             stage = (job.gate["checks_run"] or ["input validation"])[-1]
             detail = str(exc) if type(exc) is ValueError else type(exc).__name__
