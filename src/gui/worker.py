@@ -46,7 +46,7 @@ def preview(path, output=RUNS):
         job.gate["limits"].append("Display triangles only. No engineering or safety decision.")
         job.gate["skipped"]["gate"] = "Preview only. Run the separate gate on the original STEP."
         job.record["design_version"] = path.stem
-        job.fingerprint(path)
+        digest = job.fingerprint(path)
         with job.stage("STEP preview"):
             parts, compatible = read_parts(path)
             meshes = []
@@ -61,7 +61,7 @@ def preview(path, output=RUNS):
                                    indices=[int(i) for tri in faces for i in tri]))
         job.counts.update(parts=len(parts), triangles=sum(len(p["indices"])//3 for p in meshes))
         job.gate.update(verdict="PASS", failures=[])
-    return dict(parts=meshes, compatible=compatible, preview=job.record["run_id"])
+    return dict(parts=meshes, compatible=compatible, sha256=digest, preview=job.record["run_id"])
 
 
 def inspect(path, profile, output=RUNS):
