@@ -5,12 +5,40 @@ if [ "$#" = 1 ] && [ -f "$1" ]; then
     set -- "$(realpath "$1")"
 fi
 cd "$root"
-export TMPDIR="$PWD/.venv/tmp"
-export LD_LIBRARY_PATH="$PWD/.venv/qtlibs/usr/lib/x86_64-linux-gnu:$PWD/.venv/qtlibs/lib/x86_64-linux-gnu:$PWD/.venv/native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export PATH="$PWD/.venv/bin:$PATH"
-mkdir -p "$TMPDIR"
-if [ ! -d .venv/lib/python*/site-packages/PySide6 ]; then
-    echo "Install the desktop dependencies from requirements-desktop.txt first. See docs/README.md." >&2
+venv="$root/.venv"
+# A copied venv's python3 symlink may now point to a different host interpreter.
+# Preserve that tree, including solver assets, when setting up a local desktop.
+if [ -d "$venv/desktop" ]; then
+    venv="$venv/desktop"
+elif [ "${1:-}" = --setup ] && [ -e "$venv" ]; then
+    if [ ! -f "$venv/pyvenv.cfg" ] || ! "$venv/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 11))' 2>/dev/null; then
+        venv="$venv/desktop"
+    fi
+fi
+python="$venv/bin/python"
+if [ "${1:-}" = --setup ] && [ ! -e "$venv" ]; then
+    if python3.11 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 11))' 2>/dev/null; then
+        python3.11 -m venv "$venv"
+    elif command -v uv >/dev/null 2>&1; then
+        uv venv --python 3.11 --seed "$venv"
+    else
+        echo "Install Python 3.11 with venv support or uv, then rerun ./realitycad-desktop --setup." >&2
+        exit 1
+    fi
+fi
+if [ ! -x "$python" ] || [ ! -f "$venv/pyvenv.cfg" ]; then
+    echo "Missing or incomplete Python environment at $venv. Run ./realitycad-desktop --setup or see docs/README.md." >&2
     exit 1
 fi
-exec .venv/bin/python -m src.desktop "$@"
+export TMPDIR="$root/.venv/tmp"
+mkdir -p "$TMPDIR"
+if [ "${1:-}" = --setup ]; then
+    "$python" -m pip install -r requirements-desktop.txt
+    set -- --check
+fi
+export PATH="$venv/bin:$PATH"
+# Only minimal Bookworm installations need the staged Debian shared libraries.
+if [ "${REALITYCAD_STAGED_LIBS:-0}" = 1 ]; then
+    export LD_LIBRARY_PATH="$root/.venv/qtlibs/usr/lib/x86_64-linux-gnu:$root/.venv/qtlibs/lib/x86_64-linux-gnu:$root/.venv/native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$python" -m src.desktop "$@"

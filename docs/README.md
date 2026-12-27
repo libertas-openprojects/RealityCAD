@@ -11,9 +11,27 @@ It runs independently of the web server and npm. From a graphical desktop,
 after [base installation](#install-and-test), run the following in the project root.
 
 ```bash
-.venv/bin/python -m pip install -r requirements-desktop.txt
+./realitycad-desktop --setup
 ./realitycad-desktop
 ```
+
+### Desktop recovery
+
+If Python cannot import PySide6, run `./realitycad-desktop --setup` from the
+checkout on the machine that will display the window. Setup installs the pinned
+dependencies using that interpreter and verifies imports. It needs Python 3.11
+with venv support or `uv` to create a new environment. When a copied `.venv`
+points to another Python version, setup preserves it and creates
+`.venv/desktop`. Subsequent launches prefer that environment. Keep virtual
+environments local to each host. If a previous install left an incomplete
+`.venv/desktop`, move that subdirectory aside before retrying setup.
+
+Run `./realitycad-desktop --check` to check imports without installing packages
+or opening a window. This does not test the display or solver installations.
+Optional solver tools still require the separate base installation steps below.
+Normal desktop startup uses host libraries. If a shell already exports
+`LD_LIBRARY_PATH` with Debian staging paths, run the launcher from a fresh shell
+without those exports.
 
 To launch by icon, run `./realitycad-desktop --shortcut`. Open the generated
 `build/gui/RealityCAD.desktop` in your file manager. Your desktop may ask you
@@ -49,8 +67,10 @@ alone cannot display the window.
 
 On a minimal system missing Qt's X11 libraries, after the base setup run
 `.venv/bin/python scripts/cad_runtime.py --qt`. This stages checksum-pinned
-Debian libraries under `.venv/qtlibs/`. The desktop launcher includes them
-automatically. To run native tests without a display, use the following.
+Debian libraries under `.venv/qtlibs/`. On this minimal system use
+`REALITYCAD_STAGED_LIBS=1 ./realitycad-desktop --setup` and
+`REALITYCAD_STAGED_LIBS=1 ./realitycad-desktop`. Leave this option unset on
+other distributions to avoid overriding host libraries. To run native tests without a display, use the following.
 
 ```bash
 export LD_LIBRARY_PATH="$PWD/.venv/qtlibs/usr/lib/x86_64-linux-gnu:$PWD/.venv/qtlibs/lib/x86_64-linux-gnu:$PWD/.venv/native/usr/lib/x86_64-linux-gnu"
