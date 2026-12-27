@@ -185,8 +185,8 @@ class View(QWidget):
 
     def mouseReleaseEvent(self, e):
         if (e.button() == Qt.LeftButton and self.image is not None
-                and (e.position()-self.start).manhattanLength() < 4 and self.rect().contains(e.pos())):
-            self.picked.emit(int(self.pick[e.pos().y(), e.pos().x()]))
+                and (e.position()-self.start).manhattanLength() < 4 and self.rect().contains(e.position().toPoint())):
+            self.picked.emit(int(self.pick[e.position().toPoint().y(), e.position().toPoint().x()]))
 
     def wheelEvent(self, e):
         zoom = np.clip(self.zoom * 1.18**(e.angleDelta().y()/120), .03, 100)

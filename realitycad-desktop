@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+if [ "$#" = 1 ] && [ -f "$1" ]; then
+    set -- "$(realpath "$1")"
+fi
+cd "$root"
+export TMPDIR="$PWD/.venv/tmp"
+export LD_LIBRARY_PATH="$PWD/.venv/qtlibs/usr/lib/x86_64-linux-gnu:$PWD/.venv/qtlibs/lib/x86_64-linux-gnu:$PWD/.venv/native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$PWD/.venv/bin:$PATH"
+mkdir -p "$TMPDIR"
+if [ ! -d .venv/lib/python*/site-packages/PySide6 ]; then
+    echo "Install the desktop dependencies from requirements-desktop.txt first. See docs/README.md." >&2
+    exit 1
+fi
+exec .venv/bin/python -m src.desktop "$@"

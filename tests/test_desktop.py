@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-pytest.importorskip("PySide6")
+pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("numba")
 from src.desktop.view import raster
 
@@ -21,3 +21,50 @@ def test_nearest_part_picked_regardless_of_draw_order(order):
     assert pixels[1, 1] & 0x00ff00
     assert pick[7, 7] == -1
     assert pixels[7, 7] == 0
+
+
+def test_desktop_workflow(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QFileDialog
+    from PySide6.QtCore import QElapsedTimer, QUrl, Qt, QPoint
+    from PySide6.QtTest import QTest
+    from src.desktop.window import Window
+    from src.provenance.manifest import validate
+    import json
+
+    app = QApplication.instance() or QApplication([])
+    window = Window()
+    window.show()
+
+    def wait():
+        timer = QElapsedTimer()
+        timer.start()
+        while window.job and timer.elapsed() < 90000:
+            QTest.qWait(50)
+        assert not window.job, "CAD worker timed out"
+        app.processEvents()
+
+    window.load("baseline")
+    wait()
+    assert window.badge.text() == "PASS", window.report.toPlainText()
+    view = window.view
+    y, x = np.argwhere(view.pick == 0)[100]
+    QTest.mouseClick(view, Qt.LeftButton, pos=QPoint(int(x), int(y)))
+    assert view.selected == 0
+    assert view.parts[0]["id"] in window.props.toPlainText()
+    window.isolate.trigger()
+    assert view.visible == [0]
+    QTest.keyClick(window, Qt.Key_A)
+    assert len(view.visible) == len(view.parts)
+    window.load("cross_module_interference")
+    wait()
+    assert window.badge.text() == "FAIL"
+    assert "Isolate ll_chamber + rie_vessel" in window.report.toPlainText()
+    window.report.anchorClicked.emit(QUrl("0"))
+    assert {view.parts[i]["id"] for i in view.visible} == {"ll_chamber", "rie_vessel"}
+    out = tmp_path/"report.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(out), ""))
+    window.save.click()
+    record = json.loads(out.read_text())
+    validate(record)
+    assert record["gate"]["verdict"] == "FAIL"
+    window.close()

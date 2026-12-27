@@ -1,0 +1,28 @@
+* { color:#e4ebf6; font-size:13px }
+QMainWindow,QWidget { background:#192534 }
+QToolBar,QMenuBar,QMenu { background:#121d2b; padding:4px; spacing:4px }
+QToolBar { padding:7px; border-bottom:1px solid #36465c }
+QToolBar::separator { width:1px; background:#34475e; margin:4px 8px }
+QToolButton,QPushButton,QComboBox { background:#233449; border:1px solid #344962; padding:7px 10px; border-radius:5px }
+QToolButton:hover,QPushButton:hover,QMenuBar::item:selected,QMenu::item:selected { background:#354a62 }
+QToolButton:checked,QTreeView::item:selected {background:#20555e; color:#89f4e0}
+QToolButton:disabled,QPushButton:disabled {color:#738599}
+QPushButton#run {min-width:76px; font-weight:bold; padding:9px 16px}
+QPushButton#run:enabled { background:#51ddc9; color:#102130; font-weight:bold; padding:9px 16px }
+QMenu::item {padding:7px 26px}
+QStatusBar { background:#111c2a; padding:2px }
+QStatusBar QLabel {background:transparent; color:#afc3d9}
+QDockWidget {font-weight:bold; border:0}
+QDockWidget::title { background:#213045; padding:9px }
+QMainWindow::separator { width:2px; height:2px; background:#34455b }
+QMainWindow::separator:hover {background:#54dfc9}
+QTreeWidget,QTextBrowser,QLineEdit {border:0;outline:0}
+QTreeWidget::item {height:27px}
+QLineEdit {background:#101b29; border:1px solid #374961; padding:7px; border-radius:4px}
+QTextBrowser {padding:4px}
+QLabel#badge {font-size:15px; font-weight:bold; padding:12px; border-radius:5px}
+QLabel#caption {font-size:12px; color:#aabdd4; font-weight:bold; padding:6px 0}
+QLabel#brand {font-size:17px;font-weight:bold;background:transparent;padding:0 12px 0 5px}
+QScrollBar:vertical {width:9px;background:#172333}
+QScrollBar::handle:vertical {background:#465b74;border-radius:4px;min-height:28px}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
