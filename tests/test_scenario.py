@@ -170,3 +170,23 @@ def test_transport(study):
     out = report["scenario"]["studies"]["transport"]
     assert 0 < out["mean_keV"] <= 20
     assert out == study(transport=spec)["scenario"]["studies"]["transport"]
+
+
+def test_overcurrent_trip_prevents_travel(study):
+    pytest.importorskip("mujoco")
+    from pathlib import Path
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional native runtime")
+    inputs = dict(materials={"solid_1": MATERIAL},
+        circuit=dict(voltage_V=4, resistors=[[1, 0, 4]], limit_A=2),
+        mechanism=dict(steps=10, dt_s=.0001, gravity_m_s2=[0, 0, 0], friction=.3,
+                       joints=[dict(part="solid_1", kind="slide", axis="X", per_amp=.001)],
+                       targets=[dict(part="solid_1", step=10, bounds=[.00005, .0001])],
+                       trip_on_overcurrent=True))
+    ok = study(**inputs)
+    assert ok["scenario"]["studies"]["mechanism"]["targets"][0]["reached"]
+    inputs["circuit"]["limit_A"] = .5
+    failed = study(**inputs)
+    assert failed["gate"]["verdict"] == "FAIL"
+    assert any("after overcurrent trip" in m for m in failed["gate"]["failures"])
+    assert failed["scenario"]["studies"]["mechanism"]["targets"][0]["position"] == 0

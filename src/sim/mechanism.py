@@ -12,7 +12,7 @@ def values(v):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -21,6 +21,16 @@ def mechanism(job, spec):
     loss = spec.get("power_loss_step", steps+1)
     if "power_loss_step" in spec and (type(loss) is not int or not 0 <= loss < steps):
         raise ValueError("Power loss must occur before the final step")
+    cause = "drive power lost"
+    if type(spec.get("trip_on_overcurrent", False)) is not bool:
+        raise ValueError("trip_on_overcurrent must be boolean")
+    if spec.get("trip_on_overcurrent"):
+        scenario = job.record["scenario"]
+        current = scenario["studies"]["circuit"]["current_A"]
+        limit = scenario["request"]["circuit"]["limit_A"]
+        if abs(current) > limit:
+            loss = 0
+            cause = f"overcurrent trip ({current:g} A, limit {limit:g} A)"
     root = ET.Element("mujoco")
     ET.SubElement(root, "compiler", angle="radian")
     option = ET.SubElement(root, "option", timestep=str(dt), gravity=values(vector(spec["gravity_m_s2"])))
@@ -88,7 +98,19 @@ def mechanism(job, spec):
     target = job.record["scenario"]["request"].get("magnetic", {}).get("target")
     if target is not None and (not hasattr(job, "magnet") or job.magnet[0] not in bodies):
         raise ValueError("Magnetic drive requires a solved loop and moving target")
-    history = []
+    targets = {}
+    for goal in spec.get("targets", []):
+        check_keys(goal, "part step bounds")
+        part, step = goal["part"], goal["step"]
+        lo, hi = map(number, goal["bounds"])
+        if part not in motors or type(step) is not int or not 0 <= step <= steps or lo > hi:
+            raise ValueError("Target requires a slide or hinge, valid step and ordered bounds")
+        targets.setdefault(step, []).append((part, lo, hi))
+    history, events, measurements = [], [], []
+    if loss < steps:
+        affected = list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])]))
+        events.append(dict(step=loss, time_s=loss*dt, cause=cause,
+                           effect="zero actuator input", affected=affected))
     def samples():
         for k in range(steps+1):
             for name, effort in motors.items():
@@ -104,6 +126,15 @@ def mechanism(job, spec):
             mj.mj_forward(model, data)
             if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():
                 raise RuntimeError("MuJoCo stability warning")
+            for part, lo, hi in targets.get(k, []):
+                position = float(data.joint(part).qpos[0])
+                reached = lo <= position <= hi
+                measurements.append(dict(part=part, step=k, position=position, reached=reached))
+                if not reached:
+                    message = f"{part} at step {k}: position {position:g} outside [{lo:g}, {hi:g}]"
+                    if k > loss:
+                        message += f" after {cause}"
+                    job.findings.append(dict(check="joint target", parts=[part], message=message))
             poses = {}
             for name in bodies:
                 b = data.body(name)
@@ -126,8 +157,5 @@ def mechanism(job, spec):
                               "Soft contacts can penetrate. Every dynamic interval requires review. "
                               "DC drive is one-way. No damage model.")
     result = trajectories(job, samples())
-    result.update(history=history, model_xml=xml)
-    if loss < steps:
-        result["events"] = [dict(step=loss, time_s=loss*dt, cause="drive power lost",
-                                 effect="zero actuator input", affected=list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])])))]
+    result.update(history=history, model_xml=xml, events=events, targets=measurements)
     return result
