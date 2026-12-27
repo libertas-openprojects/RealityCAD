@@ -4,7 +4,60 @@ Run from the repository root. The verified environment uses Python 3.11 on
 Debian Bookworm amd64. Python pins are in [requirements.txt](../requirements.txt).
 OpenCASCADE loads GL and X11 shared libraries even in headless mode.
 
-## Open the 3D viewer
+## RealityCAD Desktop
+
+The native Linux application uses Qt widgets and a CPU-rendered 3D viewport.
+It runs independently of the web server and npm. From a graphical desktop,
+after [base installation](#install-and-test), run the following in the project root.
+
+```bash
+.venv/bin/python -m pip install -r requirements-desktop.txt
+./realitycad-desktop
+```
+
+To launch by icon, run `./realitycad-desktop --shortcut`. Open the generated
+`build/gui/RealityCAD.desktop` in your file manager. Your desktop may ask you
+to allow launching it. The shortcut points to this checkout and virtual environment.
+Regenerate it after moving the checkout. The application requires a graphical
+Linux session on the machine running RealityCAD. A shell in a headless container
+alone cannot display the window.
+
+![RealityCAD Desktop showing the live reference gate](desktop.png)
+
+- **Open STEP** (Ctrl+O) reads a trusted solid model. You can also launch
+  `./realitycad-desktop path/to/model.step`. Imported copies stay in
+  `build/gui/`. The built-in machine assembly opens by default.
+- Drag to orbit, right-drag to pan and scroll to zoom. **F** fits the visible
+  parts. **G** and **E** toggle the grid and edges. Select a part to inspect its
+  original STEP bounding dimensions and volume. Use **I** to isolate it,
+  **A** to restore everything and the tree checkboxes to control visibility.
+  Drag either dock by its title to rearrange it. **Panels** reopens closed docks.
+- **Examples → Cross module interference** opens a failing case. Follow the
+  link in the report to isolate the overlapping pair. Use **File → Save viewport**
+  for a PNG. The display mesh and visibility settings never enter gate decisions.
+- The geometry gate runs automatically on recognized OL-000-001 models.
+  Other solid models are view-only. The desktop app does not edit geometry.
+  Select a profile and press **Run gate** to recheck. The systems and FINAL
+  structural profiles use the same fixture inputs as the web viewer below.
+  FINAL requires the built-in reference and the staged CalculiX runtime.
+  Wait for an active worker to finish before closing the window.
+- Read **Skipped** and **Limits** in the report. **Export manifest** saves the
+  full gate result. A V&V note can also be saved when the worker produces one.
+  Local preview and gate records remain in `manifests/runs/`.
+
+### Minimal Debian Bookworm amd64 runtime
+
+On a minimal system missing Qt's X11 libraries, after the base setup run
+`.venv/bin/python scripts/cad_runtime.py --qt`. This stages checksum-pinned
+Debian libraries under `.venv/qtlibs/`. The desktop launcher includes them
+automatically. To run native tests without a display, use the following.
+
+```bash
+export LD_LIBRARY_PATH="$PWD/.venv/qtlibs/usr/lib/x86_64-linux-gnu:$PWD/.venv/qtlibs/lib/x86_64-linux-gnu:$PWD/.venv/native/usr/lib/x86_64-linux-gnu"
+QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q tests/test_desktop.py
+```
+
+## Web viewer
 
 After [installation](#install-and-test), run `./realitycad` and open
 [RealityCAD](http://127.0.0.1:8765) in a WebGL 2 browser on the same machine.
