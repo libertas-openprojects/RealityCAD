@@ -91,3 +91,27 @@ def test_dynamic_contact(study):
     history = r["scenario"]["studies"]["mechanism"]["history"]
     assert any(c["normal_N"] > 0 for row in history for c in row["contacts"])
     assert any(f["hits"] for f in r["results"]["frames"])
+
+
+def test_magnetic_drive(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    r = study(materials={"solid_1": MATERIAL}, magnetic=dict(
+        center_mm=[0, 0, -4], diameter_mm=10, current_A=3, probes_mm=[[0, 0, -4]],
+        target=dict(part="solid_1", polarization_T=[0, 0, 1], mesh=64, epsilon_m=1e-8)),
+        mechanism=dict(steps=5, dt_s=.0001, gravity_m_s2=[0, 0, 0], power_loss_step=3,
+                       joints=[dict(part="solid_1", kind="slide", axis="Z")], friction=.4))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    assert out["magnetic"]["B_T"][0][2] > 0
+    trace = out["mechanism"]["history"]
+    assert trace[0]["magnetic_N_Nm"][2] < 0 and trace[2]["q"][0] < 0
+    assert trace[3]["magnetic_N_Nm"] == [0]*6
+
+
+def test_primary_photons(study):
+    pytest.importorskip("xraylib")
+    r = study(materials={"solid_1": MATERIAL}, transmission=dict(
+        part="solid_1", axis="X", compound="H2O", energy_keV=50))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    assert 0 < r["scenario"]["studies"]["transmission"]["primary_fraction"] < 1

@@ -5,6 +5,7 @@ from math import isfinite
 from src.provenance.manifest import read_input
 from src.sim.part import part_study
 from src.sim.circuit import circuit
+from src.sim.fields import magnetic, transmission
 from src.sim.mechanism import mechanism
 
 
@@ -23,6 +24,8 @@ def load(job, path, design, digest):
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
+    if "transmission" in doc:
+        design["substances"].append(doc["transmission"]["compound"])
     for material in doc.get("materials", {}).values():
         design["substances"].append(material["name"])
     return doc
@@ -74,7 +77,8 @@ def prescribed(job, program):
 
 
 ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
-            "circuit": circuit, "mechanism": mechanism}
+            "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
+            "transmission": transmission}
 
 
 def execute(job):

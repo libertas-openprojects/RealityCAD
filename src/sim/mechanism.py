@@ -85,11 +85,22 @@ def mechanism(job, spec):
     data = mj.MjData(model)
     if not model.nv:
         raise ValueError("No unconstrained degrees of freedom")
+    target = job.record["scenario"]["request"].get("magnetic", {}).get("target")
+    if target is not None and (not hasattr(job, "magnet") or job.magnet[0] not in bodies):
+        raise ValueError("Magnetic drive requires a solved loop and moving target")
     history = []
     def samples():
         for k in range(steps+1):
             for name, effort in motors.items():
                 data.actuator(name).ctrl[0] = effort if k < loss else 0
+            wrench = np.zeros(6)
+            if target is not None:
+                mj.mj_kinematics(model, data)
+                name, load = job.magnet
+                body = data.body(name)
+                if k < loss:
+                    wrench = load(body.xpos, body.xmat.reshape(3, 3))
+                data.xfrc_applied[model.body(name).id] = wrench
             mj.mj_forward(model, data)
             if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():
                 raise RuntimeError("MuJoCo stability warning")
@@ -107,7 +118,7 @@ def mechanism(job, spec):
                                      normal_N=float(force[0]), friction_N=force[1:3].tolist(),
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
-                                drive=data.ctrl.tolist(), contacts=contacts))
+                                drive=data.ctrl.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
             if k < steps:
                 mj.mj_step(model, data)
@@ -118,5 +129,5 @@ def mechanism(job, spec):
     result.update(history=history, model_xml=xml)
     if loss < steps:
         result["events"] = [dict(step=loss, time_s=loss*dt, cause="drive power lost",
-                                 effect="zero actuator input", affected=list(motors))]
+                                 effect="zero actuator input", affected=list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])])))]
     return result
