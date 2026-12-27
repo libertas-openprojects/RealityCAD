@@ -158,6 +158,40 @@ Read **Skipped** and **Limits** under Checks. Export the manifest or save the V&
 note when available. Run records stay under `manifests/runs/`. Wait for an
 active worker to finish before closing.
 
+### Program an assembly's motion
+
+1. Open **File → Reference assembly** and wait for the static gate to finish.
+2. Choose **Validate → Motion program…** and click **Open…**. Load
+   [door-and-rail.json](examples/door-and-rail.json).
+3. Click **Use program**, then **Test motion**. The door and window rise and
+   rotate together while the rail slides into the aligner base. The first
+   sampled overlap occurs at **2.2 s** in this [reference test](../tests/test_motion.py).
+   These movements deliberately exercise the collision checker.
+4. Choose **Isolate** to see the offending pair. Click **Show all** and
+   **Program…** to adjust the program. Try reducing the rail travel.
+
+![Motion program editor with simultaneous tracks](motion-program.png)
+
+Choose **Add move** to append an instruction. Select the part, choose
+**Translate** or **Rotate**, and enter a signed distance in mm or angle in
+degrees. Each move starts from the pose reached by earlier instructions.
+Axes stay aligned to the model. Rotation uses the right-hand rule around the
+chosen axis through the specified world XYZ pivot in mm. Enter the pivot
+explicitly for an off-center hinge. Its default is the model origin.
+
+Drag a block to change its start time, or drag its right edge to change its
+duration. The table also accepts exact times in seconds. Each part holds its
+pose during gaps. Different parts may move simultaneously. The editor flags
+overlapping instructions for the same part. **Steps** divides the move into
+equal intervals. All parts are evaluated at every track's sample times.
+
+**Save as…** stores an editable JSON program tied to this STEP file's content
+hash. **Use program** keeps it in memory for this session. **Export motion
+manifest** saves a separate record of calculated poses and findings. The
+[architecture guide](motion-architecture.md) covers the format and limits.
+
+![Program playback at the first sampled obstruction](program-playback.png)
+
 ### Motion test and collision playback
 
 Open a multi-part STEP file, select a part and choose **Validate → Motion test…**.
@@ -193,9 +227,12 @@ possibility and no sample failed, expect **REVIEW_REQUIRED**. Increase the
 step count to investigate. **PASS** requires separated swept bounds. Unresolved
 intersections are recorded and preclude a pass.
 
-The study covers one rigid translation. It excludes rotation, joint constraints,
-impact response, stress, damage and collisions between stationary parts. Frames
-are indexed by displacement. There is no physical time model.
+**Motion test** is the quick single-translation mode. **Program…** opens the
+timed editor. The playback slider advances by sample. Program playback uses
+commanded time intervals and may slow down while waiting for geometry checks
+or drawing frames. Rotating intervals always require review between samples.
+The study excludes joint constraints, impact response, stress, damage and
+collisions between parts that both lack a motion track.
 
 ### Adjust the desktop design
 
@@ -209,6 +246,7 @@ Presentation lives in [src/desktop](../src/desktop/). The web viewer is separate
 | Header, phase rail and inspector layout | [shell.py](../src/desktop/shell.py) |
 | Shortcut editor, validation and preferences | [shortcuts.py](../src/desktop/shortcuts.py) |
 | Radial placement, search and keyboard behaviour | [finder.py](../src/desktop/finder.py) |
+| Program editor and time blocks | [program.py](../src/desktop/program.py) |
 | Motion controls, timeline and report | [motion.py](../src/desktop/motion.py) |
 | Pane layout and drawing | [panes.py](../src/desktop/panes.py) and [view.py](../src/desktop/view.py) |
 | Command handlers and worker orchestration | [window.py](../src/desktop/window.py) |
