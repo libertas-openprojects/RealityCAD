@@ -45,6 +45,21 @@
     }
   },
   "properties": {
+    "scenario": {
+      "type": "object",
+      "required": ["request", "studies"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["version", "model_sha256"],
+          "properties": {
+            "version": {"const": 1},
+            "model_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "studies": {"type": "object", "additionalProperties": {"type": "object"}}
+      }
+    },
     "schema_version": {
       "enum": ["M0", "M1", "M2"]
     },

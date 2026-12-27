@@ -128,7 +128,7 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
         if declarations is None:
             design = dict(design_version=path.stem, substances=[], processes=[],
                           planar=True, metal_method="none")
-            record["assumptions"].append("Geometry fixture only. No declared process or metal operation.")
+            record["assumptions"].append("No separate declarations. Process inventory limited to scenario inputs.")
             gate["skipped"]["material verification"] = "STEP supplies no verified process inventory"
         else:
             design = read_input(record, declarations)
@@ -195,8 +195,13 @@ def run(design_path, output="manifests/runs", *, contract=None, declarations=Non
             if scenario is not None and hasattr(job, "parts") and "interference" in job.gate["checks_run"]:
                 from .scenario import execute
                 del job.gate["skipped"]["scenario"]
+                previous = job.gate["verdict"]
+                job.gate["verdict"] = "ERROR"
+                job.gate["skipped"]["scenario completion"] = "Study still in progress"
+                job.checkpoint()
                 execute(job)
-                aggregate(job, job.gate["verdict"])
+                del job.gate["skipped"]["scenario completion"]
+                aggregate(job, previous)
         except Exception as exc:
             stage = (job.gate["checks_run"] or ["input validation"])[-1]
             detail = str(exc) if type(exc) is ValueError else type(exc).__name__

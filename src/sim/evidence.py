@@ -42,7 +42,8 @@ def recipe(job, spec):
     if not matched:
         job.gate["skipped"]["recipe comparison"] = "No measurement at the requested conditions"
     job.gate["limits"].append("Recipe-DOE evidence only. Exact conditions, unverified sources, no TCAD or extrapolation.")
-    return dict(claim_type="empirical recipe-DOE evidence", matched=matched,
+    return dict(claim_type="empirically validated via recipe-DOE",
+                status="unverified evidence" if matched else "no matching evidence", matched=matched,
                 unmatched=len(spec["samples"])-len(matched))
 
 

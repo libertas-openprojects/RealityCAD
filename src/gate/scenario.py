@@ -50,7 +50,7 @@ def load(job, path, design, digest):
 def properties(job, materials):
     result = {}
     for part, mat in materials.items():
-        if part not in job.parts or not mat.get("source") or not isinstance(mat["source"], str):
+        if part not in job.parts or not isinstance(mat.get("source"), str) or not mat["source"].strip():
             raise ValueError(f"{part} requires an existing part and material source")
         allowed = {"name", "source", "density_kg_m3", "E_MPa", "nu", "conductivity_W_mK",
                    "expansion_per_K", "allowable_MPa"}
@@ -63,6 +63,8 @@ def properties(job, materials):
                 raise ValueError(f"Invalid {key} on {part}")
         mass = job.parts[part].volume * mat["density_kg_m3"] * 1e-9
         result[part] = dict(name=mat["name"], mass_kg=mass)
+    job.record["results"]["uncertainty"]["materials"] = {
+        "status": "Nominal mass only. Material data and manufacturing variation unverified."}
     job.gate["limits"].append("Mass uses nominal STEP volume and user-supplied uniform density.")
     return result
 
@@ -105,6 +107,7 @@ def execute(job):
             continue
         with job.stage("scenario/"+name):
             try:
+                job.checkpoint()
                 result = run(job, request[name])
                 json.dumps(result, allow_nan=False)
                 study["studies"][name] = result

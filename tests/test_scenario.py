@@ -238,3 +238,22 @@ def test_part_dispatch(study, monkeypatch):
     assert record["gate"]["verdict"] == "FAIL", record["gate"]["failures"]
     assert record["scenario"]["part_worker"]["sha256"]
     assert record["scenario"]["studies"]["part"]["peak_von_mises_MPa"] == pytest.approx(1)
+
+
+def test_incomplete_checkpoints_and_independent_findings(study, monkeypatch):
+    from src.gate.scenario import ADAPTERS
+
+    def broken(job, request):
+        checkpoint = json.loads(job.path.read_text())
+        validate(checkpoint)
+        assert checkpoint["gate"]["verdict"] == "ERROR"
+        assert "scenario completion" in checkpoint["gate"]["skipped"]
+        raise ValueError("unavailable solver")
+
+    monkeypatch.setitem(ADAPTERS, "circuit", broken)
+    report = study(circuit={}, recipe=dict(id="demo", conditions={"index": 1},
+        metric="test", unit="mm", bounds=[0, 1], processes=[], substances=[],
+        samples=[dict(conditions={"index": 1}, value=2, uncertainty=0, source="synthetic")]))
+    assert report["gate"]["verdict"] == "FAIL"
+    assert "unavailable solver" in report["gate"]["skipped"]["circuit remainder"]
+    assert report["scenario"]["studies"]["recipe"]["matched"][0]["outside"]
