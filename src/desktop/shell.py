@@ -86,7 +86,7 @@ class Rail(QFrame):
             button.setToolTip(f"{name}   ·   Alt+{i+1}")
             button.setStatusTip(name)
             button.setAccessibleName(name)
-            button.clicked.connect(lambda checked=False, n=i: owner.phase(n))
+            button.clicked.connect(lambda checked=False, t=target: owner.phase(t))
             layout.addWidget(button)
             layout.addSpacing(8)
             self.buttons.append(button)
@@ -94,11 +94,11 @@ class Rail(QFrame):
         settings = tool("Settings", "Display tools", lambda: owner.open_finder(group="Display"))
         settings.setIconSize(QSize(24, 24))
         layout.addWidget(settings, alignment=Qt.AlignHCenter)
-        self.mark(3)
+        self.mark("measure")
 
-    def mark(self, index):
-        for i, button in enumerate(self.buttons):
-            button.setChecked(i == index)
+    def mark(self, target):
+        for (_, _, key), button in zip(PHASES, self.buttons):
+            button.setChecked(key == target)
         self.update()
 
     def paintEvent(self, event):

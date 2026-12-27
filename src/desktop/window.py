@@ -121,7 +121,7 @@ class Window(QMainWindow):
 
         menu = self.menus.addMenu("&Assembly")
         add("select", "Select", "MousePointer2", lambda: self.mode("select"), "Esc", checked=True)
-        add("find", "Find a part", "Search", lambda: self.phase(1), "Ctrl+F")
+        add("find", "Find a part", "Search", lambda: self.phase("find"), "Ctrl+F")
         self.isolate = add("isolate", "Isolate selection", "Focus", self.isolate_selected, "I", "gold")
         self.isolate.setEnabled(False)
         add("all", "Show all", "Eye", lambda: self.show_only(range(len(self.items))), "A")
@@ -131,11 +131,11 @@ class Window(QMainWindow):
             add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
         menu = self.menus.addMenu("Va&lidate")
         add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
-        add("checks", "Check details", "ClipboardCheck", lambda: self.phase(4), color="good")
-        add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase(2))
+        add("checks", "Check details", "ClipboardCheck", lambda: self.phase("checks"), color="good")
+        add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase("profile"))
         menu = self.menus.addMenu("&Window")
-        for i, (name, symbol, _) in enumerate(PHASES):
-            add("phase"+str(i), name+" phase", symbol, lambda checked=False, n=i: self.phase(n), f"Alt+{i+1}")
+        for i, (name, symbol, target) in enumerate(PHASES):
+            add("phase"+str(i), name+" phase", symbol, lambda checked=False, t=target: self.phase(t), f"Alt+{i+1}")
         menu.addAction("Reload stylesheet", self.reload_stylesheet)
         menu = self.menus.addMenu("&Help")
         menu.addAction("Workspace controls", self.help)
@@ -182,9 +182,8 @@ class Window(QMainWindow):
         for view in self.space.views.values():
             view.orient(view.name)
 
-    def phase(self, index):
-        self.rail.mark(index)
-        target = PHASES[index][2]
+    def phase(self, target):
+        self.rail.mark(target)
         self.dock.show()
         self.dock.raise_()
         self.split.setSizes([220, 180, 445] if target == "report" else [360, 185, 255])
@@ -202,7 +201,8 @@ class Window(QMainWindow):
             self.report.verticalScrollBar().setValue(0)
             self.report.setFocus()
         else:
-            self.tabs.setCurrentIndex({"properties": 0, "checks": 1, "measure": 2}[target])
+            self.tabs.setCurrentWidget({"properties": self.props, "checks": self.details,
+                                        "measure": self.measure_panel}[target])
 
     def mode(self, name):
         if self.measuring and name not in TOOLS and self.job is None:
@@ -215,7 +215,7 @@ class Window(QMainWindow):
             view.mode = name
             view.setCursor(Qt.CrossCursor if self.measuring else Qt.OpenHandCursor if name == "pan" else Qt.ArrowCursor)
         if self.measuring:
-            self.phase(3)
+            self.phase("measure")
             self.measure_info.setPlainText(TOOLS[name][1]+".")
             self.statusBar().showMessage(TOOLS[name][1]+"    ·    Esc to cancel")
         else:
@@ -303,7 +303,7 @@ class Window(QMainWindow):
 
     def focus_pair(self, url):
         if url.path() == "details":
-            self.phase(4)
+            self.phase("checks")
             self.split.setSizes([205, 400, 205])
             return
         pair = self.output["record"]["findings"][int(url.path())]["parts"]

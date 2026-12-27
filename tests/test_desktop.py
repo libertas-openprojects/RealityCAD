@@ -181,3 +181,23 @@ def test_finder_mouse_measurement(tmp_path):
     assert "5.00000 mm" in window.measure_info.toPlainText()
     assert window.badge.text() == "View only"
     window.close()
+
+
+def test_reordering_phases_preserves_command_targets(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from src.desktop import shell, window
+
+    app = QApplication.instance() or QApplication([])
+    order = tuple(reversed(shell.PHASES))
+    for module in (shell, window):
+        monkeypatch.setattr(module, "PHASES", order)
+    desktop = window.Window()
+    desktop.show()
+    app.processEvents()
+    desktop.actions_by_id["checks"].trigger()
+    assert desktop.tabs.currentWidget() == desktop.details
+    index = next(i for i, phase in enumerate(order) if phase[2] == "checks")
+    assert desktop.rail.buttons[index].isChecked()
+    desktop.rail.buttons[-1].click()
+    assert desktop.tabs.currentWidget() == desktop.props
+    desktop.close()
