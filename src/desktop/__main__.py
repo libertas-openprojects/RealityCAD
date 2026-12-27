@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 
@@ -27,7 +28,7 @@ def main():
                                      epilog="Run ./realitycad-desktop --setup to install desktop dependencies.")
     parser.add_argument("step", nargs="?", type=Path)
     parser.add_argument("--shortcut", action="store_true", help="Generate a Linux desktop launcher")
-    parser.add_argument("--check", action="store_true", help="Check imports without opening a window")
+    parser.add_argument("--check", action="store_true", help="Check desktop imports and the FINAL toolchain without opening a window")
     args = parser.parse_args()
     if args.shortcut:
         return shortcut()
@@ -37,6 +38,14 @@ def main():
         if args.check:
             import build123d
             print(f"Desktop imports OK with {sys.executable} (Python {sys.version.split()[0]})")
+            from src.sim.calculix.runner import verify
+            try:
+                tools = verify()
+            except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                parser.exit(1, f"Chamber buckling FINAL unavailable. {exc}\n"
+                            "Other desktop profiles can still run. See docs/README.md.\n")
+            print(f"FINAL toolchain verified (Gmsh {tools['gmsh']}, CalculiX {tools['ccx']}, "
+                  f"glibc {tools['glibc']})")
             return
     except ModuleNotFoundError as exc:
         parser.exit(1, f"{sys.executable} (Python {sys.version.split()[0]}) cannot import {exc.name}.\n"

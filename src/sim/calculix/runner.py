@@ -24,12 +24,24 @@ def verify(config=CONFIG):
         if digest(inventory.parent / name) != expected:
             raise ValueError(f"pin mismatch {name}")
         pins[name] = expected
-    import gmsh
+    try:
+        import gmsh
+    except ModuleNotFoundError as exc:
+        if exc.name != "gmsh":
+            raise
+        raise ModuleNotFoundError(
+            "Missing Gmsh in the worker environment. For Desktop, run "
+            "./realitycad-desktop --setup and restart the app. See docs/README.md for CLI setup.",
+            name="gmsh",
+        ) from exc
+    libc = os.confstr("CS_GNU_LIBC_VERSION")
+    if libc != "glibc " + config["glibc"]:
+        raise ValueError(f"FINAL requires Debian Bookworm glibc {config['glibc']}, found {libc}")
+    if gmsh.__version__ != config["gmsh"]:
+        raise ValueError(f"Expected Gmsh {config['gmsh']}, found {gmsh.__version__}")
     stamp = subprocess.run([wrapper, "-v"], capture_output=True, text=True, timeout=10)
-    if (os.confstr("CS_GNU_LIBC_VERSION") != "glibc " + config["glibc"]
-            or gmsh.__version__ != config["gmsh"]
-            or stamp.stdout.strip() != "This is Version " + config["ccx"]):
-        raise ValueError("runtime version mismatch")
+    if stamp.stdout.strip() != "This is Version " + config["ccx"]:
+        raise ValueError(f"Could not verify CalculiX {config['ccx']} via {wrapper}")
     return dict(name="CalculiX", version=config["ccx"], pin=pins["ccx/bin/CalculiX"],
                 libraries={k:v for k,v in pins.items() if k.startswith("ccx/lib/")},
                 wheel=next(v for k,v in pins.items() if k.startswith("wheels/")), **config)

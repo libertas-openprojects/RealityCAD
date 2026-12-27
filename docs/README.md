@@ -26,9 +26,27 @@ points to another Python version, setup preserves it and creates
 environments local to each host. If a previous install left an incomplete
 `.venv/desktop`, move that subdirectory aside before retrying setup.
 
-Run `./realitycad-desktop --check` to check imports without installing packages
-or opening a window. This does not test the display or solver installations.
-Optional solver tools still require the separate base installation steps below.
+### Chamber buckling FINAL setup
+
+If the desktop reports a missing `gmsh` module, close the app and run
+`./realitycad-desktop --setup` from the project root. With the
+[staged M2 assets](../m2-assets/README.md) present, setup checks the inventory
+and installs the pinned Gmsh wheel offline into the same environment as the
+desktop worker. Restart the app after setup.
+
+Use `./realitycad-desktop --check` to repeat the dependency checks without
+installing anything. Both commands check desktop imports, solver asset hashes,
+Gmsh, the CalculiX version and host glibc. They do not open a window or run a
+simulation. A FINAL check failure returns a nonzero status. If the desktop
+imports passed, you can still launch the other profiles separately.
+
+The [pinned solver runtime](../src/sim/calculix/toolchain.json) requires
+Debian Bookworm amd64 with glibc 2.36. If the detected glibc differs, use
+the supported environment for [structural verification](#m2-structural-verification).
+Installing a Python package cannot change the host glibc.
+
+### Desktop launch options
+
 Normal desktop startup uses host libraries. If a shell already exports
 `LD_LIBRARY_PATH` with Debian staging paths, run the launcher from a fresh shell
 without those exports.
