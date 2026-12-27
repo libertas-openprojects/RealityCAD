@@ -125,6 +125,8 @@ def test_cavity(study):
                         viscosity_m2_s=1e-6, lid_m_s=.001))
     assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
     out = r["scenario"]["studies"]["flow"]
+    assert [sample["time_s"] for sample in out["history"]] == [.001, .002, .003, .004]
+    assert out["history"][0]["velocity_m_s"] != out["velocity_m_s"]
     assert out["time_s"] == .004
     assert len(out["velocity_m_s"]) == 64
     assert 0 < out["max_speed_m_s"] < .001

@@ -550,3 +550,22 @@ def test_field_points_and_deformation():
     scale.setValue(20)
     assert not dialog.grab().isNull()
     dialog.close()
+
+
+def test_flow_timeline():
+    from PySide6.QtWidgets import QApplication, QSlider
+    from src.desktop.scenario import ScenarioResults, FieldView
+
+    app = QApplication.instance() or QApplication([])
+    samples = [dict(time_s=i, velocity_m_s=[[i, 0, 0]]*8, pressure_m2_s2=[0]*8) for i in [1, 2]]
+    flow = dict(**samples[-1], min_mm=[0]*3, max_mm=[2]*3, history=samples, max_speed_m_s=2)
+    record = dict(gate={"verdict": "REVIEW_REQUIRED"}, results={},
+                  scenario={"request": {"flow": dict(cells=[2]*3)}, "studies": {"flow": flow}})
+    dialog = ScenarioResults(None, record)
+    dialog.show()
+    app.processEvents()
+    plot = dialog.findChild(FieldView)
+    assert plot.field[1][0] == 2
+    dialog.findChild(QSlider).setValue(0)
+    assert plot.field[1][0] == 1
+    dialog.close()

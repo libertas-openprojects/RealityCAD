@@ -27,7 +27,7 @@ def cavity(job, spec):
     write("system/controlDict", f"""
 application icoFoam;
 startFrom startTime; startTime 0; stopAt endTime; endTime {dt*steps};
-deltaT {dt}; writeControl timeStep; writeInterval {steps};
+deltaT {dt}; writeControl timeStep; writeInterval 1;
 writeFormat ascii; writePrecision 15; timePrecision 15;
 runTimeModifiable false;
 """)
@@ -82,8 +82,8 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
     times = re.findall(r"^Time = (\S+)", log, re.M)
     if len(times) != steps or "End" not in log:
         raise RuntimeError("Incomplete icoFoam history")
-    def field(name, components):
-        path = root/times[-1]/name
+    def field(time, name, components):
+        path = root/time/name
         match = re.search(r"internalField\s+nonuniform\s+List<\w+>\s+\d+\s*\((.*?)\)\s*;",
                           path.read_text(), re.S)
         if not match:
@@ -92,10 +92,13 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
         if not np.isfinite(arr).all():
             raise ValueError("Invalid flow field")
         return arr.reshape(nx*ny*nz, components)
-    u = field("U", 3)
-    p = field("p", 1)
+    history = []
+    for time in times:
+        u = field(time, "U", 3)
+        p = field(time, "p", 1)
+        history.append(dict(time_s=float(time), velocity_m_s=u.tolist(), pressure_m2_s2=p.flatten().tolist()))
     job.gate["limits"].append("Selected block defines the fluid domain. Incompressible laminar "
                               "lid-driven cavity, no-slip walls, kinematic pressure relative to cell 0. "
                               "No turbulence, gas rarefaction or grid/time convergence assessment.")
-    return dict(time_s=float(times[-1]), velocity_m_s=u.tolist(), pressure_m2_s2=p.flatten().tolist(),
+    return dict(**history[-1], history=history,
                 max_speed_m_s=float(np.linalg.norm(u, axis=1).max()), min_mm=low.tolist(), max_mm=high.tolist())

@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QPointF, QIODevice, QSaveFile
 from PySide6.QtGui import QColor, QPainter, QLinearGradient
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
-                               QTabWidget, QVBoxLayout, QWidget)
+                               QSlider, QTabWidget, QVBoxLayout, QWidget)
 
 from .theme import COLORS
 
@@ -342,16 +342,36 @@ class ScenarioResults(QDialog):
             scale.setValue(1)
             scale.setSuffix(" ×")
             row.addWidget(scale)
+            timeline = QHBoxLayout()
+            group.addLayout(timeline)
+            slider = QSlider(Qt.Horizontal)
+            stamp = QLabel()
+            timeline.addWidget(slider)
+            timeline.addWidget(stamp)
+            flow = record["scenario"]["studies"].get("flow", {}).get("history", [])
+            slider.setRange(0, max(0, len(flow)-1))
+            slider.setValue(slider.maximum())
             plot = FieldView()
             group.addWidget(plot)
             group.addWidget(QLabel("Drag to rotate. Points show individual solver samples. Colors use the displayed range."))
             def update():
-                plot.field = datasets[choices.currentText()]
+                name = choices.currentText()
+                plot.field = datasets[name]
+                timed = bool(flow) and name.startswith(("Flow speed", "Kinematic pressure"))
+                slider.setVisible(timed)
+                stamp.setVisible(timed)
+                if timed:
+                    sample = flow[slider.value()]
+                    stamp.setText(f"{sample['time_s']:.6g} s")
+                    values = (np.linalg.norm(sample["velocity_m_s"], axis=1)
+                              if name.startswith("Flow") else np.array(sample["pressure_m2_s2"]))
+                    plot.field = (plot.field[0], values, None)
                 plot.scale = scale.value()
                 scale.setEnabled(plot.field[2] is not None)
                 plot.update()
             choices.currentTextChanged.connect(update)
             scale.valueChanged.connect(update)
+            slider.valueChanged.connect(update)
             update()
             self.tabs.addTab(tab, "Fields")
         summary = QPlainTextEdit()
