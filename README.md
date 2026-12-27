@@ -15,6 +15,7 @@ rotate the model, isolate the pair, and see where they overlap.
   Set start times and durations to see several parts move together.
 - **Investigate a collision.** Step through the movement, inspect the overlap,
   and save a screenshot or a report to share with someone else.
+- **Test a drive or load.** [Simulation scenarios](docs/scenarios.md) let you inspect motion under force, see how heat changes a part and trace a power failure to a missed target.
 
 Bring a solid model exported from your CAD software, or start with the
 included example. Geometry edits happen in your CAD software. RealityCAD
@@ -50,8 +51,8 @@ or [open your own STEP file](docs/README.md#open-your-own-model).
 
 RealityCAD checks for overlap at sampled positions along the path you
 specify. A collision can occur between samples. The app flags uncertain
-intervals for review. It does not predict impact forces, damage, or how a
-motor responds to a load. The built-in fit and chamber checks are specific
+intervals for review. Programmed motion assumes the part follows your path.
+Driven joints calculate motion from forces using a simplified model. The built-in fit and chamber checks are specific
 to the example machine. A passing report does not certify a design as safe.
 
 ## Guides

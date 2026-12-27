@@ -124,9 +124,24 @@ to keep it after closing RealityCAD.
 | **Stop** | Cancel after the current frame. The test stays incomplete |
 | **Exit** | Restore original positions, visibility, and the stationary report |
 
+## Simulation scenarios
+
+Open **Validate → Simulation scenario…** to check your own STEP file. Run
+it as is for stationary overlap, or assign materials and add a study.
+Edit the example values on the right before running. **Save as…** keeps
+the settings for that exact STEP file.
+
+Choose **Driven joint** to see how far a motor moves a part under load.
+Choose **Include current motion program** to check a path you specified.
+Open **Scenario results** for a summary, field plots and motion replay.
+
+[Try the drive failure example and set up other studies](docs/scenarios.md),
+including heat, stress, flow, circuits, magnetic fields, fatigue, photon
+transport and measured recipe data.
+
 ## Results
 
-**Gate report** covers the assembly at rest. **Motion test** checks each
+The **Assembly checks** profile covers the assembly at rest. **Motion test** checks each
 programmed part against all other parts, including hidden ones.
 
 - **Fail.** Use **First overlap** to inspect a motion failure. Touching is

@@ -90,7 +90,8 @@ export it again, and open the new file.
 
 **Why does the report say “View only”?** The automatic assembly checks
 expect the parts and mounting layout of the included machine. You can still
-inspect and measure other solid models. If the assembly list shows at least
+inspect and measure other solid models. **Validate → Simulation scenario…**
+opens [general STEP checks and physics studies](scenarios.md). If the assembly list shows at least
 two parts, you can also test motion. If everything appears as one solid,
 export the moving pieces as separate solids from your CAD software.
 

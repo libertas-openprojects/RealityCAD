@@ -1,0 +1,78 @@
+# Simulation scenarios
+
+A scenario combines the stationary STEP check, material assignments and selected studies in one report. Use it to compare a requested movement with what a drive can achieve, or to inspect temperatures, stress and other calculated fields.
+
+## Try a drive failure
+
+After [desktop setup](installation.md), run these commands from the project folder on Linux x86-64. The installer uses pip and dpkg-deb. It downloads the [Python adapters](../requirements-physics.txt) and [pinned Debian packages](../scripts/physics-amd64.sha256) into the project environment.
+
+```bash
+./realitycad-desktop --setup-physics
+./realitycad-desktop docs/examples/slide.step
+```
+
+1. Choose **Validate → Simulation scenario… → Open JSON…** and select [slide.json](examples/slide.json).
+2. Click **Run scenario**. Open **Scenario results → Summary**. The supply exceeds the example trip limit, so the motor gets no power and the slide misses its target.
+3. Reopen the scenario and change `limit_A` to `2`. Run again and choose **Replay motion**. The slide now reaches its target. The study still requires review.
+
+The [STEP model](examples/slide.step) and all numbers in this example are synthetic. Editing a limit here demonstrates a fault path. A real limit needs an independent engineering basis.
+
+## Use your own STEP file
+
+Open the model and choose **Validate → Simulation scenario…**. Click **Run scenario** immediately to check stationary overlap alone. This works even if the preset assembly profiles are unavailable.
+
+Select a solid on the left. To calculate mass, enter a material, its source and density in kg/m³, then click **Assign material**. Add the properties needed by your study before assigning. Repeating this replaces the selected solid’s material.
+
+Choose **Insert study** to add editable example inputs on the right. Replace example values with your own. The JSON on the right is what runs. Remove a section to drop a study. Each section can occur once. **Save as…** saves the inputs. The file hash prevents reusing part IDs after the STEP file changes.
+
+## Choose a study
+
+| Study | Inputs and scope |
+|---|---|
+| Prescribed motion | **Include current motion program** checks your programmed poses. The moving part follows the specified path through obstacles. |
+| Driven joint | MuJoCo computes the motion of rectangular solids under gravity, effort, contact and friction. See the joint settings below. Choose this or prescribed motion. |
+| DC circuit | ngspice solves an ideal voltage supply between nodes 1 and 0. Each resistor is `[from, to, ohms]`. Node 0 is ground. `limit_A` flags excessive supply current. |
+| Magnetic loop | Magpylib samples a circular current loop parallel to XY at `probes_mm`. Omit `current_A` to use the calculated DC current. A moving magnet requires the target settings below. |
+| Pressure and heat | [Set up CalculiX and Gmsh](installation.md#optional-chamber-analysis). Select one solid with disjoint planar end faces at coordinate extremes. For example, X− selects the minimum X face. Enter a mesh size in mm. |
+| Lid-driven flow | OpenFOAM treats the selected rectangular volume as fluid. The upper Z face moves along X. Supply cell counts, kinematic viscosity, lid speed, time step and step count. This is a closed laminar cavity. |
+| Crack growth | py-fatigue models an existing central through-crack in a rectangular plate. Choose the width axis and initial half-length in mm. Provide sourced Paris coefficients for MPa√mm and mm/cycle, toughness and ordered `[minimum MPa, maximum MPa, cycles]` blocks. |
+| Photon transmission | xraylib estimates the unscattered fraction through one block using the supplied compound and assigned density. |
+| Photon transport | Run `./realitycad-desktop --setup-transport` after physics setup. Geant4 tracks a centered beam and electromagnetic secondaries. Select G4_Al, G4_Fe, G4_Cu or G4_WATER. This study uses the library density. Inspect energy deposited per incident photon and the sampling error. |
+| Recipe evidence | Enter measured samples, their sources, units and uncertainty. Use the same condition names and units for the request and samples. Only exact matches count. An out-of-range reading fails. Missing evidence, uncertainty crossing a bound and unverified measurements require review. |
+
+Both photon studies use a monoenergetic beam normal to an isolated rectangular block. Neither establishes dose or shielding safety. Recipe evidence supports human review of wafer measurements. RealityCAD cannot simulate semiconductor fabrication or validate the measurement source.
+
+### Joint settings
+
+Every solid in a dynamic assembly must be an axis-aligned rectangular block. Undeclared parts stay stationary. Assign a density to each declared body. List parent bodies before their children. A joint can be a `slide`, `hinge`, `free` body or `fixed` attachment. Free bodies attach to the world.
+
+- Use X, Y or Z for the axis. Give hinges a `pivot_mm` in the original model coordinates.
+- Enter `range` and target `bounds` in metres for slides or radians for hinges, relative to the starting pose. A target checks the joint coordinate at the specified step.
+- Use `effort` in N or N·m, or set `per_amp` to scale the DC supply current. Optional `damping` opposes velocity.
+- Set `power_loss_step` to cut drive input from that step onward. Set `trip_on_overcurrent` to true with a circuit limit to cut input from the start on overload.
+- To drive a moving block magnetically, add a `target` to `magnetic` with its part ID, `polarization_T` vector, `mesh` count and `epsilon_m` for force evaluation. The force and torque update with the body pose.
+
+Electrical input flows one way. The model omits back EMF, winding transients, magnetic saturation and controller feedback. Soft contact can produce small penetrations. The STEP check reports every detected positive overlap. Motion between dynamic samples remains unresolved.
+
+### Heat and pressure
+
+Use `temperatures_C` for the support and opposite end, with conductivity in W/(m·K). Use `pressure_MPa` for a normal load with Young’s modulus in MPa and Poisson ratio. Remove either input for a single study. If both are present, enter thermal expansion per kelvin. The steady temperature field feeds the linear elastic solve, with the support temperature as the stress-free reference. An optional `allowable_MPa` checks peak von Mises stress. This does not account for plastic deformation or crack propagation.
+
+## Read the report
+
+**Summary** shows readings, events and failures. In **Fields**, drag to rotate samples, change the deformation scale, or scrub calculated flow steps. Colors use the displayed range. Deformation scale affects the picture only. **Replay motion** shows computed poses after the run. **Raw data** contains the underlying samples.
+
+Open **Checks and limits** before using the results. A failed limit or overlap produces **FAIL**. Missing dependencies or invalid inputs produce **ERROR** unless another check has already established failure. Independent studies continue. Physics studies require review even when no limit is exceeded. Mesh and time-step convergence, calibration, physical testing and certification remain outside these exploratory studies.
+
+## Run without the desktop
+
+Use the same Python environment that received the adapters. If the launcher created a separate desktop environment, use `.venv/desktop/bin/python` in place of `.venv/bin/python`.
+
+```bash
+.venv/bin/python -m src.gate docs/examples/slide.step \
+  --contract generic --scenario docs/examples/slide.json
+```
+
+The example intentionally returns exit code 1. The command prints the manifest path. Use `--contract ol-000-001` for the reference assembly and its fit checks. A saved motion program also works as the scenario file. Use `--declarations` for a separate process inventory. The policy screen runs before geometry and solver work.
+
+The [toolchain inventory](../src/sim/calculix/toolchain.json), [physics pins](../requirements-physics.txt), [transport binding](../requirements-transport.txt) and [CERN data inventory](../scripts/stage_transport.py) identify the implementations used. The scenario and manifest retain input values, solver versions, timing, skipped checks and limits.

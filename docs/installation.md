@@ -56,7 +56,8 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q tests/test_desktop.py
 
 If setup prints **Desktop imports OK** followed by **Chamber buckling FINAL
 unavailable**, you can still open the desktop with `./realitycad-desktop`.
-Only the built-in chamber analysis requires the extra solver setup below.
+The chamber analysis and selected-part pressure and heat studies need this setup.
+For other solvers, see [simulation scenarios](scenarios.md).
 
 If the desktop reports a missing `gmsh` module, close the app and run
 `./realitycad-desktop --setup` from the project root. With the
@@ -88,7 +89,8 @@ a nonzero status. If the desktop imports passed, you can still launch the
 other profiles separately.
 
 **Running FINAL** on a different glibc starts a network-disabled worker for
-the built-in chamber case. Only this profile uses the worker. It receives
+the built-in chamber case. Selected-part studies also use this worker on incompatible hosts.
+They pass a private copy of the input STEP and the selected study to the local engine. It receives
 read-only access to the code, example files and solver packages
 and reruns the same checks as [local verification](technical-reference.md#m2-structural-verification).
 Each dispatch writes its own status manifest and a private output directory

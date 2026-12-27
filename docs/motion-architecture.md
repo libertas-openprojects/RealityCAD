@@ -68,9 +68,18 @@ the worker continues. Cancelling leaves an incomplete record. Scrubbing
 shows only calculated samples. No dynamics, force or material response is
 inferred from a collision.
 
-## Future motion sources
+## Dynamic scenarios
 
-The following are design boundaries for later implementation.
+[Mechanism](../src/sim/mechanism.py) feeds the same sample consumer with
+MuJoCo poses. The [scenario gate](../src/gate/scenario.py) resolves material,
+DC circuit and magnetic inputs first. It records timed positions, contacts,
+effort loss and target checks in the parent manifest. The desktop replays
+the completed history. [Supported models and units](scenarios.md) describe
+the current limits.
+
+## Further motion work
+
+The following table describes longer-term design goals.
 
 | Layer | Responsibility |
 |---|---|
