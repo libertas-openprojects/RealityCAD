@@ -1,0 +1,189 @@
+"""Cursor-local command groups, keyboard navigation and global tool search."""
+from math import cos, sin, pi
+
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
+from PySide6.QtGui import QPainter, QRadialGradient, QColor
+from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QToolButton, QVBoxLayout, QWidget)
+
+from .commands import GROUPS
+from .theme import SIZE, icon
+
+
+def shadow(widget):
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(16)
+    effect.setOffset(0, 4)
+    widget.setGraphicsEffect(effect)
+
+
+class Finder(QWidget):
+    def __init__(self, owner, actions):
+        super().__init__(owner, objectName="overlay")
+        self.hide()
+        self.actions = actions
+        self.tiles = []
+        self.group = next(i for i, g in enumerate(GROUPS) if g[0] == "Measure")
+        self.setFocusPolicy(Qt.StrongFocus)
+        for i, (name, symbol, key, _) in enumerate(GROUPS):
+            tile = QToolButton(self, objectName="tile")
+            tile.setToolTip(f"{name}  ·  Alt+{key}")
+            tile.setIcon(icon(symbol))
+            tile.setIconSize(QSize(26, 26))
+            tile.setCheckable(True)
+            tile.setFocusPolicy(Qt.NoFocus)
+            tile.clicked.connect(lambda checked=False, n=i: self.choose(n))
+            label = QLabel(key, tile, objectName="key")
+            label.setAlignment(Qt.AlignCenter)
+            label.setAttribute(Qt.WA_TransparentForMouseEvents)
+            label.setGeometry(SIZE["tile"]-19, 3, 16, 16)
+            shadow(tile)
+            self.tiles.append(tile)
+        self.panel = QFrame(self, objectName="flyout")
+        shadow(self.panel)
+        layout = QVBoxLayout(self.panel)
+        layout.setContentsMargins(10, 9, 10, 9)
+        self.heading = QLabel()
+        self.search = QLineEdit(placeholderText="Search tools…")
+        self.search.addAction(icon("Search"), QLineEdit.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.results = QListWidget()
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.results.itemClicked.connect(self.execute)
+        self.search.textChanged.connect(self.filter)
+        for item in (self.heading, self.search, self.results):
+            layout.addWidget(item)
+        for item in (self, self.search, self.results):
+            item.installEventFilter(self)
+
+    def popup(self, point):
+        self.setGeometry(self.parent().rect())
+        self.anchor = self.mapFromGlobal(point)
+        self.show()
+        self.raise_()
+        self.choose(self.group)
+
+    def position(self):
+        tile, radius, width = SIZE["tile"], SIZE["radius"], SIZE["flyout"]
+        reach = radius + tile//2
+        height = 88 + 34*min(6, max(1, self.results.count()))
+        # Flip the flyout on the right half of the canvas before clamping the hub.
+        right = self.anchor.x() < self.width()/2
+        extra = 12 + width
+        x = max(reach+10+(0 if right else extra), min(
+            self.anchor.x(), self.width()-reach-10-(extra if right else 0)))
+        y = max(reach+12, min(self.anchor.y(), self.height()-reach-12))
+        self.hub = QPoint(x, y)
+        self.update()
+        for i, button in enumerate(self.tiles):
+            angle = 2*pi*i/len(self.tiles)
+            button.setGeometry(round(x+radius*sin(angle))-tile//2,
+                               round(y-radius*cos(angle))-tile//2, tile, tile)
+        self.panel.setGeometry(x+reach+12 if right else x-reach-extra,
+                               max(6, min(y-height//2, self.height()-height-6)), width, height)
+
+    def paintEvent(self, event):
+        if not hasattr(self, "hub"):
+            return
+        painter = QPainter(self)
+        radius = SIZE["radius"] + SIZE["tile"]*.8
+        wash = QRadialGradient(self.hub, radius)
+        wash.setColorAt(0, QColor(22, 30, 48, 25))
+        wash.setColorAt(.65, QColor(22, 30, 48, 65))
+        wash.setColorAt(1, Qt.transparent)
+        painter.fillRect(self.rect(), wash)
+        painter.end()
+
+    def choose(self, index):
+        self.group = index
+        for i, tile in enumerate(self.tiles):
+            tile.setChecked(i == index)
+        self.search.clear()
+        self.filter("")
+        self.setFocus()
+
+    def filter(self, text):
+        query = text.strip().casefold()
+        name, _, _, tools = GROUPS[self.group]
+        self.heading.setText("Tools    ›    "+("Search" if query else name))
+        self.results.clear()
+        if query:
+            tools = [(key, "") for key, action in self.actions.items()
+                     if key != "finder" and query in action.text().casefold()]
+        for key, hint in tools:
+            action = self.actions[key]
+            row = QListWidgetItem(action.icon(), action.text(), self.results)
+            row.setData(Qt.UserRole, key)
+            if hint:
+                tag = QLabel(hint, objectName="key")
+                tag.setAlignment(Qt.AlignCenter)
+                tag.setAttribute(Qt.WA_TransparentForMouseEvents)
+                tag.setFixedSize(21, 19)
+                wrapper = QWidget()
+                layout = QVBoxLayout(wrapper)
+                layout.setContentsMargins(0, 0, 7, 0)
+                layout.addWidget(tag, alignment=Qt.AlignRight | Qt.AlignVCenter)
+                wrapper.setAttribute(Qt.WA_TransparentForMouseEvents)
+                self.results.setItemWidget(row, wrapper)
+            if not action.isEnabled():
+                row.setFlags(Qt.NoItemFlags)
+            elif not self.results.currentItem():
+                self.results.setCurrentItem(row)
+        if not tools:
+            row = QListWidgetItem("No matching tools", self.results)
+            row.setFlags(Qt.NoItemFlags)
+        self.position()
+
+    def execute(self, row):
+        if row and row.flags() & Qt.ItemIsEnabled:
+            action = self.actions[row.data(Qt.UserRole)]
+            self.dismiss()
+            QTimer.singleShot(0, action.trigger)
+
+    def dismiss(self):
+        self.hide()
+        self.parent().setFocus()
+
+    def mousePressEvent(self, event):
+        if not self.panel.geometry().contains(event.position().toPoint()):
+            self.dismiss()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.ShortcutOverride:
+            event.accept()
+            return True
+        if event.type() != QEvent.KeyPress:
+            return False
+        key = event.key()
+        letter = event.text().upper()
+        if key == Qt.Key_Escape:
+            self.dismiss()
+        elif key in (Qt.Key_Return, Qt.Key_Enter):
+            self.execute(self.results.currentItem())
+        elif key in (Qt.Key_Down, Qt.Key_Up):
+            delta = 1 if key == Qt.Key_Down else -1
+            for i in range(1, self.results.count()+1):
+                n = (self.results.currentRow()+i*delta) % self.results.count()
+                if self.results.item(n).flags() & Qt.ItemIsEnabled:
+                    self.results.setCurrentRow(n)
+                    break
+        elif event.modifiers() & Qt.AltModifier:
+            for i, (_, _, hint, _) in enumerate(GROUPS):
+                if hint == letter:
+                    self.choose(i)
+        elif key == Qt.Key_Slash and obj is not self.search:
+            self.search.setFocus()
+        elif obj is self.search:
+            return False
+        elif key in (Qt.Key_Left, Qt.Key_Right):
+            self.choose((self.group+(1 if key == Qt.Key_Right else -1)) % len(GROUPS))
+        elif letter and letter.isprintable():
+            for n, (_, hint) in enumerate(GROUPS[self.group][3]):
+                if hint == letter and not self.search.text():
+                    self.execute(self.results.item(n))
+                    return True
+            self.search.setFocus()
+            self.search.insert(event.text())
+        else:
+            return False
+        return True

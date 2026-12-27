@@ -9,7 +9,7 @@
     "axisX":"#ed343f", "axisY":"#159537", "axisZ":"#136ae2"
   },
   "sizes": {
-    "font":13, "tool":21, "rail":92, "phaseHeight":76, "inspector":338,
-    "tile":60, "radius":102, "flyout":260, "gutter":5, "axis":26
+    "font":14, "tool":21, "rail":92, "phaseHeight":76, "inspector":356,
+    "tile":66, "radius":111, "flyout":278, "gutter":5, "axis":22, "outline":1
   }
 }

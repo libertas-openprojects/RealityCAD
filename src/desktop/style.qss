@@ -1,28 +1,52 @@
-* { color:#e4ebf6; font-size:13px }
-QMainWindow,QWidget { background:#192534 }
-QToolBar,QMenuBar,QMenu { background:#121d2b; padding:4px; spacing:4px }
-QToolBar { padding:7px; border-bottom:1px solid #36465c }
-QToolBar::separator { width:1px; background:#34475e; margin:4px 8px }
-QToolButton,QPushButton,QComboBox { background:#233449; border:1px solid #344962; padding:7px 10px; border-radius:5px }
-QToolButton:hover,QPushButton:hover,QMenuBar::item:selected,QMenu::item:selected { background:#354a62 }
-QToolButton:checked,QTreeView::item:selected {background:#20555e; color:#89f4e0}
-QToolButton:disabled,QPushButton:disabled {color:#738599}
-QPushButton#run {min-width:76px; font-weight:bold; padding:9px 16px}
-QPushButton#run:enabled { background:#51ddc9; color:#102130; font-weight:bold; padding:9px 16px }
-QMenu::item {padding:7px 26px}
-QStatusBar { background:#111c2a; padding:2px }
-QStatusBar QLabel {background:transparent; color:#afc3d9}
+* { color:$text; font-size:${font}px }
+QMainWindow, QFrame#rail, QFrame#title, QFrame#strip, QStatusBar, QSplitter {background:$base}
+QWidget {background:$panel}
+QLabel, QMenuBar, QToolBar, QStatusBar QLabel, QTreeWidget, QTextBrowser, QListWidget, QWidget#overlay, QListWidget QWidget {background:transparent}
+QToolTip {color:$text; background:$raised; padding:4px; border:1px solid $line}
+#title {min-height:40px}
+#brand {font-size:21px; font-weight:bold; margin-right:12px}
+#strip {border-top:1px solid $line; border-bottom:1px solid $line; min-height:50px}
+QToolBar {spacing:3px; border:none}
+QToolBar::separator {width:1px; background:$line; margin:4px 6px}
+QMenuBar::item {padding:6px 11px; background:transparent}
+QMenu::item {padding:6px 26px}
+QMenu::separator {height:1px; background:$line; margin:4px}
+QToolButton,QPushButton,QComboBox {border:1px solid $line; border-radius:5px; background:$raised; padding:6px}
+QToolButton {background:transparent; border-color:transparent}
+QToolButton:hover,QMenuBar::item:selected,QMenu::item:selected,QPushButton:hover {background:$line}
+QToolButton:checked, QTreeView::item:selected, QTabBar::tab:selected, QListWidget::item:selected, QPushButton#run:enabled {background:$accent; color:white; border-radius:4px}
+QToolButton:disabled,QPushButton:disabled,QMenu::item:disabled,QListWidget::item:disabled {color:$muted}
+QPushButton#run {min-width:100px; font-weight:bold; padding:8px}
+QComboBox {min-width:174px; padding:7px}
+#rail {border:1px solid $line; border-radius:6px}
+QToolButton#phase {font-size:16px; padding:5px}
+QFrame#pane {border-radius:4px; background:$paper}
+QFrame#paneHeader {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 $paper,stop:1 $grid); min-height:28px}
+#paneHeader QLabel {color:$ink; font-weight:bold}
+QToolButton#expand {padding:3px}
+QToolButton#expand:hover {background:$minor}
 QDockWidget {font-weight:bold; border:0}
-QDockWidget::title { background:#213045; padding:9px }
-QMainWindow::separator { width:2px; height:2px; background:#34455b }
-QMainWindow::separator:hover {background:#54dfc9}
-QTreeWidget,QTextBrowser,QLineEdit {border:0;outline:0}
-QTreeWidget::item {height:27px}
-QLineEdit {background:#101b29; border:1px solid #374961; padding:7px; border-radius:4px}
-QTextBrowser {padding:4px}
-QLabel#badge {font-size:15px; font-weight:bold; padding:12px; border-radius:5px}
-QLabel#caption {font-size:12px; color:#aabdd4; font-weight:bold; padding:6px 0}
-QLabel#brand {font-size:17px;font-weight:bold;background:transparent;padding:0 12px 0 5px}
-QScrollBar:vertical {width:9px;background:#172333}
-QScrollBar::handle:vertical {background:#465b74;border-radius:4px;min-height:28px}
+QDockWidget::title {background:$panel; padding:7px; font-size:15px}
+QMainWindow::separator, QSplitter::handle {width:5px; height:5px; background:$base}
+QMainWindow::separator:hover, QSplitter::handle:hover {background:$focus}
+QTreeWidget,QTextBrowser,QListWidget {border:0;outline:0}
+QTreeWidget::item {height:21px}
+QTreeWidget::item:hover {background:$line}
+QLineEdit {background:$base; border:1px solid $line; padding:5px; border-radius:4px}
+QLineEdit:focus {border:1px solid $focus}
+QTabWidget::pane {border:0}
+QTabBar::tab {padding:7px 8px; background:$panel; border:1px solid $line}
+QLabel#badge {font-size:14px; font-weight:bold; padding:3px 12px; border-radius:4px}
+QLabel#heading {font-weight:bold; font-size:15px; padding:3px}
+QScrollBar:vertical {width:8px; background:$panel}
+QScrollBar::handle:vertical {background:$line; border-radius:4px; min-height:22px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
+QStatusBar {padding:3px; border-top:1px solid $line}
+QStatusBar QLabel {padding:3px; color:$text}
+QToolButton#tile, QFrame#flyout {background:$panel; border:1px solid $line; border-radius:10px}
+QToolButton#tile:hover {background:$raised; border-color:$focus}
+QToolButton#tile:checked {background:$accent; border:2px solid white}
+QLabel#key {font-size:11px; font-weight:bold; border-radius:4px; border:1px solid $muted; background:$raised}
+#flyout QLineEdit {border:2px solid $accent; padding:5px}
+#flyout QListWidget::item {height:33px; padding:0 6px; border-bottom:1px solid $line}
+#flyout QListWidget::item:hover {background:$line}

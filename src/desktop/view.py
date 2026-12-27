@@ -9,7 +9,7 @@ from .theme import COLORS, SIZE
 
 
 @njit(cache=True)
-def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0xff121926):
+def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0xff121926, stroke=0):
     """Keep the closest triangle and its part ID at each display sample."""
     depth = np.full((height, width), -np.inf)
     pick = np.full((height, width), -1, np.int32)
@@ -23,8 +23,8 @@ def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0x
         if nz == 0:
             continue
         normals[i] = np.array([nx, ny, nz]) / np.sqrt(nx*nx + ny*ny + nz*nz)
-        light = (0.25*nx + 0.6*ny + 0.76*nz) / np.sqrt(nx*nx + ny*ny + nz*nz)
-        shade = 0.73 + 0.33 * (light if nz > 0 else -light)
+        light = (-0.18*nx - 0.58*ny + 0.78*nz) / np.sqrt(nx*nx + ny*ny + nz*nz)
+        shade = 0.78 + 0.29 * (light if nz > 0 else -light)
         if not shaded:
             shade = 1.0
         r, g, blue = colors[ids[i]]
@@ -44,8 +44,8 @@ def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0x
                         surface[y, x] = i
                         depth[y, x], pixels[y, x], pick[y, x] = z, color, ids[i]
     if edges:
-        for y in range(1, height-1):
-            for x in range(1, width-1):
+        for y in range(max(stroke, 1), height-max(stroke, 1)):
+            for x in range(max(stroke, 1), width-max(stroke, 1)):
                 if pick[y, x] < 0:
                     continue
                 for dy, dx in ((1, 0), (0, 1), (-1, 0), (0, -1)):
@@ -54,7 +54,10 @@ def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0x
                         continue
                     if (pick[y, x] != pick[y+dy, x+dx] or depth[y, x]-depth[y+dy, x+dx] > 8
                             or abs(np.dot(normals[f], normals[g])) < .85):
-                        pixels[y, x] = ink
+                        for oy in range(-stroke, stroke+1):
+                            for ox in range(-stroke, stroke+1):
+                                if abs(oy)+abs(ox) <= stroke:
+                                    pixels[y+oy, x+ox] = ink
                         break
     return pixels, pick
 
@@ -186,14 +189,14 @@ class View(QWidget):
             xyz[:, :2] += origin
             pixels, hits = raster(xyz*2, self.faces, self.ids, colors, w*2, h*2,
                                        self.edges or not self.shaded, self.shaded,
-                                       QColor(COLORS["ink"]).rgba())
+                                       QColor(COLORS["ink"]).rgba(), SIZE["outline"])
             self.pick = hits[1::2, 1::2].copy()
             self.image = QImage(pixels.data, w*2, h*2, QImage.Format_ARGB32).scaled(
                 w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         painter.drawImage(0, 0, self.image)
         painter.setRenderHint(QPainter.Antialiasing)
         size = SIZE["axis"]
-        anchor = QPointF(size+18, h-size-18)
+        anchor = QPointF(size+12, h-size-12)
         for label, direction, color in zip("XYZ", basis[:2].T, [COLORS["axis"+k] for k in "XYZ"]):
             if np.linalg.norm(direction) > .05:
                 painter.setPen(QPen(QColor(color), 2))

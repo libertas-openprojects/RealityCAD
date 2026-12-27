@@ -1,4 +1,4 @@
-"""Native Qt shell. Only the isolated CAD worker opens STEP and runs the gate."""
+"""Desktop controller. Layout, style, command placement and CAD run separately."""
 import gzip
 from html import escape
 import json
@@ -9,20 +9,20 @@ import tempfile
 from uuid import uuid4
 
 import numpy as np
-from PySide6.QtCore import Qt, QProcess, QSignalBlocker
-from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import (
-    QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-    QMainWindow, QMessageBox, QPushButton, QSizePolicy, QTextBrowser,
-    QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
-)
+from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QTimer
+from PySide6.QtGui import QAction, QCursor, QKeySequence, QShortcut
+from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QWidget
 
 from src.gui.worker import VARIANTS, PROFILES
-from .view import View, VIEWS
+from . import shell
+from .commands import GROUPS, PHASES
+from .finder import Finder
+from .measure import TOOLS
+from .panes import Workspace
+from .theme import HERE, COLORS, SIZE, stylesheet, icon
 
-HERE = Path(__file__).parent
 FILES = Path("build/gui")
-GROUPS = {"ll": "Load lock", "rie": "RIE chamber", "ma": "Mask aligner"}
+GROUPS_BY_ID = {"ll": "Load lock", "rie": "RIE chamber", "ma": "Mask aligner"}
 CHECKS = {"check_zero": "Process constraints", "assembly": "Geometry validity",
           "seating": "Module seating", "envelope": "Envelope and gaps",
           "mounting": "Mount alignment", "transfer": "Transfer planes", "access": "Access clearance"}
@@ -32,129 +32,198 @@ def title(key):
     return key.replace("_", " ").capitalize()
 
 
-def caption(text):
-    label = QLabel(text)
-    label.setObjectName("caption")
-    return label
-
-
 def section(name, body):
-    return f'<h4 style="color:#9bb5cf">{name}</h4>{body}'
+    return f'<h4 style="color:{COLORS["muted"]}">{name}</h4>{body}'
+
+
+def table(rows):
+    cells = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{escape(k)}</td>'
+                    f'<td bgcolor="{COLORS["base"]}">{escape(str(v))}</td></tr>' for k, v in rows)
+    return f'<table width="100%" cellspacing="1" cellpadding="4">{cells}</table>'
 
 
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         FILES.mkdir(parents=True, exist_ok=True)
-        self.resize(1420, 880)
-        self.setWindowIcon(QIcon(str(HERE/"realitycad.svg")))
-        self.setStyleSheet((HERE/"style.qss").read_text())
-        self.view = View()
-        self.setCentralWidget(self.view)
-        self.output = None
-        self.job = None
+        self.resize(1500, 940)
+        self.setWindowIcon(icon("Box", "good"))
+        self.setStyleSheet(stylesheet())
+        self.output = self.job = self.measuring = None
         self.compatible = False
         self.items = []
-        self.file_menu = self.menuBar().addMenu("&File")
-        self.examples = self.menuBar().addMenu("&Examples")
-        self.view_menu = self.menuBar().addMenu("&View")
-        panels = self.menuBar().addMenu("&Panels")
-        self.bar = QToolBar()
-        self.bar.setMovable(False)
-        self.addToolBar(self.bar)
-        logo = QLabel()
-        logo.setPixmap(self.windowIcon().pixmap(30, 30))
-        self.bar.addWidget(logo)
-        brand = QLabel("RealityCAD")
-        brand.setObjectName("brand")
-        self.bar.addWidget(brand)
-        self.open_file = self.action(self.file_menu, "Open STEP…", self.browse, "Ctrl+O")
-        self.action(self.file_menu, "Save viewport…", self.save_image, "Ctrl+Shift+S", False)
-        self.action(self.file_menu, "Quit", self.close, "Ctrl+Q", False)
+        self.actions_by_id = {}
+        shell.header(self)
+        self.space = Workspace()
+        self.view = self.space.iso
+        body = QWidget()
+        layout = shell.row(body, 3, SIZE["gutter"])
+        self.rail = shell.Rail(self)
+        layout.addWidget(self.rail)
+        layout.addWidget(self.space, 1)
+        self.setCentralWidget(body)
+        self.bind_actions()
+        shell.toolbar(self)
+        shell.inspector(self)
+        self.dock.visibilityChanged.connect(self.actions_by_id["inspector"].setChecked)
+        self.space.picked.connect(self.pick)
+        self.space.hit.connect(self.measure_hit)
+        self.space.finder.connect(self.open_finder)
+        self.finder = Finder(self, self.actions_by_id)
+        self.count = QLabel()
+        self.statusBar().addPermanentWidget(self.count)
+        self.statusBar().addWidget(QLabel("  Click to select     ·     Drag to orbit     ·     Right-drag to pan     ·     Right-click for Finder     ·     Scroll to zoom     ·     F to fit"))
+        self.controls()
+
+    def bind_actions(self):
+        def add(key, name, symbol, callback, shortcut="", color="text", checked=None):
+            action = QAction(icon(symbol, color), name, self)
+            action.setToolTip(name + (f"  ({shortcut})" if shortcut else ""))
+            if shortcut:
+                action.setShortcut(shortcut)
+            if checked is not None:
+                action.setCheckable(True)
+                action.setChecked(checked)
+            action.triggered.connect(callback)
+            menu.addAction(action)
+            self.actions_by_id[key] = action
+            return action
+
+        menu = self.menus.addMenu("&File")
+        self.open_file = add("open", "Open STEP…", "FolderOpen", self.browse, "Ctrl+O", "gold")
+        add("baseline", "Reference assembly", "FileBox", lambda: self.load("baseline"))
+        self.examples = menu.addMenu("Examples")
         for key in ["baseline", *VARIANTS]:
             name = "Machine assembly" if key == "baseline" else title(key)
             self.examples.addAction(name, lambda checked=False, k=key: self.load(k))
-        self.bar.addSeparator()
-        self.action(self.view_menu, "Fit", self.view.fit, "F")
-        self.camera = QComboBox()
-        self.camera.addItems(VIEWS)
-        self.camera.activated.connect(lambda: self.view.orient(self.camera.currentText()))
-        self.bar.addWidget(self.camera)
-        for name in ("Grid", "Edges"):
-            toggle = self.action(self.view_menu, name, lambda on, n=name.lower(): self.toggle(n, on), name[0])
-            toggle.setCheckable(True)
-            toggle.setChecked(True)
-        self.bar.addSeparator()
-        self.isolate = self.action(self.view_menu, "Isolate", self.isolate_selected, "I")
+        menu.addSeparator()
+        add("image", "Save viewport…", "FileImage", self.save_image, "Ctrl+Shift+S", "focus")
+        add("export", "Export manifest…", "Download", lambda: self.export(False))
+        add("note", "Save V&&V note…", "FileText", lambda: self.export(True))
+        menu.addAction("Quit", self.close, QKeySequence("Ctrl+Q"))
+
+        menu = self.menus.addMenu("&View")
+        add("quad", "Four views", "Grid2X2", lambda: self.space.focus_view(), "4", "focus")
+        for name, key, symbol in (("Top", "top", "PanelTop"), ("Front", "front", "Square"),
+                                  ("Right", "right", "PanelRight"), ("Isometric", "iso", "Box")):
+            add(key, name, symbol, lambda checked=False, n=name: self.maximize(n), color="focus")
+        menu.addSeparator()
+        add("fit", "Fit all views", "Maximize", self.space.fit, "F")
+        add("reset", "Reset cameras", "Rotate3d", self.reset_views)
+        add("pan", "Pan with left drag", "Move", lambda on: self.mode("pan" if on else "select"), "P", checked=False)
+        add("zoomIn", "Zoom in", "ZoomIn", lambda: self.space.active.magnify(1.25), "+")
+        add("zoomOut", "Zoom out", "ZoomOut", lambda: self.space.active.magnify(.8), "-")
+        for name, symbol in (("Grid", "Grid3X3"), ("Edges", "Cuboid")):
+            add(name.lower(), name, symbol, lambda on, n=name.lower(): self.space.toggle(n, on),
+                name[0], checked=True)
+        add("toolbar", "Toolbar", "Layers", self.toggle_toolbar, checked=True)
+        add("inspector", "Inspector", "SlidersHorizontal", lambda on: self.dock.setVisible(on), checked=True)
+
+        menu = self.menus.addMenu("&Assembly")
+        add("select", "Select", "MousePointer2", lambda: self.mode("select"), "Esc", checked=True)
+        add("find", "Find a part", "Search", lambda: self.phase(1), "Ctrl+F")
+        self.isolate = add("isolate", "Isolate selection", "Focus", self.isolate_selected, "I", "gold")
         self.isolate.setEnabled(False)
-        self.action(self.view_menu, "Show all", lambda: self.show_only(range(len(self.items))), "A")
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.bar.addWidget(spacer)
-        self.profile = QComboBox()
-        self.profile.addItems(["Assembly checks", "Assembly + systems", "Chamber buckling · FINAL"])
-        self.bar.addWidget(self.profile)
-        self.run = QPushButton("Run gate")
-        self.run.setObjectName("run")
-        self.run.clicked.connect(self.check)
-        self.bar.addWidget(self.run)
+        add("all", "Show all", "Eye", lambda: self.show_only(range(len(self.items))), "A")
+        menu = self.menus.addMenu("&Inspect")
+        add("finder", "Tool Finder", "LayoutGrid", self.open_finder, "Space", "violet")
+        for key, symbol in zip(TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")):
+            add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
+        menu = self.menus.addMenu("Va&lidate")
+        add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
+        add("checks", "Check details", "ClipboardCheck", lambda: self.phase(4), color="good")
+        add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase(2))
+        menu = self.menus.addMenu("&Window")
+        for i, (name, symbol, _) in enumerate(PHASES):
+            add("phase"+str(i), name+" phase", symbol, lambda checked=False, n=i: self.phase(n), f"Alt+{i+1}")
+        menu.addAction("Reload stylesheet", lambda: self.setStyleSheet(stylesheet()))
+        menu = self.menus.addMenu("&Help")
+        menu.addAction("Workspace controls", self.help)
 
-        left = self.panel("Assembly", panels, Qt.LeftDockWidgetArea, 240)
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Find a part…")
-        self.search.textChanged.connect(self.filter)
-        left.addWidget(self.search)
-        self.tree = QTreeWidget()
-        self.tree.setHeaderHidden(True)
-        self.tree.itemChanged.connect(self.visibility)
-        self.tree.currentItemChanged.connect(self.select)
-        self.view.picked.connect(self.pick)
-        left.addWidget(self.tree, 1)
-        left.addWidget(caption("PROPERTIES"))
-        self.props = QTextBrowser()
-        self.props.setFixedHeight(154)
-        left.addWidget(self.props)
-        right = self.panel("Gate report", panels, Qt.RightDockWidgetArea, 290)
-        self.badge = QLabel()
-        self.badge.setObjectName("badge")
-        right.addWidget(self.badge)
-        self.report = QTextBrowser()
-        self.report.setOpenLinks(False)
-        self.report.anchorClicked.connect(self.focus_pair)
-        right.addWidget(self.report, 1)
-        self.note = QPushButton("Save V&&V note…")
-        self.note.clicked.connect(lambda: self.export(True))
-        right.addWidget(self.note)
-        self.save = QPushButton("Export manifest…")
-        self.save.clicked.connect(lambda: self.export(False))
-        right.addWidget(self.save)
-        self.count = QLabel()
-        self.statusBar().addPermanentWidget(self.count)
-        self.statusBar().addWidget(QLabel("Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom    ·    F to fit"))
-        self.controls()
+    def help(self):
+        QMessageBox.information(self, "RealityCAD",
+            "Right-click a view or press Space for Finder. Click a tile for its tools. "
+            "Use / to search, arrows and Enter to choose, or Esc to close.\n\n"
+            "Drag the shaded view to orbit. Right-drag to pan. Double-check measurements "
+            "on the original geometry. Use the Checks tab for skipped checks and limits.")
 
-    def panel(self, name, menu, area, width):
-        dock = QDockWidget(name, self)
-        content = QWidget()
-        content.setMinimumWidth(width)
-        layout = QVBoxLayout(content)
-        dock.setWidget(content)
-        self.addDockWidget(area, dock)
-        menu.addAction(dock.toggleViewAction())
-        return layout
+    def toggle_toolbar(self):
+        expand = self.strip.isHidden()
+        self.strip.setVisible(expand)
+        self.collapse.setIcon(icon("ChevronUp" if expand else "ChevronDown"))
+        self.actions_by_id["toolbar"].setChecked(expand)
 
-    def action(self, menu, name, callback, shortcut, toolbar=True):
-        action = QAction(name, self)
-        action.setShortcut(shortcut)
-        action.triggered.connect(callback)
-        menu.addAction(action)
-        if toolbar:
-            self.bar.addAction(action)
-        return action
+    def open_finder(self, point=None, group=None):
+        if not point or isinstance(point, bool):
+            point = QCursor.pos()
+            if not self.space.rect().contains(self.space.mapFromGlobal(point)):
+                point = self.space.mapToGlobal(self.space.rect().center())
+        if group:
+            self.finder.group = next(i for i, g in enumerate(GROUPS) if g[0] == group)
+        self.finder.popup(point)
 
-    def toggle(self, name, on):
-        setattr(self.view, name, on)
-        self.view.redraw()
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "finder") and self.finder.isVisible():
+            self.finder.dismiss()
+
+    def maximize(self, name):
+        view = self.space.views[name]
+        view.orient(name)
+        self.space.focus_view(view)
+
+    def reset_views(self):
+        for view in self.space.views.values():
+            view.orient(view.name)
+
+    def phase(self, index):
+        self.rail.mark(index)
+        target = PHASES[index][2]
+        self.dock.show()
+        self.dock.raise_()
+        self.split.setSizes([220, 180, 445] if target == "report" else [360, 185, 255])
+        if target == "find":
+            self.search.setFocus()
+            self.search.selectAll()
+        elif target == "profile":
+            if self.strip.isHidden():
+                self.toggle_toolbar()
+            if self.profile.isEnabled():
+                self.profile.showPopup()
+            else:
+                self.statusBar().showMessage("Gate profiles require a compatible assembly and an idle worker.", 4000)
+        elif target == "report":
+            self.report.verticalScrollBar().setValue(0)
+            self.report.setFocus()
+        else:
+            self.tabs.setCurrentIndex({"properties": 0, "checks": 1, "measure": 2}[target])
+
+    def mode(self, name):
+        self.measuring = name if name in TOOLS else None
+        self.picks = []
+        for key in ("pan", "select"):
+            self.actions_by_id[key].setChecked(key == name)
+        for view in self.space.views.values():
+            view.mode = name
+            view.setCursor(Qt.CrossCursor if self.measuring else Qt.OpenHandCursor if name == "pan" else Qt.ArrowCursor)
+        if self.measuring:
+            self.phase(3)
+            self.measure_info.setPlainText(TOOLS[name][1]+".")
+            self.statusBar().showMessage(TOOLS[name][1]+"    ·    Esc to cancel")
+        else:
+            self.statusBar().clearMessage()
+
+    def measure_hit(self, index, ray):
+        if not self.measuring or self.job:
+            return
+        self.picks.append([self.view.parts[index]["id"], ray])
+        count, help_text, _ = TOOLS[self.measuring]
+        if len(self.picks) < count:
+            self.measure_info.setPlainText("First pick recorded. "+help_text+".")
+            self.statusBar().showMessage("Pick the second surface    ·    Esc to cancel")
+            return
+        self.measure_info.setPlainText("Measuring the original STEP…")
+        self.start("measure", self.model, self.label)
 
     def pick(self, i):
         self.search.clear()
@@ -164,34 +233,39 @@ class Window(QMainWindow):
 
     def select(self, item):
         i = item.data(0, Qt.UserRole) if item else None
-        self.view.selected = i if i is not None else -1
-        self.view.redraw()
+        self.space.select(i if i is not None else -1)
         self.isolate.setEnabled(i is not None)
         if i is None:
-            self.props.setPlainText("Select a part to inspect its original STEP dimensions.")
+            self.props.setHtml(table([("Name", self.label), ("Parts", len(self.items)),
+                                      ("Bodies", sum(p["solids"] for p in self.view.parts)),
+                                      ("Units", "mm")]))
             return
-        p = self.view.parts[i]
-        dims = np.subtract(p["max"], p["min"])
-        self.props.setHtml(f'<b>{escape(p["id"])}</b><p>' + "<br>".join(
-            f"{axis} &nbsp; {v:,.3f} mm" for axis, v in zip("XYZ", dims)
-        ) + f'</p>Volume &nbsp; {p["volume"]:,.2f} mm³')
+        part = self.view.parts[i]
+        dims = np.subtract(part["max"], part["min"])
+        self.props.setHtml(table([("Part", part["id"])] +
+            [(axis, f"{v:,.3f} mm") for axis, v in zip("XYZ", dims)] +
+            [("Volume", f'{part["volume"]:,.2f} mm³')]))
 
     def populate(self, parts):
         self.search.clear()
         with QSignalBlocker(self.tree):
             self.tree.clear()
             self.items = []
+            root = QTreeWidgetItem(self.tree, [self.label])
+            root.setIcon(0, icon("Box"))
             groups = {}
             for i, p in enumerate(parts):
                 key, _, name = p["id"].partition("_")
-                if key in GROUPS and key not in groups:
-                    groups[key] = QTreeWidgetItem(self.tree, [GROUPS[key]])
-                item = QTreeWidgetItem(groups.get(key, self.tree), [title(name if key in GROUPS else p["id"])])
+                if key in GROUPS_BY_ID and key not in groups:
+                    groups[key] = QTreeWidgetItem(root, [GROUPS_BY_ID[key]])
+                    groups[key].setIcon(0, icon("Boxes"))
+                item = QTreeWidgetItem(groups.get(key, root), [title(name if key in GROUPS_BY_ID else p["id"])])
                 item.setToolTip(0, p["id"])
                 item.setData(0, Qt.UserRole, i)
                 item.setCheckState(0, Qt.Checked)
                 self.items.append(item)
             self.tree.expandAll()
+            self.tree.setCurrentItem(root)
         self.select(None)
         self.visibility()
 
@@ -202,7 +276,7 @@ class Window(QMainWindow):
                 item.parent().setExpanded(True)
 
     def visibility(self):
-        self.view.set_visible(i for i, item in enumerate(self.items) if item.checkState(0) == Qt.Checked)
+        self.space.set_visible(i for i, item in enumerate(self.items) if item.checkState(0) == Qt.Checked)
         self.count.setText(f"{len(self.view.visible)} / {len(self.items)} parts visible     ·     mm     ")
 
     def show_only(self, indices):
@@ -210,12 +284,16 @@ class Window(QMainWindow):
             for i, item in enumerate(self.items):
                 item.setCheckState(0, Qt.Checked if i in indices else Qt.Unchecked)
         self.visibility()
-        self.view.fit()
+        self.space.fit()
 
     def isolate_selected(self):
         self.show_only([self.view.selected])
 
     def focus_pair(self, url):
+        if url.path() == "details":
+            self.phase(4)
+            self.split.setSizes([205, 400, 205])
+            return
         pair = self.output["record"]["findings"][int(url.path())]["parts"]
         self.show_only([i for i, p in enumerate(self.view.parts) if p["id"] in pair])
 
@@ -249,23 +327,37 @@ class Window(QMainWindow):
         self.profile.setEnabled(idle and self.compatible)
         self.save.setEnabled(bool(self.output))
         self.note.setVisible(bool(self.output and self.output["note"]))
+        for key, enabled in dict(baseline=idle, gate=self.run.isEnabled(), export=bool(self.output),
+                                 note=bool(self.output and self.output["note"])).items():
+            self.actions_by_id[key].setEnabled(enabled)
+        for key in TOOLS:
+            self.actions_by_id[key].setEnabled(idle and bool(self.items))
 
-    def status(self, text, color="#a6c8ef"):
-        self.badge.setStyleSheet(f"background:#24374a;color:{color}")
+    def status(self, text, color="muted"):
+        self.badge.setStyleSheet(f"background:{COLORS[color]};color:{COLORS['ink']}")
         self.badge.setText(text)
         self.report.clear()
+        self.details.clear()
 
     def start(self, action, model, label):
-        self.output = None
-        self.status("Reading STEP…" if action == "open" else "Running checks…")
-        self.statusBar().showMessage(self.badge.text()+"    "+label)
+        if self.job:
+            return
+        if action != "measure":
+            self.mode("select")
+            self.output = None
+            self.status("Reading STEP…" if action == "open" else "Running checks…")
+            self.statusBar().showMessage(self.badge.text()+"    "+label)
         self.work = tempfile.TemporaryDirectory(dir=FILES)
         dest = str(Path(self.work.name)/"result.gz")
         self.job = QProcess(self)
         self.job.finished.connect(lambda code, status: self.finish(code, action, model, label, dest))
         self.controls()
-        self.job.start(sys.executable, ["-m", "src.gui.worker", action, model,
-                                       PROFILES[self.profile.currentIndex()], dest])
+        if action == "measure":
+            args = ["src.desktop.measure", model, self.measuring, json.dumps(self.picks), dest]
+            self.mode("select")
+        else:
+            args = ["src.gui.worker", action, model, PROFILES[self.profile.currentIndex()], dest]
+        self.job.start(sys.executable, ["-m", *args])
 
     def finish(self, code, action, model, label, dest):
         job, self.job = self.job, None
@@ -274,9 +366,23 @@ class Window(QMainWindow):
         try:
             if code:
                 raise ValueError(bytes(job.readAllStandardError()).decode(errors="replace")[-800:])
+            if action == "measure":
+                result = json.loads(Path(dest).read_text())
+                if "error" in result:
+                    self.measure_info.setPlainText(result["error"])
+                else:
+                    value = f"{result['value']:,.5f} {result['unit']}"
+                    self.measure_info.setHtml(f"<b>{title(result['tool'])} &nbsp; {value}</b><br>STEP surface picks · display rounded")
+                    self.statusBar().showMessage(title(result["tool"])+"    "+value, 8000)
+                self.controls()
+                return
             result = json.loads(gzip.decompress(Path(dest).read_bytes()))
         except (ValueError, OSError) as exc:
-            self.status("Could not complete", "#ff9d87")
+            if action == "measure":
+                self.measure_info.setPlainText(str(exc))
+                self.controls()
+                return
+            self.status("Could not complete", "bad")
             self.report.setPlainText(f"{label}\n{exc}")
             self.controls()
             return
@@ -288,8 +394,8 @@ class Window(QMainWindow):
             self.compatible = result["compatible"]
             self.profile.setCurrentIndex(0)
             self.profile.model().item(2).setEnabled(model == "baseline")
-            self.camera.setCurrentIndex(0)
-            self.view.load(result["parts"])
+            self.measure_info.setPlainText("Choose a measurement tool, then pick the original surfaces.")
+            self.space.load(result["parts"])
             self.populate(result["parts"])
             if self.compatible:
                 self.check()
@@ -304,25 +410,30 @@ class Window(QMainWindow):
     def display(self, record):
         gate = record["gate"]
         verdict = gate["verdict"]
-        self.status(verdict.replace("_", " "), "#62ebca" if verdict == "PASS" else "#ffac8f")
+        self.status(verdict.replace("_", " "), "good" if verdict == "PASS" else "bad")
         html = f"<b>{escape(self.profile.currentText())}</b>"
         for failure in gate["failures"]:
-            html += f'<p style="color:#ffb89f">{escape(str(failure))}</p>'
+            html += f'<p style="color:{COLORS["bad"]}">{escape(str(failure))}</p>'
         for i, finding in enumerate(record.get("findings", [])):
             if finding.get("check") == "interference" and finding.get("parts"):
-                html += f'<p><a style="color:#64ead5" href="{i}">Isolate {escape(" + ".join(finding["parts"]))}</a></p>'
-        html += section("CHECKS RUN", "".join(
-            f'<p>• &nbsp; {escape(CHECKS.get(k, title(k)))}</p>' for k in gate["checks_run"]))
+                html += f'<p><a style="color:{COLORS["good"]}" href="{i}">Isolate {escape(" + ".join(finding["parts"]))}</a></p>'
+        # Status belongs to the whole gate. A failed gate does not imply each
+        # executed check failed or passed individually.
+        checks = [escape(CHECKS.get(k, title(k))) for k in gate["checks_run"]]
+        rows = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{k}</td></tr>' for k in checks)
+        html += f'<table width="100%" cellspacing="1" cellpadding="3">{rows}</table>'
+        summary = html
         html += section("RUN DETAILS", "<br>".join(
             f"{title(k)} &nbsp; {v}" for k, v in record["counts"].items()))
         html += section("SKIPPED", "".join(
             f"<p><b>{escape(k)}</b> · {escape(str(v))}</p>" for k, v in gate["skipped"].items()))
         html += section("LIMITS", "".join(f"<p>{escape(str(v))}</p>" for v in gate["limits"]))
-        self.report.setHtml(html)
+        self.report.setHtml(summary + f'<p><a style="color:{COLORS["good"]}" href="details">Run details, skipped checks and limits</a></p>')
+        self.details.setHtml(html)
 
     def save_image(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save viewport", "assembly.png", "PNG image (*.png)")
-        if path and not self.view.grab().save(path, "PNG"):
+        if path and not self.space.grab().save(path, "PNG"):
             QMessageBox.warning(self, "Save failed", path)
 
     def export(self, note):

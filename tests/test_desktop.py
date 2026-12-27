@@ -93,3 +93,87 @@ def test_workspace_shared_geometry_and_projection():
     workspace.set_visible([])
     assert all(not v.visible for v in workspace.views.values())
     workspace.close()
+
+
+def test_finder_and_toolbar():
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt, QPoint
+    from PySide6.QtTest import QTest
+    from src.desktop.window import Window
+    from src.desktop.commands import GROUPS, TOOLBAR
+
+    app = QApplication.instance() or QApplication([])
+    window = Window()
+    window.resize(1150, 740)
+    window.show()
+    app.processEvents()
+    assert all(key in window.actions_by_id for group in TOOLBAR for key in group)
+    finder = window.finder
+    window.collapse.click()
+    assert window.strip.isHidden()
+    window.collapse.click()
+    assert window.strip.isVisible()
+    QTest.mouseClick(window.view, Qt.RightButton, pos=QPoint(50, 50))
+    assert finder.isVisible()
+    for i, (name, _, _, commands) in enumerate(GROUPS):
+        finder.tiles[i].click()
+        assert name in finder.heading.text()
+        assert finder.results.count() == len(commands)
+        assert finder.rect().contains(finder.panel.geometry())
+    QTest.keyClick(finder, Qt.Key_Slash)
+    QTest.keyClicks(finder.search, "top")
+    QTest.keyClick(finder.search, Qt.Key_Return)
+    app.processEvents()
+    assert window.space.single and window.space.active.name == "Top"
+    window.actions_by_id["quad"].trigger()
+    assert all(v.isVisible() for v in window.space.views.values())
+    window.rail.buttons[4].click()
+    assert window.tabs.currentWidget() == window.details
+    window.open_finder(group="Display")
+    QTest.keyClick(finder, Qt.Key_G)
+    app.processEvents()
+    assert not finder.isVisible()
+    assert all(not v.grid for v in window.space.views.values())
+    window.open_finder()
+    QTest.keyClick(finder, Qt.Key_Escape)
+    assert not finder.isVisible()
+    window.close()
+
+
+def test_finder_mouse_measurement(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from src.desktop.window import Window
+    from build123d import Cylinder
+    from src.cad.kernel import save_step
+
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path/"cylinder.step"
+    save_step(Cylinder(5, 10), path)
+    window = Window()
+    window.show()
+    window.load(path)
+
+    def wait():
+        for _ in range(1200):
+            if window.job is None:
+                app.processEvents()
+                return
+            QTest.qWait(50)
+        pytest.fail("Desktop worker timed out")
+
+    wait()
+    view = window.space.views["Front"]
+    QTest.mouseClick(view, Qt.RightButton, pos=view.rect().center())
+    finder = window.finder
+    results = finder.results
+    radius = results.visualItemRect(results.item(2))
+    QTest.mouseClick(results.viewport(), Qt.LeftButton, pos=radius.center())
+    app.processEvents()
+    assert window.measuring == "radius"
+    QTest.mouseClick(view, Qt.LeftButton, pos=view.rect().center())
+    wait()
+    assert "5.00000 mm" in window.measure_info.toPlainText()
+    assert window.badge.text() == "View only"
+    window.close()
