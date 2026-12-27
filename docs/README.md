@@ -158,6 +158,45 @@ Read **Skipped** and **Limits** under Checks. Export the manifest or save the V&
 note when available. Run records stay under `manifests/runs/`. Wait for an
 active worker to finish before closing.
 
+### Motion test and collision playback
+
+Open a multi-part STEP file, select a part and choose **Validate → Motion test…**.
+Finder also lists it under **Validate**. For a reproducible collision, use
+**File → Reference assembly**, choose `ll_chamber`, axis **Z**, travel **−5 mm**
+and **5 steps**. Click **Test motion**. This example deliberately drives the
+chamber into the bed.
+
+![Desktop playback paused on the chamber and bed overlap](motion.png)
+
+- The orange part translates along the selected model axis. Every other part
+  stays fixed. The test includes hidden parts and initially shows the full path.
+- Playback advances as samples arrive. It pauses at the first detected overlap
+  while testing continues. Red marks on the timeline indicate overlapping frames.
+  Red parts obstruct the moving part. Dashed rectangles show the projected
+  bounds of the overlap, enlarged for visibility when small.
+- Drag the timeline, use **Prev** and **Next**, or jump to **First overlap**.
+  **Isolate** shows the moving part and its current obstacles. Orbit or zoom
+  to inspect them. **Play** continues along the prescribed path, even through
+  an obstacle. Speed changes only affect playback.
+- **Stop** requests cancellation at a frame boundary. **Exit** restores the
+  original geometry, visibility and static report. Changing test inputs clears
+  the timeline. Use **Export motion manifest** in the inspector to copy a
+  completed run, including per-frame data, before changing inputs or leaving.
+  The original remains in `manifests/runs/`.
+
+The [motion worker](../src/sim/motion.py) checks the initial pose and each
+step endpoint using the [STEP intersection kernel](../src/cad/interference.py).
+Positive solid overlap causes **FAIL**. Face contact alone is allowed.
+The first overlapping sample may be later than the actual impact. A thin
+obstacle can fall between samples. If swept bounding boxes cannot exclude that
+possibility and no sample failed, expect **REVIEW_REQUIRED**. Increase the
+step count to investigate. **PASS** requires separated swept bounds. Unresolved
+intersections are recorded and preclude a pass.
+
+The study covers one rigid translation. It excludes rotation, joint constraints,
+impact response, stress, damage and collisions between stationary parts. Frames
+are indexed by displacement. There is no physical time model.
+
 ### Adjust the desktop design
 
 Presentation lives in [src/desktop](../src/desktop/). The web viewer is separate.
@@ -170,6 +209,7 @@ Presentation lives in [src/desktop](../src/desktop/). The web viewer is separate
 | Header, phase rail and inspector layout | [shell.py](../src/desktop/shell.py) |
 | Shortcut editor, validation and preferences | [shortcuts.py](../src/desktop/shortcuts.py) |
 | Radial placement, search and keyboard behaviour | [finder.py](../src/desktop/finder.py) |
+| Motion controls, timeline and report | [motion.py](../src/desktop/motion.py) |
 | Pane layout and drawing | [panes.py](../src/desktop/panes.py) and [view.py](../src/desktop/view.py) |
 | Command handlers and worker orchestration | [window.py](../src/desktop/window.py) |
 
