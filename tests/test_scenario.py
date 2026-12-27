@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from build123d import Box, Compound, Pos
@@ -50,6 +51,11 @@ def test_policy_before_geometry(study):
     assert study(model_sha256="wrong", materials={})["gate"]["verdict"] == "ERROR"
 
 
+requires_ccx = pytest.mark.skipif(not Path("m2-assets/ccx/bin/CalculiX").exists(),
+                                  reason="Optional CalculiX runtime")
+
+
+@requires_ccx
 def test_part_fem(study):
     mat = dict(MATERIAL, E_MPa=1000, nu=0, allowable_MPa=.5,
                conductivity_W_mK=1, expansion_per_K=0)
@@ -65,7 +71,6 @@ def test_part_fem(study):
 
 def test_motor_and_fault(study):
     pytest.importorskip("mujoco")
-    from pathlib import Path
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional native runtime")
     scenario = dict(materials={"solid_1": MATERIAL},
@@ -118,7 +123,6 @@ def test_primary_photons(study):
 
 
 def test_cavity(study):
-    from pathlib import Path
     if not Path(".venv/physics/usr/bin/icoFoam").exists():
         pytest.skip("Optional native runtime")
     r = study(flow=dict(part="solid_1", cells=[4, 4, 4], dt_s=.001, steps=4,
@@ -176,7 +180,6 @@ def test_transport(study):
 
 def test_overcurrent_trip_prevents_travel(study):
     pytest.importorskip("mujoco")
-    from pathlib import Path
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional native runtime")
     inputs = dict(materials={"solid_1": MATERIAL},
@@ -200,7 +203,6 @@ def test_static_only(study):
 
 
 def test_slide_example(tmp_path):
-    from pathlib import Path
     pytest.importorskip("mujoco")
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional native runtime")
@@ -219,6 +221,7 @@ def test_slide_example(tmp_path):
         assert record["scenario"]["studies"]["mechanism"]["targets"][0]["reached"] != tripped
 
 
+@requires_ccx
 def test_part_dispatch(study, monkeypatch):
     from src.gui import bookworm
     if bookworm.needs_worker():
@@ -273,3 +276,16 @@ def test_conditional_failure_paths(study):
     assert report["gate"]["verdict"] == "FAIL"
     links[0]["target"] = "missing"
     assert study(dependencies=graph)["gate"]["verdict"] == "ERROR"
+
+
+def test_hinge_carries_child(study):
+    pytest.importorskip("mujoco")
+    r = study(materials={"solid_1": MATERIAL, "solid_2": MATERIAL},
+        mechanism=dict(steps=5, dt_s=.0001, gravity_m_s2=[0, 0, 0], friction=0,
+            joints=[dict(part="solid_1", kind="hinge", pivot_mm=[0, 0, 0], axis="Z", effort=.000001),
+                    dict(part="solid_2", kind="fixed", parent="solid_1")]))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    poses = r["results"]["frames"][-1]["poses"]
+    assert poses["solid_1"][1][0] > 0
+    for a, b in zip(poses["solid_1"], poses["solid_2"], strict=True):
+        assert a == pytest.approx(b, abs=1e-12)

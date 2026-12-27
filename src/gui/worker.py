@@ -26,19 +26,8 @@ def resolve_model(key):
 
 
 def read_parts(path):
-    from src.cad.kernel import load_step
-    from src.cad.assembly import identify
-    from src.gate.contracts import ol_000_001 as ol
-    shape = load_step(path)
-    compatible = True
-    try:
-        parts = identify(shape.children, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL)
-    except ValueError:
-        compatible = False
-        parts = {f"solid_{n}": s for n, s in enumerate(shape.solids(), 1)}
-    if not parts:
-        raise ValueError("No solid bodies in STEP")
-    return parts, compatible
+    from src.cad.assembly import read_parts as load_parts
+    return load_parts(path)
 
 
 def preview(path, output=RUNS):

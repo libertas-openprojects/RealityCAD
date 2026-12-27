@@ -39,6 +39,8 @@ def load(job, path, design, digest):
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
+    if "dependencies" in doc:
+        job.gate["skipped"]["interfaces and systems"] = "No reference interface inventory supplied. Only declared scenario paths considered."
     if "transport" in doc:
         design["substances"].append(MATERIALS[doc["transport"]["nist"]])
     if "transmission" in doc:

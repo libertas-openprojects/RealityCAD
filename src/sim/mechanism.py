@@ -107,6 +107,8 @@ def mechanism(job, spec):
             raise ValueError("Target requires a slide or hinge, valid step and ordered bounds")
         targets.setdefault(step, []).append((part, lo, hi))
     history, events, measurements = [], [], []
+    if not targets:
+        job.gate["skipped"]["joint targets"] = "No required position and time supplied"
     if loss < steps:
         affected = list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])]))
         events.append(dict(step=loss, time_s=loss*dt, cause=cause,

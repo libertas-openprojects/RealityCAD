@@ -24,3 +24,18 @@ def identify(children, expected, volume_rel):
 
 def load_assembly(path, expected, volume_rel):
     return identify(load_step(path).children, expected, volume_rel)
+
+
+def read_parts(path):
+    """Use the same identities for inspection, motion and generic STEP checks."""
+    from src.gate.contracts import ol_000_001 as ol
+    shape = load_step(path)
+    compatible = True
+    try:
+        parts = identify(shape.children, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL)
+    except ValueError:
+        compatible = False
+        parts = {f"solid_{n}": s for n, s in enumerate(shape.solids(), 1)}
+    if not parts:
+        raise ValueError("No solid bodies in STEP")
+    return parts, compatible

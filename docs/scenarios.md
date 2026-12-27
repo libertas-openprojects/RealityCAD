@@ -31,6 +31,7 @@ Choose **Insert study** to add editable example inputs on the right. Replace exa
 |---|---|
 | Prescribed motion | **Include current motion program** checks your programmed poses. The moving part follows the specified path through obstacles. |
 | Driven joint | MuJoCo computes the motion of rectangular solids under gravity, effort, contact and friction. See the joint settings below. Choose this or prescribed motion. |
+| Failure paths | Link two solids, select the interface domain and name a possible downstream effect. A failure on the source solid flags paths to the listed consequences. Inspect the initiating finding before drawing conclusions. The downstream effects are hypotheses. |
 | DC circuit | ngspice solves an ideal voltage supply between nodes 1 and 0. Each resistor is `[from, to, ohms]`. Node 0 is ground. `limit_A` flags excessive supply current. |
 | Magnetic loop | Magpylib samples a circular current loop parallel to XY at `probes_mm`. Omit `current_A` to use the calculated DC current. A moving magnet requires the target settings below. |
 | Pressure and heat | [Set up CalculiX and Gmsh](installation.md#optional-chamber-analysis). Select one solid with disjoint planar end faces at coordinate extremes. For example, X− selects the minimum X face. Enter a mesh size in mm. |

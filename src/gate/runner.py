@@ -98,7 +98,7 @@ def inspect_assembly(job, path, systems=None):
 
 
 def generic(job, path):
-    from src.gui.worker import read_parts
+    from src.cad.assembly import read_parts
     from src.cad.interference import interference
     with job.stage("assembly"):
         job.parts, _ = read_parts(path)

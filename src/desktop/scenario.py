@@ -100,6 +100,10 @@ class ScenarioEditor(QDialog):
             raise ValueError("Choose a version 1 scenario or program for this STEP file.")
         if "moves" in data:
             data = dict(version=1, model_sha256=self.digest, program=data)
+        if not data.keys()-{"version", "model_sha256"}:
+            data["static"] = True
+        if "materials" in data and not isinstance(data["materials"], dict):
+            raise ValueError("Material assignments must map solid IDs to properties.")
         json.dumps(data, allow_nan=False)
         return data
 
@@ -189,8 +193,6 @@ class ScenarioEditor(QDialog):
     def accept(self):
         try:
             self.doc = self.read()
-            if not self.doc.keys()-{"version", "model_sha256"}:
-                self.doc["static"] = True
         except ValueError as exc:
             self.error.setText(str(exc))
             return
