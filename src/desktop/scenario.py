@@ -1,0 +1,305 @@
+"""Desktop authoring for model-bound simulations. The JSON is the saved document."""
+import json
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import Qt, QPointF, QIODevice, QSaveFile
+from PySide6.QtGui import QColor, QPainter, QLinearGradient
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from .theme import COLORS
+
+
+def button(layout, text, slot):
+    control = QPushButton(text)
+    control.setAutoDefault(False)
+    control.clicked.connect(slot)
+    layout.addWidget(control)
+    return control
+
+
+def combo(layout, labels):
+    field = QComboBox()
+    field.addItems(labels)
+    layout.addWidget(field)
+    return field
+
+
+class ScenarioEditor(QDialog):
+    def __init__(self, owner):
+        super().__init__(owner, objectName="scenario")
+        self.setWindowTitle("Simulation scenario")
+        self.resize(960, 680)
+        self.digest = owner.digest
+        self.saved = owner.motion.saved.get(self.digest)
+        self.doc = owner.scenarios.get(self.digest, dict(version=1, model_sha256=self.digest))
+        layout = QVBoxLayout(self)
+        header = QHBoxLayout()
+        layout.addLayout(header)
+        header.addWidget(QLabel("Simulation scenario", objectName="heading"))
+        header.addStretch()
+        button(header, "Open JSON…", self.load)
+        button(header, "Save as…", self.save)
+        layout.addWidget(QLabel("Static checks include all solids. Add studies below. Solver results require independent review."))
+        columns = QHBoxLayout()
+        layout.addLayout(columns, 1)
+        left = QVBoxLayout()
+        columns.addLayout(left)
+        self.part = combo(left, [p["id"] for p in owner.view.parts])
+        self.part.setCurrentIndex(max(0, owner.view.selected))
+        self.inputs = {}
+        form = QFormLayout()
+        left.addLayout(form)
+        for key, label in (("name", "Material"), ("source", "Data source"),
+                           ("density_kg_m3", "Density · kg/m³"), ("E_MPa", "Young’s modulus · MPa"),
+                           ("nu", "Poisson ratio"), ("allowable_MPa", "Stress limit · MPa"),
+                           ("conductivity_W_mK", "Conductivity · W/(m·K)"),
+                           ("expansion_per_K", "Expansion · 1/K")):
+            field = self.inputs[key] = QLineEdit()
+            form.addRow(label, field)
+        button(left, "Assign material", self.assign)
+        self.current = button(left, "Include current motion program", self.include)
+        self.current.setEnabled(self.saved is not None)
+        left.addSpacing(10)
+        left.addWidget(QLabel("Add a study with editable example values"))
+        self.kind = combo(left, ["Pressure and heat", "DC circuit", "Driven joint", "Magnetic loop",
+                                 "Lid-driven flow", "Photon transmission"])
+        button(left, "Insert study", self.insert)
+        left.addStretch()
+        right = QVBoxLayout()
+        columns.addLayout(right, 1)
+        right.addWidget(QLabel("Run inputs · Edit values here before running", objectName="heading"))
+        self.editor = QPlainTextEdit()
+        self.editor.setAccessibleName("Scenario document")
+        self.editor.setLineWrapMode(QPlainTextEdit.NoWrap)
+        right.addWidget(self.editor)
+        self.error = QLabel(objectName="shortcutError")
+        self.error.setWordWrap(True)
+        self.error.setTextFormat(Qt.PlainText)
+        layout.addWidget(self.error)
+        footer = QHBoxLayout()
+        layout.addLayout(footer)
+        footer.addWidget(QLabel("Reference fit + scenario" if owner.compatible else "Generic STEP interference + scenario"))
+        footer.addStretch()
+        button(footer, "Cancel", self.reject)
+        button(footer, "Run scenario", self.accept).setObjectName("run")
+        self.part.currentTextChanged.connect(self.fill)
+        self.write(self.doc)
+        self.fill()
+
+    def write(self, data):
+        self.editor.setPlainText(json.dumps(data, indent=2, allow_nan=False))
+        self.error.clear()
+
+    def read(self, text=None):
+        data = json.loads(self.editor.toPlainText() if text is None else text)
+        if not isinstance(data, dict) or data.get("model_sha256") != self.digest or data.get("version") != 1:
+            raise ValueError("Choose a version 1 scenario or program for this STEP file.")
+        if "moves" in data:
+            data = dict(version=1, model_sha256=self.digest, program=data)
+        json.dumps(data, allow_nan=False)
+        return data
+
+    def fill(self):
+        try:
+            values = self.read().get("materials", {}).get(self.part.currentText(), {})
+            for key, field in self.inputs.items():
+                field.setText(str(values.get(key, "")))
+        except (ValueError, AttributeError) as exc:
+            self.error.setText(str(exc))
+
+    def assign(self):
+        try:
+            doc = self.read()
+            mat = {k: f.text().strip() for k, f in self.inputs.items() if f.text().strip()}
+            if not {"source", "name", "density_kg_m3"} <= mat.keys():
+                raise ValueError("Enter material, data source, and density.")
+            for key in mat.keys() - {"source", "name"}:
+                mat[key] = float(mat[key])
+            doc.setdefault("materials", {})[self.part.currentText()] = mat
+            self.write(doc)
+        except (TypeError, ValueError) as exc:
+            self.error.setText(str(exc))
+
+    def include(self):
+        self.add("program", self.saved.encode())
+
+    def add(self, name, spec):
+        try:
+            doc = self.read()
+            if name in doc:
+                raise ValueError(f"{name} already present. Edit the existing section.")
+            doc[name] = spec
+            self.write(doc)
+            self.editor.verticalScrollBar().setValue(self.editor.verticalScrollBar().maximum())
+        except ValueError as exc:
+            self.error.setText(str(exc))
+
+    def insert(self):
+        part = self.part.currentText()
+        choices = [
+            ("part", dict(part=part, mesh_mm=2, fixed="X-", loaded="X+", pressure_MPa=1,
+                          temperatures_C=[20, 40])),
+            ("circuit", dict(voltage_V=4, resistors=[[1, 0, 4]])),
+            ("mechanism", dict(dt_s=.001, steps=50, gravity_m_s2=[0, 0, 0], friction=.3,
+                               joints=[dict(part=part, kind="slide", axis="X", effort=.001)])),
+            ("magnetic", dict(center_mm=[0, 0, 0], diameter_mm=10, current_A=1,
+                              probes_mm=[[0, 0, -2], [0, 0, 0], [0, 0, 2]])),
+            ("flow", dict(part=part, cells=[8, 8, 8], dt_s=.001, steps=10,
+                          viscosity_m2_s=1e-6, lid_m_s=.001)),
+            ("transmission", dict(part=part, axis="X", energy_keV=50, compound="Al")),
+        ]
+        self.add(*choices[self.kind.currentIndex()])
+
+    def load(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Load scenario or program", "", "JSON (*.json)")
+        if path:
+            try:
+                self.write(self.read(Path(path).read_text()))
+                self.fill()
+            except (ValueError, OSError) as exc:
+                self.error.setText(str(exc))
+
+    def save(self):
+        try:
+            data = json.dumps(self.read(), indent=2).encode()
+            path, _ = QFileDialog.getSaveFileName(self, "Save scenario", "scenario.json", "JSON (*.json)")
+            if path:
+                file = QSaveFile(path)
+                if not file.open(QIODevice.WriteOnly) or file.write(data) != len(data) or not file.commit():
+                    raise OSError(file.errorString())
+        except (ValueError, OSError) as exc:
+            self.error.setText(str(exc))
+
+    def accept(self):
+        try:
+            self.doc = self.read()
+            if not self.doc.keys()-{"version", "model_sha256"}:
+                raise ValueError("Assign a material or add a study first.")
+        except ValueError as exc:
+            self.error.setText(str(exc))
+            return
+        super().accept()
+
+
+class FieldView(QWidget):
+    """Sample points only. No interpolation between solver nodes or cell centers."""
+    def __init__(self):
+        super().__init__()
+        self.setMinimumSize(420, 300)
+        self.angles = np.array([-.55, .4])
+        self.field = None
+        self.scale = 1
+
+    def mousePressEvent(self, e):
+        self.anchor = e.position()
+
+    def mouseMoveEvent(self, e):
+        delta = e.position()-self.anchor
+        self.anchor = e.position()
+        self.angles += np.array([delta.x(), delta.y()])*.01
+        self.update()
+
+    def paintEvent(self, event):
+        if self.field is None:
+            return
+        points, values, shift = self.field
+        if shift is not None:
+            points = points + shift*self.scale
+        a, b = self.angles
+        x = np.array([np.cos(a), np.sin(a), 0])
+        z = np.array([np.sin(a)*np.cos(b), -np.cos(a)*np.cos(b), np.sin(b)])
+        xyz = points @ np.array([x, np.cross(x, z), z]).T
+        xyz -= (xyz.min(0)+xyz.max(0))/2
+        w, h = self.width(), self.height()-50
+        xyz *= .85*min(np.array([w,h])/np.maximum(np.ptp(xyz[:, :2], axis=0), 1e-12))
+        low, high = float(values.min()), float(values.max())
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(COLORS["base"]))
+        p.setPen(Qt.NoPen)
+        grad = QLinearGradient(80, 0, w-80, 0)
+        palette = [QColor.fromHsv(220-i, 195, 255) for i in range(221)]
+        for i, color in enumerate(palette):
+            grad.setColorAt(i/220, color)
+        for i in np.argsort(xyz[:, 2]):
+            t = (values[i]-low)/(high-low) if high > low else 0
+            p.setBrush(palette[round(220*t)])
+            p.drawEllipse(QPointF(xyz[i,0]+w/2, xyz[i,1]+h/2), 3, 3)
+        p.fillRect(80, h+6, w-160, 10, grad)
+        p.setPen(QColor(COLORS["text"]))
+        p.drawText(80, h+36, f"{low:.5g}")
+        p.drawText(w-150, h+36, f"{high:.5g}")
+        p.end()
+
+
+def fields(record):
+    spec = record["scenario"]["request"]
+    studies = record["scenario"]["studies"]
+    if "part" in studies:
+        data = studies["part"]
+        xyz = np.array(data["xyz_mm"])
+        if "temperature_C" in data:
+            yield "Nodal temperature · °C", (xyz, np.array(data["temperature_C"]), None)
+        if "displacement_mm" in data:
+            shift = np.array(data["displacement_mm"])
+            yield "Nodal displacement · mm", (xyz, np.linalg.norm(shift, axis=1), shift)
+            yield "Element peak stress · MPa", (np.array(data["element_center_mm"]),
+                                                 np.array(data["element_peak_MPa"]), None)
+    if "flow" in studies:
+        f = studies["flow"]
+        axes = [a+(np.arange(n)+.5)*(b-a)/n for a,b,n in zip(
+            f["min_mm"], f["max_mm"], spec["flow"]["cells"])]
+        points = np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
+        yield "Flow speed · m/s", (points, np.linalg.norm(f["velocity_m_s"], axis=1), None)
+        yield "Kinematic pressure · m²/s²", (points, np.array(f["pressure_m2_s2"]), None)
+    if "magnetic" in studies:
+        yield "Flux density · T", (np.array(spec["magnetic"]["probes_mm"], dtype=float),
+                                   np.linalg.norm(studies["magnetic"]["B_T"], axis=1), None)
+
+
+class ScenarioResults(QDialog):
+    def __init__(self, owner, record):
+        super().__init__(owner)
+        self.resize(800, 620)
+        self.setWindowTitle("Scenario results")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Exploratory results   ·   "+record["gate"]["verdict"], objectName="heading"))
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        datasets = dict(fields(record))
+        if datasets:
+            tab = QWidget()
+            group = QVBoxLayout(tab)
+            row = QHBoxLayout()
+            group.addLayout(row)
+            choices = combo(row, list(datasets))
+            row.addStretch()
+            row.addWidget(QLabel("Deformation scale"))
+            scale = QSpinBox()
+            scale.setRange(0, 100000)
+            scale.setValue(1)
+            scale.setSuffix(" ×")
+            row.addWidget(scale)
+            plot = FieldView()
+            group.addWidget(plot)
+            group.addWidget(QLabel("Drag to rotate. Points show individual solver samples. Colors use the displayed range."))
+            def update():
+                plot.field = datasets[choices.currentText()]
+                plot.scale = scale.value()
+                scale.setEnabled(plot.field[2] is not None)
+                plot.update()
+            choices.currentTextChanged.connect(update)
+            scale.valueChanged.connect(update)
+            update()
+            self.tabs.addTab(tab, "Fields")
+        for title, data in (("Results", record["scenario"]["studies"]),
+                            ("Checks and limits", record["gate"]), ("Inputs", record["scenario"]["request"])):
+            text = QPlainTextEdit()
+            text.setReadOnly(True)
+            text.setPlainText(json.dumps(data, indent=2))
+            self.tabs.addTab(text, title)
+        if record["results"].get("frames"):
+            button(layout, "Replay motion", self.accept)
+        button(layout, "Close", self.reject)

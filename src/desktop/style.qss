@@ -68,3 +68,8 @@ QFrame#motion {border:1px solid $line; border-radius:6px}
 #program QTableWidget, #program QScrollArea {background:$base; border:1px solid $line; gridline-color:$line}
 #program QComboBox, #program QSpinBox, #program QDoubleSpinBox {min-width:0; background:$panel; border:1px solid $line; border-radius:3px; padding:3px}
 #program QComboBox:focus, #program QSpinBox:focus, #program QDoubleSpinBox:focus {border:1px solid $focus}
+#scenario QPlainTextEdit {background:$base; font-family:monospace; padding:6px; border:1px solid $line}
+#scenario QLineEdit {min-width:145px}
+QTabWidget QPlainTextEdit {background:$base; border:none; padding:8px}
+QDialog QSpinBox {background:$raised; color:$text; padding:5px}
+QDialog QPushButton:disabled {color:$muted}

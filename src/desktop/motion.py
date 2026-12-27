@@ -178,10 +178,34 @@ class MotionPanel(QFrame):
         self.show()
         w.controls()
 
+    def replay(self, record):
+        self.open()
+        self.owner.show_only(range(len(self.owner.items)))
+        self.replaying = True
+        self.indices = {p["id"]: i for i, p in enumerate(self.owner.view.parts)}
+        self.frames = record["results"]["frames"]
+        self.history = record["scenario"]["studies"].get("mechanism", {}).get("history", [])
+        self.last = len(self.frames)-1
+        self.slider.setMaximum(self.last)
+        self.slider.markers = [f["index"] for f in self.frames if f["hits"]]
+        self.jump.setEnabled(bool(self.slider.markers))
+        for widget in [*self.inputs, self.run, self.edit, self.quick]:
+            widget.hide()
+        self.description.setText("Scenario playback")
+        self.description.show()
+        self.verdict.setText("Combined gate · "+record["gate"]["verdict"])
+        self.export.setEnabled(True)
+        self.manifest = Path("manifests/runs")/(record["run_id"]+".json")
+        self.play.setEnabled(True)
+        self.slider.setEnabled(True)
+        self.show_frame()
+
     def leave(self):
         if self.process:
             return
         self.reset()
+        self.run.show()
+        self.edit.show()
         self.hide()
         self.owner.reports.setCurrentIndex(0)
         self.owner.show_only(self.original)
@@ -193,6 +217,8 @@ class MotionPanel(QFrame):
             view.redraw()
 
     def reset(self):
+        self.replaying = False
+        self.history = []
         self.pause()
         self.frames = []
         self.slider.markers.clear()
@@ -340,7 +366,7 @@ class MotionPanel(QFrame):
         self.follow = True
         index = self.slider.value()
         if index < self.slider.maximum():
-            dt = self.source.times[index+1] - self.source.times[index]
+            dt = self.frames[index+1]["time_s"] - self.frames[index]["time_s"]
             self.delay(max(1, round(float(dt)*1000/self.speed.currentData())))
         elif not self.process:
             self.pause()
@@ -387,7 +413,7 @@ class MotionPanel(QFrame):
         self.isolate.setEnabled(bool(obstacles))
         time = frame["time_s"]
         position = f"{time:.5g} s"
-        if not self.program:
+        if not self.program and not self.replaying:
             value = moving[self.part.currentIndex()][self.axis.currentIndex(), 3]
             position += f"  ·  {value:+.5g} mm"
         self.position.setText(position)
@@ -396,7 +422,9 @@ class MotionPanel(QFrame):
             if index == self.slider.markers[0]:
                 self.pause()
             names = ", ".join(dict.fromkeys(hit["parts"][1] for hit in frame["hits"]))
-            text = f"Overlap with {names} · Dashed bounds · Prescribed motion continues through solids"
+            text = f"Overlap with {names} · Dashed bounds"
+            if not self.history:
+                text += " · Prescribed motion continues through solids"
         elif frame["errors"]:
             text = "Intersection unresolved"
         else:
@@ -409,14 +437,20 @@ class MotionPanel(QFrame):
         self.summary.setToolTip("\n".join(details))
         report = [f"Frame {index}/{self.last}  ·  {position}"]
         report.extend(details or ["No overlap at this sample."])
-        for move in self.source.moves:
+        if self.history:
+            sample = self.history[index]
+            report.append(f"Joint coordinates (SI) {sample['q']}\nDrive effort {sample['drive']}")
+            for contact in sample["contacts"]:
+                report.append(f"{' + '.join(contact['parts'])} · normal force {contact['normal_N']:.5g} N")
+        for move in (() if self.replaying else self.source.moves):
             if move.start_s <= time <= float(move.end):
                 unit = "mm" if move.kind == "Translate" else "°"
                 amount = move.amount * (time-move.start_s)/move.duration_s
                 report.append(f"{move.part}  ·  {move.axis} {amount:+.5g} / {move.amount:+g} {unit}")
         if frame["possible_since_previous"]:
             report.append("Overlap between this sample and the previous one cannot be excluded.")
-        report.append("Dashed boxes show overlap bounds. No impact response or deformation calculated.")
+        report.append("MuJoCo soft contact · no deformation" if self.history else
+                      "Dashed boxes show overlap bounds. No impact response or deformation calculated.")
         self.details.setPlainText("\n\n".join(report))
 
     def focus(self):

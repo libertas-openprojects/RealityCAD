@@ -474,3 +474,79 @@ def test_program_menu_to_playback(tmp_path):
     p.close_btn.click()
     assert w.actions_by_id["program"].isEnabled()
     w.close()
+
+
+def test_scenario_desktop_combined_report_and_replay(tmp_path):
+    from build123d import Box, Pos, Compound
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtTest import QTest
+    from src.cad.kernel import save_step
+    from src.desktop.window import Window
+    from src.sim.program import Move, Program
+
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / "study.step"
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    w = Window()
+    w.show()
+
+    def wait():
+        for _ in range(1200):
+            QTest.qWait(50)
+            if not w.job:
+                return
+        pytest.fail("Desktop worker timed out")
+
+    w.load(path)
+    wait()
+    w.motion.saved[w.digest] = Program([Move("solid_1", "X", 4, 0, 1, 4)])
+
+    def configure():
+        dialog = app.activeModalWidget()
+        for key, value in dict(name="Test", source="Synthetic example", density_kg_m3="1000").items():
+            dialog.inputs[key].setText(value)
+        dialog.assign()
+        dialog.include()
+        dialog.accept()
+
+    QTimer.singleShot(0, configure)
+    w.actions_by_id["scenario"].trigger()
+    wait()
+    assert w.badge.text() == "FAIL", w.report.toPlainText()
+    assert "Simulation scenario" in w.report.toPlainText()
+    assert "Inspect the named pair" in w.details.toPlainText()
+    assert w.output["record"]["scenario"]["studies"]["materials"]["solid_1"]["mass_kg"] > 0
+    QTimer.singleShot(0, lambda: app.activeModalWidget().accept())
+    w.actions_by_id["scenarioResults"].trigger()
+    assert w.motion.replaying
+    w.motion.jump.click()
+    assert w.motion.slider.value() == 3
+    w.motion.close_btn.click()
+    assert w.badge.text() == "FAIL" and not w.motion.replaying
+    w.actions_by_id["motion"].trigger()
+    assert w.motion.run.isVisible()
+    w.close()
+
+
+def test_field_points_and_deformation():
+    from PySide6.QtWidgets import QApplication, QComboBox, QSpinBox
+    from src.desktop.scenario import ScenarioResults, fields
+
+    app = QApplication.instance() or QApplication([])
+    data = dict(xyz_mm=[[0, 0, 0], [1, 1, 1]], temperature_C=[10, 11],
+                displacement_mm=[[0, 0, 0], [.1, 0, 0]], element_peak_MPa=[1],
+                element_center_mm=[[0, 0, 0]])
+    record = dict(gate={"verdict": "REVIEW_REQUIRED"}, results={},
+                  scenario={"request": {}, "studies": {"part": data}})
+    assert len(dict(fields(record))) == 3
+    dialog = ScenarioResults(None, record)
+    dialog.show()
+    app.processEvents()
+    scale = dialog.findChild(QSpinBox)
+    assert not scale.isEnabled()
+    dialog.findChild(QComboBox).setCurrentIndex(1)
+    assert scale.isEnabled()
+    scale.setValue(20)
+    assert not dialog.grab().isNull()
+    dialog.close()

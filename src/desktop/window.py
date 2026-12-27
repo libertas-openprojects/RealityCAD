@@ -20,6 +20,7 @@ from .finder import Finder
 from .shortcuts import Bindings, ShortcutDialog
 from .measure import TOOLS
 from .motion import MotionPanel
+from .scenario import ScenarioEditor, ScenarioResults
 from .panes import Workspace
 from .theme import COLORS, SIZE, stylesheet, icon
 
@@ -54,6 +55,7 @@ class Window(QMainWindow):
         self.output = self.job = self.measuring = None
         self.compatible = False
         self.items = []
+        self.scenarios = {}
         self.actions_by_id = {}
         shell.header(self)
         self.space = Workspace()
@@ -146,6 +148,9 @@ class Window(QMainWindow):
         for key, symbol in zip(TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")):
             add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
         menu = self.menus.addMenu("Va&lidate")
+        add("scenario", "Simulation scenario…", "Settings", self.scenario, color="gold")
+        add("scenarioResults", "Scenario results…", "ChartColumn", self.scenario_results)
+        menu.addSeparator()
         add("program", "Motion program…", "ListChecks", self.motion.open_program, color="gold")
         add("motion", "Motion test…", "Move", self.motion.open, color="gold")
         add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
@@ -350,6 +355,9 @@ class Window(QMainWindow):
         self.show_only([self.view.selected])
 
     def focus_pair(self, url):
+        if url.path() == "scenario":
+            self.scenario_results()
+            return
         if url.path() == "details":
             self.phase("checks")
             self.split.setSizes([205, 400, 205])
@@ -376,12 +384,29 @@ class Window(QMainWindow):
             label = "OL-000-001   /   " + ("Machine assembly" if source == "baseline" else title(source))
         self.start("open", model, label)
 
+    def scenario(self):
+        dialog = ScenarioEditor(self)
+        if dialog.exec():
+            self.scenarios[self.digest] = dialog.doc
+            self.start("scenario", self.model, self.label)
+        dialog.deleteLater()
+
+    def scenario_results(self):
+        record = self.output["record"]
+        dialog = ScenarioResults(self, record)
+        if dialog.exec():
+            self.motion.replay(record)
+        dialog.deleteLater()
+
     def check(self):
         self.start("gate", self.model, self.label)
 
     def controls(self):
         editing = self.motion.isHidden()
         idle = self.job is None and editing
+        self.actions_by_id["scenario"].setEnabled(idle and bool(self.items))
+        self.actions_by_id["scenarioResults"].setEnabled(bool(idle and self.output and
+                                                              "scenario" in self.output["record"]))
         self.actions_by_id["program"].setEnabled(idle and len(self.items) > 1)
         self.actions_by_id["motion"].setEnabled(idle and len(self.items) > 1)
         self.examples.setEnabled(idle)
@@ -420,6 +445,11 @@ class Window(QMainWindow):
         if action == "measure":
             args = ["src.desktop.measure", model, self.measuring, json.dumps(self.picks), dest]
             self.mode("select")
+        elif action == "scenario":
+            spec = Path(self.work.name)/"scenario.json"
+            spec.write_text(json.dumps(self.scenarios[self.digest], allow_nan=False))
+            contract = "ol-000-001" if self.compatible else "generic"
+            args = ["src.desktop.scenario_job", model, contract, str(spec), dest]
         else:
             args = ["src.gui.worker", action, model, PROFILES[self.profile.currentIndex()], dest]
         self.job.start(sys.executable, ["-m", *args])
@@ -467,7 +497,7 @@ class Window(QMainWindow):
                 self.check()
                 return
             self.status("View only")
-            self.report.setPlainText("Outside the OL-000-001 assembly contract. No engineering checks ran.")
+            self.report.setPlainText("For general STEP checks choose Validate → Simulation scenario. No automatic checks ran.")
         else:
             self.output = result
             self.display(result["record"])
@@ -477,7 +507,10 @@ class Window(QMainWindow):
         gate = record["gate"]
         verdict = gate["verdict"]
         self.status(verdict.replace("_", " "), "good" if verdict == "PASS" else "bad")
-        html = f"<b>{escape(self.profile.currentText())}</b>"
+        label = self.output.get("profile", self.profile.currentText()) if self.output else self.profile.currentText()
+        html = f"<b>{escape(label)}</b>"
+        if "scenario" in record:
+            html += f'<p><a style="color:{COLORS["good"]}" href="scenario">Scenario results and playback</a></p>'
         for failure in gate["failures"]:
             html += f'<p style="color:{COLORS["bad"]}">{escape(str(failure))}</p>'
         for i, finding in enumerate(record.get("findings", [])):
@@ -497,6 +530,8 @@ class Window(QMainWindow):
         summary = html
         html += section("RUN DETAILS", "<br>".join(
             f"{title(k)} &nbsp; {v}" for k, v in record["counts"].items()))
+        for entry in gate.get("feedback", []):
+            html += section(escape(entry["cause"]), escape(entry["consequence"])+"<br>"+escape(entry["action"]))
         html += section("SKIPPED", "".join(
             f"<p><b>{escape(k)}</b> · {escape(str(v))}</p>" for k, v in gate["skipped"].items()))
         html += section("LIMITS", "".join(f"<p>{escape(str(v))}</p>" for v in gate["limits"]))
