@@ -80,28 +80,90 @@ Regenerate it after moving the checkout. The application requires a graphical
 Linux session on the machine running RealityCAD. A shell in a headless container
 alone cannot display the window.
 
-![RealityCAD Desktop showing the live reference gate](desktop.png)
+### Finder workspace
 
-- **Open STEP** (Ctrl+O) reads a trusted solid model. You can also launch
-  `./realitycad-desktop path/to/model.step`. Imported copies stay in
-  `build/gui/`. The built-in machine assembly opens by default.
-- Drag to orbit, right-drag to pan and scroll to zoom. **F** fits the visible
-  parts. **G** and **E** toggle the grid and edges. Select a part to inspect its
-  original STEP bounding dimensions and volume. Use **I** to isolate it,
-  **A** to restore everything and the tree checkboxes to control visibility.
-  Drag either dock by its title to rearrange it. **Panels** reopens closed docks.
-- **Examples → Cross module interference** opens a failing case. Follow the
-  link in the report to isolate the overlapping pair. Use **File → Save viewport**
-  for a PNG. The display mesh and visibility settings never enter gate decisions.
-- The geometry gate runs automatically on recognized OL-000-001 models.
-  Other solid models are view-only. The desktop app does not edit geometry.
-  Select a profile and press **Run gate** to recheck. The systems and FINAL
-  structural profiles use the same fixture inputs as the web viewer below.
-  FINAL requires the built-in reference and the staged CalculiX runtime.
-  Wait for an active worker to finish before closing the window.
-- Read **Skipped** and **Limits** in the report. **Export manifest** saves the
-  full gate result. A V&V note can also be saved when the worker produces one.
-  Local preview and gate records remain in `manifests/runs/`.
+![Native RealityCAD Desktop with the Measure submenu open](desktop.png)
+
+**Open a model.** The app starts with the built-in reference assembly.
+Use **File → Open STEP** (Ctrl+O) or `./realitycad-desktop path/to/model.step`
+for a trusted solid model. Imported copies stay in `build/gui/`. The geometry
+gate starts automatically on recognized OL-000-001 models. Other solid models
+support viewing and measurement. The desktop does not edit geometry.
+
+**Navigate.** Top, front, right and isometric panes share selection and part
+visibility. Drag in the shaded pane to orbit, drag in the other panes to pan,
+right-drag anywhere to pan and scroll to zoom. Use the expand icon on a pane
+to maximize or restore it. **4** restores all four. **F** fits the visible model
+in every pane. **G** toggles the visual grid, **E** toggles shaded edges.
+Projection outlines remain on. The grid is a visual aid and has no fixed mm scale.
+
+**Open Finder.** Right-click without dragging or press **Space** over a drawing.
+Choose a tile and click a command in its submenu. The menu shifts inward near
+window edges. Click outside it or press **Esc** to dismiss it.
+
+- Press **/** to search all commands. For example, type `measure dist`, then
+  press **Enter**. Use **↑** and **↓** to change the highlighted result.
+- **Alt** plus a tile letter selects its category. **Tab** cycles categories.
+  Use the shortcut shown on a command while outside the search field.
+  For example, **Alt+M** then **R** selects Radius.
+- Use the top-right chevron to collapse or restore the toolbar. Finder stays
+  available when the toolbar is hidden.
+
+**Use the phase rail.** Choose a numbered icon or use **Alt+1** through **Alt+6**.
+These are workspace shortcuts. They do not mark engineering work complete.
+
+| Phase | Action |
+|---|---|
+| 1 · Model | Show the current properties |
+| 2 · Assembly | Focus the component search |
+| 3 · Analysis | Choose the next gate profile |
+| 4 · Inspect | Show the measurement tools |
+| 5 · Validate | Open check details, skipped checks and limits |
+| 6 · Report | Expand the gate report and export controls |
+
+**Inspect.** Use the tree checkboxes to control visibility, **I** to isolate a
+selected component and **A** to restore everything. Resize the inspector sections
+by dragging their dividers. Reopen a closed dock with **View → Inspector**.
+**File → Save viewport** saves the current pane layout as a PNG.
+
+**Measure.** Choose a tool from Finder, the Inspect menu or the Measure tab.
+Distance uses two picked surface points. Angle uses their outward normals.
+Radius requires a cylindrical or spherical face. Area uses the entire picked
+face. Pick away from seams and edges. Press **Esc** to cancel. The display
+mesh identifies a part and the worker intersects the pick ray with its original
+STEP geometry. Point placement affects the result. Each measurement gets a
+separate manifest and leaves the engineering verdict unchanged.
+
+**Run a gate.** Select the profile and click **Run gate**. The systems and FINAL
+profiles use the same fixture inputs as the web viewer below. FINAL requires
+the built-in reference and [structural setup](#chamber-buckling-final-setup).
+Use **File → Examples → Cross module interference** and follow the failure link
+to isolate the overlapping pair. Visibility changes never enter gate decisions.
+Read **Skipped** and **Limits** under Checks. Export the manifest or save the V&V
+note when available. Run records stay under `manifests/runs/`. Wait for an
+active worker to finish before closing.
+
+### Adjust the desktop design
+
+Presentation lives in [src/desktop](../src/desktop/). The web viewer is separate.
+
+| Change | File |
+|---|---|
+| Colours, typography size, sidebar width, radial spacing and line weight | [theme.json](../src/desktop/theme.json) |
+| Qt widget appearance, hover and selected states | [style.qss](../src/desktop/style.qss) |
+| Toolbar order, Finder categories, submenu hints and phase order | [commands.py](../src/desktop/commands.py) |
+| Header, phase rail and inspector layout | [shell.py](../src/desktop/shell.py) |
+| Radial placement, search and keyboard behaviour | [finder.py](../src/desktop/finder.py) |
+| Pane layout and drawing | [panes.py](../src/desktop/panes.py) and [view.py](../src/desktop/view.py) |
+| Command handlers and worker orchestration | [window.py](../src/desktop/window.py) |
+
+Use **Window → Reload stylesheet** to preview QSS edits. Restart for changes
+to theme tokens, icons or Python. The stylesheet uses the named tokens from
+the JSON theme. For an existing command, move its ID in `commands.py` to change
+its placement. New commands bind once in `Window.bind_actions`. Keep tile keys
+unique across categories and command keys unique within their submenu.
+The bundled [Lucide icons](../src/desktop/icons.json) come from the web
+project's pinned Lucide package under its [license](../src/desktop/LICENSE-lucide).
 
 ### Minimal Debian Bookworm amd64 runtime
 
