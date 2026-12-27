@@ -67,3 +67,53 @@ def test_cancel_retains_incomplete_record(model, tmp_path):
     validate(record)
     assert record["gate"]["verdict"] == "ERROR"
     assert record["results"]["frames"] == frames
+
+
+def test_program_clock_composition_and_holds():
+    import numpy as np
+    from src.sim.program import Move, Program
+
+    source = Program([Move("a", "Z", 90, 0.3, 0.4, 2, "Rotate", (1, 0, 0)),
+                      Move("a", "X", 2, 0.1, 0.2, 2),
+                      Move("b", "Y", -4, 0.3, 0.8, 2)])
+    samples = list(Program.decode(source.encode()).samples())
+    assert [s.time_s for s in samples] == [0, .1, .2, .3, .5, .7, 1.1]
+    assert samples[2].poses["a"][0][3] == 1
+    assert samples[-2].nonlinear == {"a"}
+    assert not samples[-1].nonlinear
+    np.testing.assert_allclose(np.array(samples[-1].poses["a"])[:, 3], [1, 1, 0])
+    assert samples[-1].poses["b"][1][3] == -4
+
+
+def test_synchronized_head_on_collision(model, tmp_path):
+    from src.sim.program import Move, Program
+
+    source = Program([Move("solid_1", "X", 2, 0, 2, 2), Move("solid_2", "X", -2, 0, 2, 4)])
+    record = run(model, program=source.encode(), output=tmp_path)
+    assert record["counts"]["pairs"] == 5
+    assert [hit["frame"] for hit in record["findings"]] == [3, 4]
+    assert record["findings"][-1]["volume_mm3"] == pytest.approx(8)
+    assert record["results"]["frames"][3]["time_s"] == 1.5
+
+
+def test_rotation_about_world_pivot(model, tmp_path):
+    from src.sim.program import Move, Program
+
+    def turn(steps):
+        source = Program([Move("solid_2", "Z", 360, 0, 3, steps, "Rotate", (2, 0, 0))])
+        return run(model, program=source.encode(), output=tmp_path)
+
+    assert turn(1)["gate"]["verdict"] == "REVIEW_REQUIRED"
+    result = turn(2)
+    assert result["gate"]["verdict"] == "FAIL"
+    assert result["findings"][0]["volume_mm3"] == pytest.approx(8)
+    assert result["findings"][0]["min_mm"] == pytest.approx([-1, -1, -1])
+
+
+def test_reject_ambiguous_commands():
+    from src.sim.program import Move, Program
+
+    with pytest.raises(ValueError, match="Overlapping"):
+        Program([Move("a", "X", 1, 0, 1, 2), Move("a", "Z", 90, .5, 1, 2, "Rotate")])
+    with pytest.raises(ValueError, match="positive duration"):
+        Program([Move("a", "Y", 1, 0, 0, 2)])
