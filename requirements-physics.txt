@@ -1,0 +1,4 @@
+-c requirements.txt
+mujoco==3.3.7
+magpylib==5.2.1
+xraylib==4.2.0

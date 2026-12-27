@@ -1,0 +1,122 @@
+"""MuJoCo rigid bodies with exact rectangular collision geometry in SI units."""
+import xml.etree.ElementTree as ET
+import numpy as np
+
+from .study import python_solver, check_keys, number, vector, block, material
+from .program import Sample
+
+
+def values(v):
+    return " ".join(map(str, v))
+
+
+def mechanism(job, spec):
+    from src.gate.scenario import trajectories
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step")
+    mj = python_solver(job, "mujoco")
+    dt = number(spec["dt_s"], positive=True)
+    steps = spec["steps"]
+    if type(steps) is not int or steps < 1:
+        raise ValueError("Expected positive integer steps")
+    loss = spec.get("power_loss_step", steps+1)
+    if "power_loss_step" in spec and (type(loss) is not int or not 0 <= loss < steps):
+        raise ValueError("Power loss must occur before the final step")
+    root = ET.Element("mujoco")
+    ET.SubElement(root, "compiler", angle="radian")
+    option = ET.SubElement(root, "option", timestep=str(dt), gravity=values(vector(spec["gravity_m_s2"])))
+    ET.SubElement(option, "flag", filterparent="disable")
+    world = ET.SubElement(root, "worldbody")
+    drives = ET.SubElement(root, "actuator")
+    boxes = {name: block(part) for name, part in job.parts.items()}
+    centers = {n: (a+b)/2000 for n, (a, b) in boxes.items()}
+    bodies, motors = {}, {}
+    friction = number(spec["friction"])
+    if friction < 0:
+        raise ValueError("Negative friction")
+    for joint in spec["joints"]:
+        check_keys(joint, "part kind", "parent axis pivot_mm range damping effort per_amp")
+        name, kind = joint["part"], joint["kind"]
+        parent = joint.get("parent")
+        if name in bodies or name not in boxes or kind not in ("slide", "hinge", "fixed", "free"):
+            raise ValueError("Expected unique part and slide/hinge/free/fixed joint")
+        if (parent is not None and parent not in bodies) or (kind == "free" and parent):
+            raise ValueError("Declare the parent first. Free joints require the world frame.")
+        pos = centers[name] - (centers[parent] if parent else 0)
+        body = bodies[name] = ET.SubElement(bodies[parent] if parent else world, "body",
+                                           name=name, pos=values(pos))
+        if kind in ("fixed", "free"):
+            check_keys(joint, "part kind", "parent")
+            if kind == "free":
+                ET.SubElement(body, "freejoint")
+            continue
+        axis = np.eye(3)[["X", "Y", "Z"].index(joint["axis"])]
+        attrs = dict(name=name, type=kind, axis=values(axis), damping=str(number(joint.get("damping", 0))))
+        if kind == "hinge":
+            attrs["pos"] = values(np.array(vector(joint["pivot_mm"]))/1000-centers[name])
+        elif "pivot_mm" in joint:
+            raise ValueError("Slide joints do not rotate around pivots")
+        if "range" in joint:
+            low, high = map(number, joint["range"])
+            if not low <= 0 <= high or low >= high:
+                raise ValueError("Joint range must include the initial position")
+            attrs.update(limited="true", range=values([low, high]))
+        ET.SubElement(body, "joint", **attrs)
+        if "per_amp" in joint:
+            if "effort" in joint:
+                raise ValueError("Choose only one motor input")
+            current = job.record["scenario"]["studies"]["circuit"]["current_A"]
+            effort = current * number(joint["per_amp"])
+        else:
+            effort = number(joint.get("effort", 0))
+        motors[name] = effort
+        ET.SubElement(drives, "motor", name=name, joint=name)
+    if not bodies:
+        raise ValueError("Declare moving bodies")
+    for name, (a, b) in boxes.items():
+        attrs = dict(name=name, type="box", size=values((b-a)/2000), priority="1",
+                     friction=f"{friction} 0 0", condim="3")
+        if name in bodies:
+            attrs["density"] = str(material(job, name)["density_kg_m3"])
+        else:
+            attrs["pos"] = values(centers[name])
+        ET.SubElement(bodies.get(name, world), "geom", **attrs)
+    xml = ET.tostring(root, encoding="unicode")
+    model = mj.MjModel.from_xml_string(xml)
+    data = mj.MjData(model)
+    if not model.nv:
+        raise ValueError("No unconstrained degrees of freedom")
+    history = []
+    def samples():
+        for k in range(steps+1):
+            for name, effort in motors.items():
+                data.actuator(name).ctrl[0] = effort if k < loss else 0
+            mj.mj_forward(model, data)
+            if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():
+                raise RuntimeError("MuJoCo stability warning")
+            poses = {}
+            for name in bodies:
+                b = data.body(name)
+                rotation = b.xmat.reshape(3, 3)
+                offset = (b.xpos-rotation @ centers[name])*1000
+                poses[name] = np.column_stack((rotation, offset)).tolist()
+            contacts = []
+            for index, c in enumerate(data.contact):
+                force = np.zeros(6)
+                mj.mj_contactForce(model, data, index, force)
+                contacts.append(dict(parts=[model.geom(int(i)).name for i in c.geom],
+                                     normal_N=float(force[0]), friction_N=force[1:3].tolist(),
+                                     point_mm=(c.pos*1000).tolist()))
+            history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
+                                drive=data.ctrl.tolist(), contacts=contacts))
+            yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
+            if k < steps:
+                mj.mj_step(model, data)
+    job.gate["limits"].append("MuJoCo SI units, ideal effort motors, rectangular solids only. "
+                              "Soft contacts can penetrate. Every dynamic interval requires review. "
+                              "DC drive is one-way. No damage model.")
+    result = trajectories(job, samples())
+    result.update(history=history, model_xml=xml)
+    if loss < steps:
+        result["events"] = [dict(step=loss, time_s=loss*dt, cause="drive power lost",
+                                 effect="zero actuator input", affected=list(motors))]
+    return result

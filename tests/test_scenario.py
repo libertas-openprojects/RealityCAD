@@ -61,3 +61,33 @@ def test_part_fem(study):
     assert out["peak_von_mises_MPa"] == pytest.approx(1)
     for pt, temp in zip(out["xyz_mm"], out["temperature_C"], strict=True):
         assert temp == pytest.approx(20+10*pt[0], abs=1e-4)
+
+
+def test_motor_and_fault(study):
+    pytest.importorskip("mujoco")
+    from pathlib import Path
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional native runtime")
+    scenario = dict(materials={"solid_1": MATERIAL},
+        circuit=dict(voltage_V=4, resistors=[[1, 2, 1], [2, 0, 3]], limit_A=.8),
+        mechanism=dict(steps=12, dt_s=.0001, gravity_m_s2=[0, 0, 0], power_loss_step=4,
+                       joints=[dict(part="solid_1", kind="slide", axis="X", per_amp=.001)], friction=.3))
+    r = study(**scenario)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    studies = r["scenario"]["studies"]
+    assert studies["circuit"]["current_A"] == pytest.approx(1)
+    trace = studies["mechanism"]["history"]
+    assert trace[3]["drive"] == [.001] and trace[4]["drive"] == [0.]
+    assert trace[5]["velocity"][0] > 0
+    assert trace[-1]["velocity"] == trace[5]["velocity"]
+
+
+def test_dynamic_contact(study):
+    pytest.importorskip("mujoco")
+    r = study(materials={"solid_1": MATERIAL}, mechanism=dict(
+        steps=50, dt_s=.0005, gravity_m_s2=[0, 0, 0], friction=.4,
+        joints=[dict(part="solid_1", kind="slide", axis="X", effort=.0002)]))
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    history = r["scenario"]["studies"]["mechanism"]["history"]
+    assert any(c["normal_N"] > 0 for row in history for c in row["contacts"])
+    assert any(f["hits"] for f in r["results"]["frames"])

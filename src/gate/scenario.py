@@ -4,6 +4,8 @@ from math import isfinite
 
 from src.provenance.manifest import read_input
 from src.sim.part import part_study
+from src.sim.circuit import circuit
+from src.sim.mechanism import mechanism
 
 
 def load(job, path, design, digest):
@@ -16,6 +18,8 @@ def load(job, path, design, digest):
     unknown = doc.keys() - {"version", "model_sha256", "materials", "program", *ADAPTERS}
     if unknown or not doc.keys() & {"materials", "program", *ADAPTERS}:
         raise ValueError(f"Empty or unsupported study selection {sorted(unknown)}")
+    if "program" in doc and "mechanism" in doc:
+        raise ValueError("Choose prescribed or dynamic motion")
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
@@ -69,7 +73,8 @@ def prescribed(job, program):
 
 
 
-ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study}
+ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
+            "circuit": circuit, "mechanism": mechanism}
 
 
 def execute(job):
