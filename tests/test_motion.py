@@ -43,3 +43,27 @@ def test_invalidated_model(model, tmp_path):
     with pytest.raises(ValueError, match="changed"):
         run(model, "solid_1", "Z", 5, 2, expected_hash="old", output=tmp_path)
     assert json.loads(next(tmp_path.glob("*.json")).read_text())["gate"]["verdict"] == "ERROR"
+
+
+def test_unresolved_boolean_is_not_clear(model, tmp_path, monkeypatch):
+    from src.cad import interference
+
+    def broken(*args):
+        raise RuntimeError("Kernel failed")
+
+    monkeypatch.setattr(interference, "common", broken)
+    record = run(model, "solid_1", "X", 8, 2, output=tmp_path)
+    assert record["gate"]["verdict"] == "ERROR"
+    assert record["counts"]["frames"] == 3
+    assert record["results"]["frames"][1]["errors"][0]["error"]
+
+
+def test_cancel_retains_incomplete_record(model, tmp_path):
+    frames = []
+    with pytest.raises(InterruptedError):
+        run(model, "solid_1", "X", 8, 8, output=tmp_path, emit=frames.append,
+            cancelled=lambda: bool(frames))
+    record = json.loads(next(tmp_path.glob("*.json")).read_text())
+    validate(record)
+    assert record["gate"]["verdict"] == "ERROR"
+    assert record["results"]["frames"] == frames

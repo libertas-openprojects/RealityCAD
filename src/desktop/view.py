@@ -1,7 +1,7 @@
 """Orthographic display only. Pixel depth and picking never feed the engineering gate."""
 import numpy as np
 from numba import njit
-from PySide6.QtCore import Qt, QPointF, Signal
+from PySide6.QtCore import Qt, QPointF, QRectF, Signal
 from PySide6.QtGui import QImage, QPainter, QPen, QColor, QLinearGradient
 from PySide6.QtWidgets import QWidget
 
@@ -82,6 +82,7 @@ class View(QWidget):
         self.name = name
         self.shaded = name == "Isometric"
         self.visible = []
+        self.motion = None
         self.mode = "select"
         self.start = None
         self.parts = []
@@ -104,6 +105,7 @@ class View(QWidget):
         self.visible = source.visible
         if self.visible:
             self.points, self.faces, self.ids = source.points, source.faces, source.ids
+            self.slices = source.slices
         self.redraw()
 
     def set_visible(self, indices):
@@ -111,14 +113,24 @@ class View(QWidget):
         self.image = None
         if self.visible:
             points, faces, ids, offset = [], [], [], 0
+            self.slices = {}
             for i in self.visible:
                 xyz, tris = self.meshes[i]
+                self.slices[i] = slice(offset, offset+len(xyz))
                 points.append(xyz)
                 faces.append(tris+offset)
                 ids.append(np.full(len(tris), i))
                 offset += len(xyz)
             self.points, self.faces, self.ids = map(np.concatenate, (points, faces, ids))
         self.update()
+
+    def posed_points(self):
+        if not self.motion or self.motion[0] not in self.visible:
+            return self.points
+        moving, frame, _ = self.motion
+        points = self.points.copy()
+        points[self.slices[moving]] += frame["offset_mm"]
+        return points
 
     def basis(self):
         a, e = np.radians(self.angle)
@@ -130,9 +142,13 @@ class View(QWidget):
         self.angle = VIEWS[name]
         self.fit()
 
-    def fit(self):
+    def fit(self, *, travel=None):
         if self.parts and self.visible:
-            proj = self.points @ self.basis().T
+            points = self.posed_points()
+            if travel is not None:
+                part, offset = travel
+                points = np.vstack((points, self.points[self.slices[part]] + offset))
+            proj = points @ self.basis().T
             self.center = ((proj.min(0)+proj.max(0))/2) @ self.basis()
             self.extent = np.maximum(np.ptp(proj[:, :2], axis=0), 1e-8)
         self.zoom = 1.
@@ -185,7 +201,12 @@ class View(QWidget):
                 colors[:] = rgb("projection")
             if self.selected >= 0:
                 colors[self.selected] = rgb("selected")
-            xyz = (self.points - self.center) @ basis.T * scale
+            if self.motion:
+                moving, frame, obstacles = self.motion
+                colors[moving] = rgb("moving")
+                for i in obstacles:
+                    colors[i] = rgb("collision")
+            xyz = (self.posed_points() - self.center) @ basis.T * scale
             xyz[:, :2] += origin
             pixels, hits = raster(xyz*2, self.faces, self.ids, colors, w*2, h*2,
                                        self.edges or not self.shaded, self.shaded,
@@ -195,6 +216,16 @@ class View(QWidget):
                 w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         painter.drawImage(0, 0, self.image)
         painter.setRenderHint(QPainter.Antialiasing)
+        if self.motion:
+            # Project the exact overlap bounds, even if occluded in this view.
+            moving, frame, obstacles = self.motion
+            painter.setPen(QPen(QColor(COLORS["collision"]), 2, Qt.DashLine))
+            for hit, obstacle in zip(frame["hits"], obstacles):
+                if moving in self.visible and obstacle in self.visible:
+                    low, high = np.array(hit["min_mm"]), np.array(hit["max_mm"])
+                    center = origin + basis[:2] @ ((high+low)/2 - self.center) * scale
+                    half = np.maximum(5, np.abs(basis[:2]) @ (high-low) * scale/2)
+                    painter.drawRect(QRectF(QPointF(*(center-half)), QPointF(*(center+half))))
         size = SIZE["axis"]
         anchor = QPointF(size+12, h-size-12)
         for label, direction, color in zip("XYZ", basis[:2].T, [COLORS["axis"+k] for k in "XYZ"]):

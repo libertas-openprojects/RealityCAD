@@ -5,6 +5,7 @@
     "good":"#80f3ce", "bad":"#ff9b80", "gold":"#ffca4f", "violet":"#b296ff",
     "paper":"#f3f5fc", "paperBottom":"#e2e8f4", "grid":"#d6ddec", "minor":"#e5e9f3",
     "ink":"#121926", "projection":"#edf1fb", "selected":"#75baff",
+    "moving":"#f5a623", "collision":"#e5384d",
     "ll":"#4feadc", "rie":"#acbdff", "ma":"#ffcb59", "metal":"#c3ccdf",
     "axisX":"#ed343f", "axisY":"#159537", "axisZ":"#136ae2"
   },

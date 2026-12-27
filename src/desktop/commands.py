@@ -7,7 +7,7 @@ GROUPS = (
     ("Zoom", "ZoomIn", "Z", (("zoomIn", "I"), ("zoomOut", "O"), ("fit", "F"))),
     ("Display", "Layers", "L", (("grid", "G"), ("edges", "E"), ("inspector", "I"), ("toolbar", "T"))),
     ("Views", "Grid2X2", "V", (("quad", "Q"), ("top", "T"), ("front", "F"), ("right", "R"), ("iso", "I"))),
-    ("Validate", "ClipboardCheck", "C", (("checks", "C"), ("gate", "G"), ("export", "E"), ("note", "V"))),
+    ("Validate", "ClipboardCheck", "C", (("motion", "M"), ("checks", "C"), ("gate", "G"), ("export", "E"), ("note", "V"))),
     ("Selection", "MousePointer2", "S", (("select", "S"), ("find", "F"), ("isolate", "I"), ("all", "A"))),
 )
 

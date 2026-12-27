@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QPainter, QPen, QColor
 from PySide6.QtWidgets import (QComboBox, QDockWidget, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QMenuBar, QPushButton, QSplitter, QTabWidget,
+                               QLineEdit, QMenuBar, QStackedWidget, QPushButton, QSplitter, QTabWidget,
                                QTextBrowser, QToolBar, QToolButton, QTreeWidget,
                                QVBoxLayout, QWidget)
 
@@ -171,7 +171,14 @@ def inspector(w):
                                   (w.measure_panel, "Ruler", "Measure")):
         w.tabs.addTab(widget, icon(symbol), label)
     split.addWidget(w.tabs)
-    gate = panel()
+    reports = w.reports = QStackedWidget()
+    split.addWidget(reports)
+    static = QFrame(objectName="panel")
+    reports.addWidget(static)
+    reports.addWidget(w.motion.results)
+    gate = QVBoxLayout(static)
+    gate.setContentsMargins(7, 5, 7, 6)
+    gate.setSpacing(4)
     heading = QHBoxLayout()
     heading.addWidget(QLabel("Gate report", objectName="heading"), 1)
     w.badge = QLabel(objectName="badge")

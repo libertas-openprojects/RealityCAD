@@ -58,3 +58,9 @@ QTreeWidget::indicator:unchecked {background:$base}
 #shortcuts QTreeWidget::item {height:29px; padding-left:6px}
 #shortcuts QKeySequenceEdit:focus {border:1px solid $focus; border-radius:4px}
 #shortcutError {color:$bad}
+QFrame#motion {border:1px solid $line; border-radius:6px}
+#motion QComboBox {min-width:52px; padding:5px}
+#motion QSpinBox, #motion QDoubleSpinBox {background:$base; border:1px solid $line; padding:5px; border-radius:4px}
+#motion QSlider::groove:horizontal {height:4px; background:$line}
+#motion QSlider::sub-page:horizontal {background:$focus}
+#motion QSlider::handle:horizontal {background:$text; width:14px; margin:-5px 0; border-radius:7px}

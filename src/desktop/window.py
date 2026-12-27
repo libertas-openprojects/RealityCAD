@@ -11,7 +11,7 @@ from uuid import uuid4
 import numpy as np
 from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QUrl
 from PySide6.QtGui import QAction, QCursor, QTextDocument
-from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QWidget
+from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from src.gui.worker import VARIANTS, PROFILES
 from . import shell
@@ -19,6 +19,7 @@ from .commands import GROUPS, PHASES
 from .finder import Finder
 from .shortcuts import Bindings, ShortcutDialog
 from .measure import TOOLS
+from .motion import MotionPanel
 from .panes import Workspace
 from .theme import COLORS, SIZE, stylesheet, icon
 
@@ -61,7 +62,12 @@ class Window(QMainWindow):
         layout = shell.row(body, 3, SIZE["gutter"])
         self.rail = shell.Rail(self)
         layout.addWidget(self.rail)
-        layout.addWidget(self.space, 1)
+        center = QVBoxLayout()
+        center.setSpacing(SIZE["gutter"])
+        center.addWidget(self.space, 1)
+        self.motion = MotionPanel(self)
+        center.addWidget(self.motion)
+        layout.addLayout(center, 1)
         self.setCentralWidget(body)
         self.bind_actions()
         shell.toolbar(self)
@@ -140,6 +146,7 @@ class Window(QMainWindow):
         for key, symbol in zip(TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")):
             add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
         menu = self.menus.addMenu("Va&lidate")
+        add("motion", "Motion test…", "Move", self.motion.open, color="gold")
         add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
         add("checks", "Check details", "ClipboardCheck", lambda: self.phase("checks"), color="good")
         add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase("profile"))
@@ -372,7 +379,9 @@ class Window(QMainWindow):
         self.start("gate", self.model, self.label)
 
     def controls(self):
-        idle = self.job is None
+        editing = self.motion.isHidden()
+        idle = self.job is None and editing
+        self.actions_by_id["motion"].setEnabled(idle and len(self.items) > 1)
         self.examples.setEnabled(idle)
         for action in self.examples.actions():
             action.setEnabled(idle)
@@ -381,8 +390,8 @@ class Window(QMainWindow):
         self.profile.setEnabled(idle and self.compatible)
         self.save.setEnabled(bool(self.output))
         self.note.setVisible(bool(self.output and self.output["note"]))
-        for key, enabled in dict(baseline=idle, gate=self.run.isEnabled(), export=bool(self.output),
-                                 note=bool(self.output and self.output["note"])).items():
+        for key, enabled in dict(baseline=idle, gate=self.run.isEnabled(), export=editing and bool(self.output),
+                                 note=editing and bool(self.output and self.output["note"])).items():
             self.actions_by_id[key].setEnabled(enabled)
         for key in TOOLS:
             self.actions_by_id[key].setEnabled(idle and bool(self.items))
@@ -445,6 +454,7 @@ class Window(QMainWindow):
         if action == "open":
             self.model, self.label = model, label
             self.setWindowTitle(f"{label}   —   RealityCAD")
+            self.digest = result["sha256"]
             self.compatible = result["compatible"]
             self.profile.setCurrentIndex(0)
             self.profile.model().item(2).setEnabled(model == "baseline")

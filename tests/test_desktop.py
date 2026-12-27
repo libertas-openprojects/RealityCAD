@@ -305,3 +305,70 @@ def test_finder_shortcut_scopes_and_reset():
     assert reopened.bindings.current == reopened.bindings.defaults
     assert "default shortcuts" in reopened.statusBar().currentMessage()
     reopened.close()
+
+
+def test_motion_playback(tmp_path, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QFileDialog
+    from src.provenance.manifest import validate
+    from build123d import Box, Pos, Compound
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtTest import QTest
+    from src.cad.kernel import save_step
+    from src.desktop.window import Window
+
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / "linear.step"
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    window = Window()
+    window.show()
+
+    def wait():
+        for _ in range(1200):
+            QTest.qWait(50)
+            if not window.job:
+                return
+        pytest.fail("Desktop worker timed out")
+
+    window.load(path)
+    wait()
+    window.show_only([0])
+    window.actions_by_id["motion"].trigger()
+    panel = window.motion
+    assert panel.isVisible()
+    assert not window.actions_by_id["distance"].isEnabled()
+    panel.travel.setValue(8)
+    panel.steps.setValue(8)
+    panel.run.click()
+    wait()
+    assert panel.result["verdict"] == "FAIL"
+    assert panel.results.isVisible() and not window.report.isVisible()
+    out = tmp_path / "study.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(out), ""))
+    panel.export.click()
+    saved = json.loads(out.read_text())
+    validate(saved)
+    assert saved["results"]["frames"] == panel.frames
+    assert panel.slider.markers == [3, 4, 5]
+    for _ in range(80):
+        if not panel.timer.isActive():
+            break
+        QTest.qWait(50)
+    assert panel.slider.value() == 3
+    panel.next.click()
+    for view in window.space.views.values():
+        np.testing.assert_allclose(view.posed_points()[view.slices[0]],
+                                   view.points[view.slices[0]] + [4, 0, 0])
+        assert view.motion[2] == [1]
+    panel.isolate.click()
+    assert window.view.visible == [0, 1]
+    panel.back.click()
+    panel.seek(8)
+    panel.jump.click()
+    assert panel.slider.value() == 3
+    panel.close_btn.click()
+    assert window.view.visible == [0]
+    assert window.view.motion is None
+    assert window.report.isVisible()
+    assert window.actions_by_id["distance"].isEnabled()
+    window.close()
