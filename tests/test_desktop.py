@@ -68,3 +68,28 @@ def test_desktop_workflow(tmp_path, monkeypatch):
     validate(record)
     assert record["gate"]["verdict"] == "FAIL"
     window.close()
+
+
+def test_workspace_shared_geometry_and_projection():
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QPoint
+    from src.desktop.panes import Workspace
+
+    app = QApplication.instance() or QApplication([])
+    workspace = Workspace()
+    workspace.resize(960, 600)
+    workspace.load([dict(id="test", xyz=[0, 0, 0, 10, 0, 0, 0, 10, 0], indices=[0, 1, 2])])
+    workspace.show()
+    app.processEvents()
+    top = workspace.views["Top"]
+    assert top.points is workspace.iso.points
+    assert np.allclose(top.ray(QPoint(10, 10))[1], [0, 0, -1])
+    workspace.select(0)
+    assert all(v.selected == 0 for v in workspace.views.values())
+    workspace.buttons["Top"].click()
+    assert top.isVisible() and not workspace.iso.isVisible()
+    workspace.buttons["Top"].click()
+    assert all(v.isVisible() for v in workspace.views.values())
+    workspace.set_visible([])
+    assert all(not v.visible for v in workspace.views.values())
+    workspace.close()

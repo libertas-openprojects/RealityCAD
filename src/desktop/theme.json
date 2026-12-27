@@ -1,0 +1,15 @@
+{
+  "colors": {
+    "base":"#0b1018", "panel":"#151b24", "raised":"#212832", "line":"#363f4d",
+    "text":"#f2f5fc", "muted":"#aab7ca", "accent":"#075dea", "focus":"#4d9aff",
+    "good":"#80f3ce", "bad":"#ff9b80", "gold":"#ffca4f", "violet":"#b296ff",
+    "paper":"#f3f5fc", "paperBottom":"#e2e8f4", "grid":"#d6ddec", "minor":"#e5e9f3",
+    "ink":"#121926", "projection":"#edf1fb", "selected":"#75baff",
+    "ll":"#4feadc", "rie":"#acbdff", "ma":"#ffcb59", "metal":"#c3ccdf",
+    "axisX":"#ed343f", "axisY":"#159537", "axisZ":"#136ae2"
+  },
+  "sizes": {
+    "font":13, "tool":21, "rail":92, "phaseHeight":76, "inspector":338,
+    "tile":60, "radius":102, "flyout":260, "gutter":5, "axis":26
+  }
+}

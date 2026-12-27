@@ -5,9 +5,11 @@ from PySide6.QtCore import Qt, QPointF, Signal
 from PySide6.QtGui import QImage, QPainter, QPen, QColor, QLinearGradient
 from PySide6.QtWidgets import QWidget
 
+from .theme import COLORS, SIZE
+
 
 @njit(cache=True)
-def raster(points, faces, ids, colors, width, height, edges):
+def raster(points, faces, ids, colors, width, height, edges, shaded=True, ink=0xff121926):
     """Keep the closest triangle and its part ID at each display sample."""
     depth = np.full((height, width), -np.inf)
     pick = np.full((height, width), -1, np.int32)
@@ -23,6 +25,8 @@ def raster(points, faces, ids, colors, width, height, edges):
         normals[i] = np.array([nx, ny, nz]) / np.sqrt(nx*nx + ny*ny + nz*nz)
         light = (0.25*nx + 0.6*ny + 0.76*nz) / np.sqrt(nx*nx + ny*ny + nz*nz)
         shade = 0.73 + 0.33 * (light if nz > 0 else -light)
+        if not shaded:
+            shade = 1.0
         r, g, blue = colors[ids[i]]
         color = (0xff000000 | min(255, int(r*shade)) << 16 |
                  min(255, int(g*shade)) << 8 | min(255, int(blue*shade)))
@@ -50,36 +54,54 @@ def raster(points, faces, ids, colors, width, height, edges):
                         continue
                     if (pick[y, x] != pick[y+dy, x+dx] or depth[y, x]-depth[y+dy, x+dx] > 8
                             or abs(np.dot(normals[f], normals[g])) < .85):
-                        pixels[y, x] = 0xff293a50
+                        pixels[y, x] = ink
                         break
     return pixels, pick
 
 
-PALETTE = dict(ll=(93, 220, 207), rie=(159, 189, 255), ma=(255, 195, 106))
+def rgb(key):
+    return QColor(COLORS[key]).getRgb()[:3]
+
+
 VIEWS = {"Isometric": (30, 28), "Top": (0, 90), "Front": (0, 0), "Right": (90, 0)}
 
 
 class View(QWidget):
     picked = Signal(int)
 
-    def __init__(self):
+    finder = Signal(object)
+    activated = Signal(object)
+    hit = Signal(int, object)
+
+    def __init__(self, name="Isometric"):
         super().__init__()
-        self.setMinimumSize(260, 240)
+        self.setMinimumSize(140, 110)
+        self.name = name
+        self.shaded = name == "Isometric"
+        self.visible = []
+        self.mode = "select"
+        self.start = None
         self.parts = []
         self.selected = -1
         self.grid = self.edges = True
         self.image = None
-        self.angle = VIEWS["Isometric"]
+        self.angle = VIEWS[name]
         self.pan = np.zeros(2)
         self.zoom = 1.
 
-    def load(self, parts):
+    def load(self, parts, meshes=None):
         self.parts = parts
         self.selected = -1
-        self.meshes = [(np.array(p["xyz"]).reshape(-1, 3),
+        self.meshes = meshes or [(np.array(p["xyz"]).reshape(-1, 3),
                         np.array(p["indices"]).reshape(-1, 3)) for p in parts]
         self.set_visible(range(len(parts)))
-        self.orient("Isometric")
+        self.orient(self.name)
+
+    def share_geometry(self, source):
+        self.visible = source.visible
+        if self.visible:
+            self.points, self.faces, self.ids = source.points, source.faces, source.ids
+        self.redraw()
 
     def set_visible(self, indices):
         self.visible = list(indices)
@@ -125,72 +147,111 @@ class View(QWidget):
         w, h = self.width(), self.height()
         painter = QPainter(self)
         bg = QLinearGradient(0, 0, 0, h)
-        bg.setColorAt(0, QColor("#172439"))
-        bg.setColorAt(1, QColor("#354861"))
+        bg.setColorAt(0, QColor(COLORS["paper"]))
+        bg.setColorAt(1, QColor(COLORS["paperBottom"]))
         painter.fillRect(self.rect(), bg)
         if not self.parts or not self.visible:
-            painter.setPen(QColor("#aebdd0"))
+            painter.setPen(QColor(COLORS["ink"]))
             painter.drawText(self.rect(), Qt.AlignCenter, "All parts hidden" if self.parts else "RealityCAD")
             painter.end()
             return
         basis = self.basis()
         origin = np.array([w/2, h/2]) + self.pan
-        scale = .86 * self.zoom * min(np.array([w, h])/self.extent)
+        scale = self.scale()
         if self.grid:
-            painter.setPen(QColor("#35465d"))
-            step = 10**np.round(np.log10(42/scale))
-            radius = int(np.hypot(w, h)/(scale*step))+2
-            # A visual workplane through the lowest visible point.
-            plane = self.points[:, 2].min() - self.center[2]
-            for i in range(-radius, radius+1):
-                for axis in (0, 1):
-                    line = np.array([[i*step, -radius*step, plane], [i*step, radius*step, plane]])
-                    if axis:
-                        line[:, [0, 1]] = line[:, [1, 0]]
-                    p, q = (line @ basis[:2].T) * scale + origin
-                    painter.drawLine(QPointF(*p), QPointF(*q))
+            painter.setRenderHint(QPainter.Antialiasing)
+            # Visual reference grid, independent of geometry and measurement.
+            for spacing, token in ((10, "minor"), (50, "grid")):
+                painter.setPen(QPen(QColor(COLORS[token]), .8))
+                if self.shaded:
+                    if spacing == 10:
+                        continue
+                    for slope in (-.5, .5):
+                        shift = (origin[1] - slope*origin[0]) % spacing
+                        for y in range(-w, h+w, spacing):
+                            painter.drawLine(QPointF(0, y+shift), QPointF(w, y+shift+slope*w))
+                else:
+                    for x in range(int(origin[0]) % spacing, w, spacing):
+                        painter.drawLine(x, 0, x, h)
+                    for y in range(int(origin[1]) % spacing, h, spacing):
+                        painter.drawLine(0, y, w, y)
         if self.image is None:
-            colors = np.array([PALETTE.get(p["id"].split("_")[0], (194, 212, 233))
-                               for p in self.parts])
+            colors = np.array([rgb(key if key in ("ll", "rie", "ma") else "metal")
+                               for key in (p["id"].split("_")[0] for p in self.parts)])
+            if not self.shaded:
+                colors[:] = rgb("projection")
             if self.selected >= 0:
-                colors[self.selected] = (255, 115, 91)
+                colors[self.selected] = rgb("selected")
             xyz = (self.points - self.center) @ basis.T * scale
             xyz[:, :2] += origin
-            pixels, hits = raster(xyz*2, self.faces, self.ids, colors, w*2, h*2, self.edges)
+            pixels, hits = raster(xyz*2, self.faces, self.ids, colors, w*2, h*2,
+                                       self.edges or not self.shaded, self.shaded,
+                                       QColor(COLORS["ink"]).rgba())
             self.pick = hits[1::2, 1::2].copy()
             self.image = QImage(pixels.data, w*2, h*2, QImage.Format_ARGB32).scaled(
                 w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         painter.drawImage(0, 0, self.image)
         painter.setRenderHint(QPainter.Antialiasing)
-        anchor = QPointF(58, h-58)
-        for label, direction, color in zip("XYZ", basis[:2].T, ["#ff887b", "#70efc0", "#78bcff"]):
+        size = SIZE["axis"]
+        anchor = QPointF(size+18, h-size-18)
+        for label, direction, color in zip("XYZ", basis[:2].T, [COLORS["axis"+k] for k in "XYZ"]):
             if np.linalg.norm(direction) > .05:
                 painter.setPen(QPen(QColor(color), 2))
-                painter.drawLine(anchor, anchor+QPointF(*(direction*30)))
-                painter.drawText(anchor+QPointF(*(direction*42))+QPointF(-4, 4), label)
+                painter.drawLine(anchor, anchor+QPointF(*(direction*size)))
+                painter.drawText(anchor+QPointF(*(direction*(size+10)))+QPointF(-4, 4), label)
         painter.end()
 
+    def scale(self):
+        return .84 * self.zoom * min(np.array([self.width(), self.height()])/self.extent)
+
+    def ray(self, pos):
+        """Unproject the pixel onto an axis starting in front of the entire model."""
+        offset = np.array([pos.x()+.5-self.width()/2, pos.y()+.5-self.height()/2])
+        right, down, toward = self.basis()
+        x, y = (offset-self.pan)/self.scale()
+        front = np.max((self.points-self.center) @ toward) + 1.
+        return [(self.center+x*right+y*down+front*toward).tolist(), (-toward).tolist()]
+
     def mousePressEvent(self, e):
+        self.activated.emit(self)
         self.start = e.position()
         self.initial = self.angle, self.pan.copy()
 
     def mouseMoveEvent(self, e):
+        if self.start is None:
+            return
         delta = e.position()-self.start
+        if delta.manhattanLength() < 4:
+            return
         (a, b), pan = self.initial
-        if e.buttons() & Qt.LeftButton:
+        if self.shaded and e.buttons() & Qt.LeftButton and self.mode != "pan":
             self.angle = ((a-delta.x()*.4) % 360, np.clip(b+delta.y()*.4, -90, 90))
         else:
             self.pan = pan + [delta.x(), delta.y()]
         self.redraw()
 
     def mouseReleaseEvent(self, e):
-        if (e.button() == Qt.LeftButton and self.image is not None
-                and (e.position()-self.start).manhattanLength() < 4 and self.rect().contains(e.position().toPoint())):
-            self.picked.emit(int(self.pick[e.position().toPoint().y(), e.position().toPoint().x()]))
+        start, self.start = self.start, None
+        if start is None or (e.position()-start).manhattanLength() >= 4:
+            return
+        if e.button() == Qt.RightButton:
+            self.finder.emit(e.globalPosition().toPoint())
+            return
+        pos = e.position().toPoint()
+        if e.button() == Qt.LeftButton and self.image is not None and self.rect().contains(pos):
+            i = int(self.pick[pos.y(), pos.x()])
+            self.picked.emit(i)
+            if i >= 0:
+                self.hit.emit(i, self.ray(pos))
 
-    def wheelEvent(self, e):
-        zoom = np.clip(self.zoom * 1.18**(e.angleDelta().y()/120), .03, 100)
-        offset = np.array([e.position().x()-self.width()/2, e.position().y()-self.height()/2])
+    def magnify(self, factor, offset=None):
+        zoom = np.clip(self.zoom * factor, .03, 100)
+        offset = np.zeros(2) if offset is None else offset
         self.pan = offset + (self.pan-offset)*zoom/self.zoom
         self.zoom = zoom
         self.redraw()
+
+    def wheelEvent(self, e):
+        self.activated.emit(self)
+        offset = np.array([e.position().x()-self.width()/2, e.position().y()-self.height()/2])
+        self.magnify(1.18**(e.angleDelta().y()/120), offset)
