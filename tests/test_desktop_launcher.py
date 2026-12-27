@@ -73,3 +73,16 @@ chmod +x "$3/bin/python"
     assert failed.returncode != 0
     assert "--no-index" not in failed.stdout
     assert old.read_text() == "#!/bin/sh\nexit 1\n"
+
+
+def test_final_setup_and_check_use_same_worker(monkeypatch):
+    from src.desktop.__main__ import check_final
+    from src.gui import bookworm
+
+    calls = []
+    monkeypatch.setattr(bookworm, "needs_worker", lambda: True)
+    monkeypatch.setattr(bookworm, "setup", lambda: calls.append("setup"))
+    monkeypatch.setattr(bookworm, "invoke", lambda: calls.append("verify"))
+    check_final(setup=True)
+    check_final()
+    assert calls == ["setup", "verify"]

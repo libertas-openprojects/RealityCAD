@@ -34,16 +34,38 @@ If the desktop reports a missing `gmsh` module, close the app and run
 and installs the pinned Gmsh wheel offline into the same environment as the
 desktop worker. Restart the app after setup.
 
-Use `./realitycad-desktop --check` to repeat the dependency checks without
-installing anything. Both commands check desktop imports, solver asset hashes,
-Gmsh, the CalculiX version and host glibc. They do not open a window or run a
-simulation. A FINAL check failure returns a nonzero status. If the desktop
-imports passed, you can still launch the other profiles separately.
-
 The [pinned solver runtime](../src/sim/calculix/toolchain.json) requires
-Debian Bookworm amd64 with glibc 2.36. If the detected glibc differs, use
-the supported environment for [structural verification](#m2-structural-verification).
-Installing a Python package cannot change the host glibc.
+Debian Bookworm amd64 with glibc 2.36. The desktop can stay on a different
+host glibc. On such a host, install a local Podman or Docker engine and run
+the following once after setting up the desktop environment.
+
+```bash
+./realitycad-desktop --setup-final
+./realitycad-desktop
+```
+
+**Setup** uses Podman when available, otherwise Docker. Run it as the same
+user who launches the GUI. A local engine with access to the project directory
+and network access for the initial image build are required. The build uses
+the [Bookworm recipe](../src/gui/Bookworm.Dockerfile), Python requirements and
+verified Gmsh wheel. It leaves the host glibc and staged solver files untouched.
+Run setup again if the recipe, requirements or solver inventory changes.
+
+**Verification** with `./realitycad-desktop --check` checks the desktop imports
+and the selected execution environment's solver hashes and versions. Neither
+setup nor verification runs a simulation. On a compatible host the launcher
+verifies the existing local toolchain directly. A failed FINAL check returns
+a nonzero status. If the desktop imports passed, you can still launch the
+other profiles separately.
+
+**Running FINAL** on a different glibc starts a network-disabled worker for
+the built-in chamber case. Only this profile uses the worker. It receives
+read-only copies of project source, fixtures and the staged M2 inventory
+and reruns the same checks as [local verification](#m2-structural-verification).
+Each dispatch writes its own status manifest and a private output directory
+under `manifests/runs/`. The gate record, V&V note and solver outputs live
+inside that directory. The GUI displays the engineering verdict from the
+worker. A successful dispatch alone says nothing about the engineering verdict.
 
 ### Desktop launch options
 
