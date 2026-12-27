@@ -25,6 +25,22 @@ def resolve_model(key):
     raise ValueError("Unknown example")
 
 
+def read_parts(path):
+    from src.cad.kernel import load_step
+    from src.cad.assembly import identify
+    from src.gate.contracts import ol_000_001 as ol
+    shape = load_step(path)
+    compatible = True
+    try:
+        parts = identify(shape.children, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL)
+    except ValueError:
+        compatible = False
+        parts = {f"solid_{n}": s for n, s in enumerate(shape.solids(), 1)}
+    if not parts:
+        raise ValueError("No solid bodies in STEP")
+    return parts, compatible
+
+
 def preview(path, output=RUNS):
     with Run(output, path) as job:
         job.gate["limits"].append("Display triangles only. No engineering or safety decision.")
@@ -32,18 +48,7 @@ def preview(path, output=RUNS):
         job.record["design_version"] = path.stem
         job.fingerprint(path)
         with job.stage("STEP preview"):
-            from src.cad.kernel import load_step
-            from src.cad.assembly import identify
-            from src.gate.contracts import ol_000_001 as ol
-            shape = load_step(path)
-            compatible = True
-            try:
-                parts = identify(shape.children, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL)
-            except ValueError:
-                compatible = False
-                parts = {f"solid_{n}": s for n, s in enumerate(shape.solids(), 1)}
-            if not parts:
-                raise ValueError("No solid bodies in STEP")
+            parts, compatible = read_parts(path)
             meshes = []
             for name, part in parts.items():
                 bounds = part.bounding_box()
