@@ -32,6 +32,14 @@ if [ ! -x "$python" ] || [ ! -f "$venv/pyvenv.cfg" ]; then
 fi
 export TMPDIR="$root/.venv/tmp"
 mkdir -p "$TMPDIR"
+case "${1:-}" in
+    --setup-physics)
+        "$python" -m pip install -r requirements-physics.txt
+        exec "$python" scripts/stage_physics.py ;;
+    --setup-transport)
+        "$python" -m pip install -r requirements-transport.txt
+        exec "$python" scripts/stage_transport.py ;;
+esac
 if [ "${1:-}" = --setup ]; then
     "$python" -m pip install -r requirements-desktop.txt
     # The FINAL worker runs under this interpreter, even in a nested desktop venv.

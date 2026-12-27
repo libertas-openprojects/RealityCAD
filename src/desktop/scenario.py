@@ -65,7 +65,7 @@ class ScenarioEditor(QDialog):
         left.addSpacing(10)
         left.addWidget(QLabel("Add a study with editable example values"))
         self.kind = combo(left, ["Pressure and heat", "DC circuit", "Driven joint", "Magnetic loop",
-                                 "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence"])
+                                 "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -150,6 +150,8 @@ class ScenarioEditor(QDialog):
             ("flow", dict(part=part, cells=[8, 8, 8], dt_s=.001, steps=10,
                           viscosity_m2_s=1e-6, lid_m_s=.001)),
             ("transmission", dict(part=part, axis="X", energy_keV=50, compound="Al")),
+            ("transport", dict(part=part, axis="X", nist="G4_Al", energy_keV=20,
+                               events=1000, seed=123, cut_mm=.01)),
             ("fracture", dict(part=part, width_axis="Y", half_crack_mm=.1, C=1e-10, m=3,
                               critical_MPa_sqrt_mm=1000, loads=[[0, 10, 100]], source="")),
             ("recipe", dict(id="", conditions={"setting": 1}, metric="", unit="", bounds=[0, 1],

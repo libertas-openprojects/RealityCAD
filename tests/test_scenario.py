@@ -157,3 +157,16 @@ def test_growth(study):
         else:
             assert r["gate"]["verdict"] == "REVIEW_REQUIRED"
             assert out["history"][-1]["sizes"][0] > .1
+
+
+def test_transport(study):
+    from scripts.stage_transport import ROOT
+    from importlib.util import find_spec
+    if not find_spec("geant4_pybind") or not (ROOT/"G4EMLOW9.0/.archive-pin").exists():
+        pytest.skip("Optional transport runtime")
+    spec = dict(part="solid_1", axis="X", nist="G4_Al", energy_keV=20, events=32, seed=123, cut_mm=.01)
+    report = study(transport=spec)
+    assert report["gate"]["verdict"] == "REVIEW_REQUIRED", report["gate"]["failures"]
+    out = report["scenario"]["studies"]["transport"]
+    assert 0 < out["mean_keV"] <= 20
+    assert out == study(transport=spec)["scenario"]["studies"]["transport"]

@@ -7,6 +7,7 @@ from src.sim.part import part_study
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe
+from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
 
@@ -35,6 +36,8 @@ def load(job, path, design, digest):
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
+    if "transport" in doc:
+        design["substances"].append(MATERIALS[doc["transport"]["nist"]])
     if "transmission" in doc:
         design["substances"].append(doc["transmission"]["compound"])
     for material in doc.get("materials", {}).values():
@@ -89,7 +92,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe}
+            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport}
 
 
 def execute(job):

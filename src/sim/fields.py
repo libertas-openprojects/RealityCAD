@@ -50,6 +50,6 @@ def transmission(job, spec):
     coeff = lib.CS_Total_CP(spec["compound"], number(spec["energy_keV"], positive=True))
     job.gate["limits"].append("Single normally incident monoenergetic beam through one uniform block. "
                               "Uncollided primary fraction only. No scatter, secondaries, dose or safety decision.")
-    job.gate["skipped"]["radiation transport"] = "No particle tracking, buildup or source spectrum"
+    job.gate["skipped"]["transmission model"] = "No particle tracking, buildup or source spectrum"
     return dict(mass_attenuation_cm2_g=coeff, thickness_cm=float(thickness_cm),
                 primary_fraction=exp(-coeff * mat["density_kg_m3"]/1000 * thickness_cm))
