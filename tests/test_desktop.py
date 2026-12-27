@@ -121,6 +121,10 @@ def test_finder_and_toolbar():
         assert finder.results.count() == len(commands)
         assert finder.rect().contains(finder.panel.geometry())
     QTest.keyClick(finder, Qt.Key_Slash)
+    QTest.keyClicks(finder.search, "measure dist")
+    assert finder.results.count() == 1
+    assert finder.results.item(0).text() == "Distance"
+    finder.search.clear()
     QTest.keyClicks(finder.search, "top")
     QTest.keyClick(finder.search, Qt.Key_Return)
     app.processEvents()

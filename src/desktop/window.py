@@ -9,8 +9,8 @@ import tempfile
 from uuid import uuid4
 
 import numpy as np
-from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QTimer
-from PySide6.QtGui import QAction, QCursor, QKeySequence, QShortcut
+from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QUrl
+from PySide6.QtGui import QAction, QCursor, QKeySequence, QTextDocument
 from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QWidget
 
 from src.gui.worker import VARIANTS, PROFILES
@@ -19,7 +19,7 @@ from .commands import GROUPS, PHASES
 from .finder import Finder
 from .measure import TOOLS
 from .panes import Workspace
-from .theme import HERE, COLORS, SIZE, stylesheet, icon
+from .theme import COLORS, SIZE, stylesheet, icon
 
 FILES = Path("build/gui")
 GROUPS_BY_ID = {"ll": "Load lock", "rie": "RIE chamber", "ma": "Mask aligner"}
@@ -136,9 +136,15 @@ class Window(QMainWindow):
         menu = self.menus.addMenu("&Window")
         for i, (name, symbol, _) in enumerate(PHASES):
             add("phase"+str(i), name+" phase", symbol, lambda checked=False, n=i: self.phase(n), f"Alt+{i+1}")
-        menu.addAction("Reload stylesheet", lambda: self.setStyleSheet(stylesheet()))
+        menu.addAction("Reload stylesheet", self.reload_stylesheet)
         menu = self.menus.addMenu("&Help")
         menu.addAction("Workspace controls", self.help)
+
+    def reload_stylesheet(self):
+        try:
+            self.setStyleSheet(stylesheet())
+        except (OSError, KeyError, ValueError) as exc:
+            QMessageBox.warning(self, "Stylesheet error", str(exc))
 
     def help(self):
         QMessageBox.information(self, "RealityCAD",
@@ -199,6 +205,8 @@ class Window(QMainWindow):
             self.tabs.setCurrentIndex({"properties": 0, "checks": 1, "measure": 2}[target])
 
     def mode(self, name):
+        if self.measuring and name not in TOOLS and self.job is None:
+            self.measure_info.setPlainText("Measurement cancelled. Select a tool to start again.")
         self.measuring = name if name in TOOLS else None
         self.picks = []
         for key in ("pan", "select"):
@@ -270,10 +278,14 @@ class Window(QMainWindow):
         self.visibility()
 
     def filter(self, text):
-        for item, p in zip(self.items, self.view.parts):
-            item.setHidden(text.lower() not in p["id"] and text.lower() not in item.text(0).lower())
-            if text and item.parent():
-                item.parent().setExpanded(True)
+        for item, part in zip(self.items, self.view.parts):
+            parent = item.parent()
+            names = (part["id"], item.text(0), parent.text(0))
+            item.setHidden(text.casefold() not in " ".join(names).casefold())
+            if text:
+                while parent:
+                    parent.setExpanded(True)
+                    parent = parent.parent()
 
     def visibility(self):
         self.space.set_visible(i for i, item in enumerate(self.items) if item.checkState(0) == Qt.Checked)
@@ -420,7 +432,13 @@ class Window(QMainWindow):
         # Status belongs to the whole gate. A failed gate does not imply each
         # executed check failed or passed individually.
         checks = [escape(CHECKS.get(k, title(k))) for k in gate["checks_run"]]
-        rows = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{k}</td></tr>' for k in checks)
+        marker = ""
+        if verdict == "PASS":
+            marker = '<img src="check" width="15" height="15"> &nbsp;'
+            for report in (self.report, self.details):
+                report.document().addResource(QTextDocument.ImageResource, QUrl("check"),
+                                              icon("CircleCheck", "good").pixmap(30, 30).toImage())
+        rows = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{marker}{k}</td></tr>' for k in checks)
         html += f'<table width="100%" cellspacing="1" cellpadding="3">{rows}</table>'
         summary = html
         html += section("RUN DETAILS", "<br>".join(

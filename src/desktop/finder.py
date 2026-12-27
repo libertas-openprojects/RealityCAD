@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QLabel, QLineE
                                QListWidget, QListWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from .commands import GROUPS
-from .theme import SIZE, icon
+from .theme import COLORS, SIZE, icon
 
 
 def shadow(widget):
@@ -27,6 +27,7 @@ class Finder(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         for i, (name, symbol, key, _) in enumerate(GROUPS):
             tile = QToolButton(self, objectName="tile")
+            tile.setAccessibleName(name)
             tile.setToolTip(f"{name}  ·  Alt+{key}")
             tile.setIcon(icon(symbol))
             tile.setIconSize(QSize(26, 26))
@@ -45,6 +46,7 @@ class Finder(QWidget):
         layout.setContentsMargins(10, 9, 10, 9)
         self.heading = QLabel()
         self.search = QLineEdit(placeholderText="Search tools…")
+        self.search.setAccessibleName("Search tools")
         self.search.addAction(icon("Search"), QLineEdit.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.results = QListWidget()
@@ -88,8 +90,11 @@ class Finder(QWidget):
         painter = QPainter(self)
         radius = SIZE["radius"] + SIZE["tile"]*.8
         wash = QRadialGradient(self.hub, radius)
-        wash.setColorAt(0, QColor(22, 30, 48, 25))
-        wash.setColorAt(.65, QColor(22, 30, 48, 65))
+        tint = QColor(COLORS["panel"])
+        tint.setAlpha(25)
+        wash.setColorAt(0, tint)
+        tint.setAlpha(65)
+        wash.setColorAt(.65, tint)
         wash.setColorAt(1, Qt.transparent)
         painter.fillRect(self.rect(), wash)
         painter.end()
@@ -108,12 +113,19 @@ class Finder(QWidget):
         self.heading.setText("Tools    ›    "+("Search" if query else name))
         self.results.clear()
         if query:
-            tools = [(key, "") for key, action in self.actions.items()
-                     if key != "finder" and query in action.text().casefold()]
+            # A category prefix works too, e.g. "measure distance".
+            tools = []
+            for key, action in self.actions.items():
+                categories = [group for group, _, _, entries in GROUPS
+                              if any(command == key for command, _ in entries)]
+                keywords = " ".join([action.text(), *categories]).casefold()
+                if key != "finder" and all(word in keywords for word in query.split()):
+                    tools.append((key, ""))
         for key, hint in tools:
             action = self.actions[key]
             row = QListWidgetItem(action.icon(), action.text(), self.results)
             row.setData(Qt.UserRole, key)
+            row.setToolTip(action.toolTip())
             if hint:
                 tag = QLabel(hint, objectName="key")
                 tag.setAlignment(Qt.AlignCenter)
@@ -171,6 +183,8 @@ class Finder(QWidget):
             for i, (_, _, hint, _) in enumerate(GROUPS):
                 if hint == letter:
                     self.choose(i)
+        elif key in (Qt.Key_Tab, Qt.Key_Backtab):
+            self.choose((self.group+(1 if key == Qt.Key_Tab else -1)) % len(GROUPS))
         elif key == Qt.Key_Slash and obj is not self.search:
             self.search.setFocus()
         elif obj is self.search:

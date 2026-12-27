@@ -1,5 +1,5 @@
 """A single model and selection, with a separate camera for each drawing."""
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from .theme import SIZE, icon

@@ -92,10 +92,10 @@ class View(QWidget):
         self.pan = np.zeros(2)
         self.zoom = 1.
 
-    def load(self, parts, meshes=None):
+    def load(self, parts):
         self.parts = parts
         self.selected = -1
-        self.meshes = meshes or [(np.array(p["xyz"]).reshape(-1, 3),
+        self.meshes = [(np.array(p["xyz"]).reshape(-1, 3),
                         np.array(p["indices"]).reshape(-1, 3)) for p in parts]
         self.set_visible(range(len(parts)))
         self.orient(self.name)
