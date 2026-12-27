@@ -1,0 +1,5 @@
+-r requirements.txt
+PySide6-Essentials==6.8.3
+shiboken6==6.8.3
+numba==0.65.1
+llvmlite==0.47.0
