@@ -1185,3 +1185,21 @@ def test_step_pipe(tmp_path):
     assert len(xyz) == len(out["velocity_m_s"])
     assert np.max(abs(xyz[:,0])) > 1 and np.max(np.linalg.norm(xyz[:,1:],axis=1)) < 1
     assert np.mean(np.asarray(out["velocity_m_s"])[:,0]) > 0
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_pressure_curve_and_exposure(study):
+    node = dict(initial_Pa=100,pump_curve=[[0,0],[100,8e-7]],max_exposure_Pa_s=.5)
+    spec = dict(dt_s=.0001,steps=100,nodes={"solid_1":node},links=[],source="synthetic single gas")
+    r = study(vacuum=spec)
+    assert "vacuum" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["vacuum"]
+    # S proportional to p gives p(t) = 100/(1+100 t) in this synthetic 8 mm³ void.
+    import math
+    assert out["history"][-1]["solid_1"] == pytest.approx(50,rel=.001)
+    assert out["exposure_Pa_s"]["solid_1"] == pytest.approx(math.log(2),rel=.001)
+    assert any(f["check"] == "gas exposure" for f in r["findings"])
+    node.update(outgas_profile=[[0,0],[.01,.000016]],pump_off_step=0,pump_curve=[[0,0],[200,8e-7]])
+    assert study(vacuum=spec)["scenario"]["studies"]["vacuum"]["history"][-1]["solid_1"] == pytest.approx(110,rel=.001)
+    node["pump_curve"][1][0] = 105
+    assert study(vacuum=spec)["gate"]["verdict"] == "ERROR"

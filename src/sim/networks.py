@@ -216,10 +216,22 @@ def network(job, spec, thermal):
                 factor = number(node["radiation_W_K4"], positive=True)
                 lines.append(f"Brad{i} {i} 0 I={factor}*((v({i})+273.15)^4-(v(ambient)+273.15)^4)")
         else:
-            check_keys(node, "initial_Pa pump_m3_s", "leak_Pa_m3_s outgas_Pa_m3_s max_final_Pa pump_off_step")
+            check_keys(node, "initial_Pa", "pump_m3_s pump_curve leak_Pa_m3_s outgas_Pa_m3_s outgas_profile "
+                       "max_final_Pa pump_off_step max_exposure_Pa_s")
+            if ("pump_m3_s" in node) == ("pump_curve" in node):
+                raise ValueError("Choose constant pump speed or a pressure-speed curve")
+            if "outgas_profile" in node:
+                if "outgas_Pa_m3_s" in node:
+                    raise ValueError("Choose one outgassing source")
+                profile = [(number(t),number(q)) for t,q in node["outgas_profile"]]
+                if (not profile or profile[0][0] != 0 or profile[-1][0] < steps*dt
+                        or any(q < 0 for t,q in profile)
+                        or any(a[0]>=b[0] for a,b in zip(profile,profile[1:]))):
+                    raise ValueError("Nonnegative outgas profile must span the simulation in increasing seconds")
+                lines.append(f"Igas{i} 0 {i} PWL("+" ".join(f"{t} {q}" for t,q in profile)+")")
             capacity = job.parts[part].volume*1e-9
             initial[part] = number(node["initial_Pa"])
-            sink = number(node["pump_m3_s"])
+            sink = number(node.get("pump_m3_s",0))
             loads = [number(node.get(k, 0)) for k in ("leak_Pa_m3_s", "outgas_Pa_m3_s")]
             if min(initial[part], *loads) < 0:
                 raise ValueError("Negative pressure or gas load")
@@ -227,11 +239,19 @@ def network(job, spec, thermal):
         if sink < 0:
             raise ValueError("Negative conductance")
         lines.extend([f"C{i} {i} 0 {capacity} IC={initial[part]}", f"I{i} 0 {i} {power}"])
-        if not thermal and "pump_off_step" in node:
-            off = node["pump_off_step"]
+        if not thermal and ("pump_off_step" in node or "pump_curve" in node):
+            off = node.get("pump_off_step",steps)
             if type(off) is not int or not 0 <= off <= steps:
                 raise ValueError("Pump shutdown must be on the requested time grid")
-            lines.append(f"Bpump{i} {i} 0 I=(time < {off*dt})*{sink}*v({i})")
+            speed = str(sink)
+            if "pump_curve" in node:
+                curve = [(number(p),number(s)) for p,s in node["pump_curve"]]
+                if (len(curve)<2 or any(min(p,s)<0 for p,s in curve)
+                        or any(a[0]>=b[0] for a,b in zip(curve,curve[1:]))):
+                    raise ValueError("Increasing pressures and nonnegative pump speeds required")
+                speed = f"pwl(v({i}),"+",".join(f"{p},{s}" for p,s in curve)+")"
+            enabled = f"(time < {off*dt})*" if "pump_off_step" in node else ""
+            lines.append(f"Bpump{i} {i} 0 I={enabled}{speed}*v({i})")
         elif sink:
             lines.append(f"R{i} {i} "+("ambient" if thermal else "0")+f" {1/sink}")
     if assigned:
@@ -259,6 +279,17 @@ def network(job, spec, thermal):
     out["history"].insert(0, dict(time_s=0, **initial))
     for part, node in spec["nodes"].items():
         values = [initial[part], *out["raw"][part]]
+        if not thermal and "pump_curve" in node:
+            if min(values) < node["pump_curve"][0][0] or max(values) > node["pump_curve"][-1][0]:
+                raise ValueError(f"{part} pressure left supplied pump curve")
+        if not thermal and "max_exposure_Pa_s" in node:
+            exposure = float(np.trapezoid(values,[0,*out["raw_time_s"]]))
+            out.setdefault("exposure_Pa_s",{})[part] = exposure
+            if exposure > number(node["max_exposure_Pa_s"],positive=True):
+                job.findings.append(dict(check="gas exposure",parts=[part],
+                    message=f"{part} integrated pressure {exposure:g} Pa s exceeds supplied limit"))
+            job.gate["limits"].append("Pressure exposure by trapezoidal integration of adaptive samples. "
+                "Single declared gas balance. No sticking coefficient or deposited film prediction.")
         if thermal:
             if min(values) < -273.15:
                 raise ValueError("Network temperature below absolute zero")
@@ -273,5 +304,5 @@ def network(job, spec, thermal):
             job.findings.append(dict(check="vacuum", parts=[part],
                 message=f"{part} final pressure {values[-1]:g} Pa exceeds target"))
     job.gate["limits"].append("Lumped heat balance, uniform nodes and one-way applied losses. No internal gradients."
-        if thermal else "Isothermal linear gas balance. Solids represent voids. Constant pump speeds and gas loads, no regime transitions.")
+        if thermal else "Isothermal linear gas balance. Solids represent voids. Piecewise linear pump curves and gas profiles when supplied. No regime transitions.")
     return dict(**out, units="°C" if thermal else "Pa")

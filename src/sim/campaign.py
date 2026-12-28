@@ -80,7 +80,7 @@ def fault_cases(base, scan):
             add(["mechanism"], "power_loss_step")
         if family == "pump_off":
             for name, node in base["vacuum"]["nodes"].items():
-                if number(node["pump_m3_s"]) > 0:
+                if number(node.get("pump_m3_s",0)) > 0 or any(number(s)>0 for _,s in node.get("pump_curve",[])):
                     add(["vacuum","nodes",name], "pump_off_step")
         if len(paths) == start:
             raise ValueError(f"No targets for {family}")
