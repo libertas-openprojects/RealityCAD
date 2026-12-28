@@ -5,6 +5,7 @@ from math import isfinite
 from src.provenance.manifest import read_input
 from src.sim.networks import network, transient
 from src.sim.campaign import campaign
+from src.sim.fmi.routing import exchange as routed_fmi
 from src.sim.clock import bind, timeline
 from src.sim.exchange import structural_loads
 from src.sim.circuit import circuit
@@ -124,7 +125,7 @@ def prescribed(job, program):
 
 
 
-ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed,
+ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties, "program": prescribed,
             "circuit": circuit, "magnetic": magnetic, "transient": transient, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),

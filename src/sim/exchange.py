@@ -136,6 +136,13 @@ def refine(job, base):
             for key in ("delay_steps", "freeze_step"):
                 if key in block:
                     block[key] *= 2
+        if "fmi" in request:
+            spec["fmi"] = deepcopy(request["fmi"])
+            spec["fmi"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])
+            for block in spec["fmi"]["signals"]["blocks"].values():
+                for key in ("delay_steps", "freeze_step"):
+                    if key in block:
+                        block[key] *= 2
         if "transient" in request:
             spec["transient"] = deepcopy(request["transient"])
             spec["transient"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])

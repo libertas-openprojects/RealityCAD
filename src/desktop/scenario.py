@@ -356,6 +356,8 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    if "fmi" in studies:
+        yield f"FMI exchange converged in {studies['fmi']['iterations']} passes"
     if "interfaces" in studies:
         inventory = studies["interfaces"]
         yield f"Interfaces · {len(inventory['matched'])} matched · {len(inventory['observed'])} STEP contacts"

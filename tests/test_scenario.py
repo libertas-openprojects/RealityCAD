@@ -1087,3 +1087,25 @@ def test_separable_contact(tmp_path):
     separated,gate = submit()
     assert gate["verdict"] == "REVIEW_REQUIRED",gate["failures"]
     assert separated["reaction_N"] == pytest.approx(0,abs=1e-8)
+
+
+def test_fmi_motion_exchange(study):
+    pytest.importorskip("mujoco")
+    fmi = dict(max_iterations=12, tolerances={"Heat.rise":1e-10,"Spring.force":1e-10},
+        signals=dict(source="synthetic",blocks={},routes={"Heat.force":"Spring.force","Spring.rise":"Heat.rise"}))
+    spec = dict(clock=dict(dt_s=.0001,steps=4),fmi=fmi,materials={"solid_1": MATERIAL},
+        mechanism=dict(gravity_m_s2=[0,0,0], friction=0, joints=[dict(part="solid_1",kind="slide",axis="Y")],
+            signals=dict(source="synthetic",blocks={},routes={"solid_1.effort":"fmi.Spring.force"})))
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    assert out["fmi"]["iterations"] > 1
+    assert out["mechanism"]["history"][-1]["q"][0] > 0
+    for a,b in zip(out["fmi"]["history"],out["mechanism"]["history"],strict=True):
+        assert a["Spring.force"] == pytest.approx(a["Heat.rise"],abs=1e-10)
+        assert b["drive"][0] == pytest.approx(a["Spring.force"])
+    fmi["max_iterations"] = 1
+    bad = study(**spec)
+    assert bad["gate"]["verdict"] == "ERROR"
+    assert not bad["scenario"]["fmi_exchange"]["converged"]
+    assert "mechanism" not in bad["scenario"]["studies"]

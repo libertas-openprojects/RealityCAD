@@ -32,6 +32,9 @@ def channels(scenario):
                                  "bearing_loss_W": "Bearing drag loss (W)", "damping_SI": "Bearing damping (SI)",
                                  "winding_to_bearing_W": "Winding to bearing (W)"}.get(key, "Motor "+key)
                         values[title] = value
+            elif name == "fmi":
+                for key, unit in study["port_units"].items():
+                    values[f"FMI · {key} ({unit})"] = sample[key]
             elif name == "flow":
                 values["Peak speed (m/s)"] = float(np.linalg.norm(sample["velocity_m_s"], axis=1).max())
             else:

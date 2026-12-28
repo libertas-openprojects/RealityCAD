@@ -139,6 +139,14 @@ class MotionPorts:
             for key in self.external[0]:
                 if key.endswith(("_V", "_A")):
                     sources["transient."+key] = key[-1]
+        self.fmi = None
+        if any(key.startswith("fmi.") for key in references):
+            study = scenario["studies"]["fmi"]
+            self.fmi = study["history"]
+            if len(self.fmi) != spec["steps"]+1 or any(
+                    row["time_s"] != i*spec["dt_s"] for i,row in enumerate(self.fmi)):
+                raise ValueError("FMI signals require identical time grids")
+            sources.update({"fmi."+k:v for k,v in study["port_units"].items()})
         self.graph = Signals(control, sources, sinks, spec["steps"])
         scenario["signal_units"] = self.graph.units
         job.gate["limits"].append("Explicit signal exchange before each motion step. Previous load ports "
@@ -161,4 +169,6 @@ class MotionPorts:
         if self.external:
             readings.update({"transient."+k:v for k,v in self.external[step].items()
                              if k.endswith(("_V","_A"))})
+        if self.fmi:
+            readings.update({"fmi."+k:v for k,v in self.fmi[step].items() if k != "time_s"})
         return self.graph.evaluate(step, readings)
