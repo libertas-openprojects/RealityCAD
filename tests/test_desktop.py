@@ -655,3 +655,34 @@ def test_valve_and_damping_channels():
     lines = list(highlights(dict(gate={}, scenario=dict(studies=dict(campaign=campaign)))))
     assert any("FAIL" in line and "12.500%" in line for line in lines)
     assert any("vacuum.nodes.tank.pump_off_step" in line and "10 → 5" in line for line in lines)
+
+
+def test_bearing_preset_and_refinement():
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QApplication, QWidget, QTableWidget
+    from src.desktop.scenario import ScenarioEditor, ScenarioResults, highlights
+    app = QApplication.instance() or QApplication([])
+    owner = QWidget()
+    owner.motion = SimpleNamespace(saved={})
+    owner.scenarios, owner.digest, owner.compatible = {}, "test", False
+    owner.view = SimpleNamespace(parts=[{"id":"base"}, {"id":"axis"}], selected=1)
+    editor = ScenarioEditor(owner)
+    editor.kind.setCurrentText("Bearing tolerance sweep")
+    editor.insert()
+    spec = editor.read()
+    assert spec["mechanism"]["joints"][0]["part"] == "axis"
+    assert spec["interfaces"]["physical"]["feed"] == ["base","axis","electrical"]
+    assert spec["campaign"]["observe"] == ["mechanism","minimum_clearance_um"]
+    editor.close()
+    readings = dict(time_s=0, position=[0,0], current_A=[1,1], power_agrees=True,
+                    bearing_C=[20,20], clearance_um=[10,11])
+    motion = dict(counts=dict(frames=1, collisions=0, uncertain_intervals=0),
+                  minimum_clearance_um=10, minimum_clearance_time_s=0)
+    record = dict(gate=dict(verdict="REVIEW_REQUIRED"), results={}, scenario=dict(request={},
+                  studies=dict(mechanism=motion), refinement=dict(samples=[readings],position_unit="m")))
+    assert any("10 µm" in line for line in highlights(record))
+    dialog = ScenarioResults(None, record)
+    table = dialog.findChild(QTableWidget)
+    assert table.horizontalHeaderItem(4).text() == "Clearance (µm)"
+    assert table.item(0,4).text() == "10 – 11"
+    dialog.close()

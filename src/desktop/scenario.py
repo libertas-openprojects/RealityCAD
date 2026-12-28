@@ -68,7 +68,8 @@ class ScenarioEditor(QDialog):
                                  "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport",
                                  "Failure paths", "Natural frequencies", "Electric potential", "Transient circuit",
                                  "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
-                                 "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback"])
+                                 "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback",
+                                 "Bearing tolerance sweep"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -154,7 +155,7 @@ class ScenarioEditor(QDialog):
         edge = [other, part, "electrical"]
         inventory = dict(source="Synthetic example only", physical={"feed": edge},
                          agent={"feed": edge}, simulation={"feed": edge})
-        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback"):
+        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
                 return
@@ -165,6 +166,18 @@ class ScenarioEditor(QDialog):
                 doc = self.read()
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
+                if self.kind.currentText() == "Bearing tolerance sweep":
+                    if doc.keys() & {"clock", "campaign"}:
+                        raise ValueError("This preset needs an empty clock and campaign.")
+                    path = Path(__file__).resolve().parents[2]/"docs/examples/bearing.json"
+                    template = json.loads(path.read_text())
+                    for key in ("mechanism", "clock", "campaign", "circuit"):
+                        doc[key] = template[key]
+                    doc["mechanism"]["joints"][0]["part"] = part
+                    doc["interfaces"] = inventory
+                    self.write(doc)
+                    self.error.setText("Assign density and replace the synthetic dimensions, drag curve and heat inputs.")
+                    return
                 doc.update(interfaces=inventory,
                     circuit=dict(voltage_V=4, supply_class="SELV", resistors=[[1, 0, 4]]),
                     mechanism=dict(steps=12, dt_s=.0001, gravity_m_s2=[0, 0, 0], friction=.3,
@@ -172,7 +185,7 @@ class ScenarioEditor(QDialog):
                                    joints=[dict(part=part, kind="slide", axis="Y", per_amp=.2)]))
                 self.write(doc)
                 self.error.setText("Check the supply and driven part IDs, assign density and replace example values.")
-            except ValueError as exc:
+            except (ValueError, OSError, KeyError) as exc:
                 self.error.setText(str(exc))
             return
         choices = [
@@ -355,6 +368,9 @@ def highlights(record):
             counts = motion["counts"]
             yield (f"Motion · {counts['frames']} poses · {counts['collisions']} overlaps · "
                    f"{counts['uncertain_intervals']} unresolved intervals")
+            if "minimum_clearance_um" in motion:
+                yield (f"Minimum bearing clearance · {motion['minimum_clearance_um']:.6g} µm "
+                       f"at {motion['minimum_clearance_time_s']:.6g} s")
             for event in motion.get("events", []):
                 yield f"  {event['time_s']:g} s · {event['cause']} → {event['effect']}"
             for target in motion.get("targets", []):
@@ -404,6 +420,11 @@ def highlights(record):
         yield f"Cumulative fatigue damage · {studies['fatigue']['cumulative_damage'][-1]:.6g}"
     if "campaign" in studies:
         sweep = studies["campaign"]
+        campaign = record["scenario"].get("request", {}).get("campaign", {})
+        if campaign:
+            axes = [".".join(map(str, axis["path"])) for axis in campaign["axes"]]
+            yield "Case inputs in order · " + ", ".join(axes)
+            yield "Observation · " + ".".join(map(str, sweep["observed"]))
         yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
         if "distribution" in sweep:
             stats = sweep["distribution"]
@@ -509,13 +530,17 @@ class ScenarioResults(QDialog):
                           "They exclude input and model error.")
             note.setWordWrap(True)
             group.addWidget(note)
-            table = QTableWidget(len(comparison["samples"]), 4)
+            columns = {"current_A": "Current (A)", "position": f"Position ({comparison['position_unit']})"}
+            for key, title in (("winding_C", "Winding (°C)"), ("bearing_C", "Bearing (°C)"),
+                               ("clearance_um", "Clearance (µm)"), ("damping_SI", "Damping (SI)")):
+                if key in comparison["samples"][0]:
+                    columns[key] = title
+            table = QTableWidget(len(comparison["samples"]), len(columns)+2)
             table.setEditTriggers(QTableWidget.NoEditTriggers)
-            table.setHorizontalHeaderLabels(["Time (s)", "Current (A)",
-                f"Position ({comparison['position_unit']})", "Power agrees"])
+            table.setHorizontalHeaderLabels(["Time (s)", *columns.values(), "Power agrees"])
             for index, row in enumerate(comparison["samples"]):
                 readings = [f"{row['time_s']:.6g}"]
-                for key in ("current_A", "position"):
+                for key in columns:
                     lo, hi = row[key]
                     readings.append(f"{lo:.7g} – {hi:.7g}")
                 readings.append("Yes" if row["power_agrees"] else "No")

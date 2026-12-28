@@ -23,7 +23,10 @@ def channels(scenario):
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):
-                        values["Motor "+key] = value
+                        title = {"bearing_C": "Bearing temperature (°C)", "clearance_um": "Bearing clearance (µm)",
+                                 "bearing_loss_W": "Bearing drag loss (W)", "damping_SI": "Bearing damping (SI)",
+                                 "winding_to_bearing_W": "Winding to bearing (W)"}.get(key, "Motor "+key)
+                        values[title] = value
             elif name == "flow":
                 values["Peak speed (m/s)"] = float(np.linalg.norm(sample["velocity_m_s"], axis=1).max())
             else:
