@@ -7,7 +7,7 @@ from .study import native, check_keys, number, block
 
 
 def cavity(job, spec):
-    check_keys(spec, "part cells dt_s steps viscosity_m2_s lid_m_s")
+    check_keys(spec, "part cells dt_s steps viscosity_m2_s", "lid_m_s pressure_drop_Pa density_kg_m3")
     low, high = block(job.parts[spec["part"]])
     nx, ny, nz = spec["cells"]
     steps = spec["steps"]
@@ -15,10 +15,27 @@ def cavity(job, spec):
         raise ValueError("Positive step count and at least two cells on each axis required")
     dt = number(spec["dt_s"], positive=True)
     viscosity = number(spec["viscosity_m2_s"], positive=True)
-    speed = number(spec["lid_m_s"])
+    channel = "pressure_drop_Pa" in spec
+    if channel == ("lid_m_s" in spec) or channel != ("density_kg_m3" in spec):
+        raise ValueError("Choose lid_m_s or pressure_drop_Pa and density_kg_m3")
+    speed = number(spec.get("lid_m_s", 0))
+    if channel:
+        drop = number(spec["pressure_drop_Pa"])/number(spec["density_kg_m3"], positive=True)
     root = Path(job.output)/job.record["run_id"]/"flow"
     root.mkdir(parents=True)
     def write(path, body, kind="dictionary"):
+        if channel:
+            if path == "system/blockMeshDict":
+                body = body.replace("(1 2 6 5)", "").replace("(3 0 4 7)", "").replace("boundary (", """boundary (
+ inlet {type patch; faces ((3 0 4 7));}
+ outlet {type patch; faces ((1 2 6 5));}""")
+            if path == "0/U":
+                body = body.replace("boundaryField {", """boundaryField {
+ inlet {type zeroGradient;}
+ outlet {type zeroGradient;}""")
+            if path == "0/p":
+                body = body.replace("boundaryField {", "boundaryField { inlet {type fixedValue; value uniform "
+                    + str(drop)+";} outlet {type fixedValue; value uniform 0;}")
         file = root/path
         file.parent.mkdir(exist_ok=True)
         file.write_text("FoamFile\n{\n version 2.0; format ascii; class "+kind+
@@ -84,6 +101,12 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
         raise RuntimeError("Incomplete icoFoam history")
     def field(time, name, components):
         path = root/time/name
+        uniform = re.search(r"internalField\s+uniform\s+([^;]+);", path.read_text())
+        if uniform:
+            values = np.array(uniform[1].strip("() ").split(), dtype=float)
+            if len(values) != components or not np.isfinite(values).all():
+                raise ValueError("Invalid uniform field")
+            return np.tile(values, (nx*ny*nz, 1))
         match = re.search(r"internalField\s+nonuniform\s+List<\w+>\s+\d+\s*\((.*?)\)\s*;",
                           path.read_text(), re.S)
         if not match:
@@ -96,9 +119,9 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
     for time in times:
         u = field(time, "U", 3)
         p = field(time, "p", 1)
-        history.append(dict(time_s=float(time), velocity_m_s=u.tolist(), pressure_m2_s2=p.flatten().tolist()))
-    job.gate["limits"].append("Selected block defines the fluid domain. Incompressible laminar "
-                              "lid-driven cavity, no-slip walls, kinematic pressure relative to cell 0. "
-                              "No turbulence, gas rarefaction or grid/time convergence assessment.")
+        history.append(dict(time_s=(len(history)+1)*dt, velocity_m_s=u.tolist(), pressure_m2_s2=p.flatten().tolist()))
+    job.gate["limits"].append("Incompressible laminar block, no-slip walls. No turbulence, gas rarefaction or "
+        "grid/time convergence assessment. " + ("Pressure-driven X channel, zero outlet reference."
+        if channel else "Lid-driven cavity, pressure relative to cell 0."))
     return dict(**history[-1], history=history,
                 max_speed_m_s=float(np.linalg.norm(u, axis=1).max()), min_mm=low.tolist(), max_mm=high.tolist())

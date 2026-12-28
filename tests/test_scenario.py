@@ -571,3 +571,13 @@ def test_motor_heat(study):
     assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
     assert r["scenario"]["studies"]["heat"]["history"][-1]["solid_1"] > 20
     assert len(r["scenario"]["timeline"][-1]["samples"]) == 2
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/icoFoam").exists(), reason="Optional OpenFOAM")
+def test_pressure_channel(study):
+    r = study(flow=dict(part="solid_1", cells=[6,4,4], dt_s=.0001, steps=4,
+                        viscosity_m2_s=1e-6, pressure_drop_Pa=1, density_kg_m3=1000))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["flow"]
+    assert sum(v[0] for v in out["velocity_m_s"]) > 0
+    assert out["pressure_m2_s2"][0] > out["pressure_m2_s2"][-1]
