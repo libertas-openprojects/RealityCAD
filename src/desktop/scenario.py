@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Breakable link", "Breakable bond"])
+                                 "Surface crack", "Edge crack", "Breakable link", "Breakable bond", "Flexible impact"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -166,6 +166,14 @@ class ScenarioEditor(QDialog):
         if kind == "Aperture diffraction":
             return self.add("diffraction", dict(source="synthetic", wavelength_nm=500, diameter_mm=.2,
                 distance_mm=50, window_mm=2, samples=128, detector_radius_mm=.1))
+        if kind == "Flexible impact":
+            spec = dict(part=part, cells=[2,2,2], fixed="X-", gravity_m_s2=[0,0,0], source="synthetic",
+                        steps=250, dt_s=1e-6)
+            if other:
+                spec["striker"] = dict(part=other, velocity_m_s=[-10,0,0])
+            else:
+                spec["gravity_m_s2"] = [0,0,-10]
+            return self.add("flex", spec)
         if kind == "Breakable bond":
             if not other:
                 return self.error.setText("Select a model with two parts for the bond.")
@@ -467,6 +475,10 @@ def cell_centers(data, counts):
 def fields(record):
     spec = record["scenario"]["request"]
     studies = record["scenario"]["studies"]
+    if "flex" in studies:
+        data = studies["flex"]
+        shift = np.array(data["history"][-1]["displacement_mm"])
+        yield "Flexible displacement · mm", (np.array(data["xyz_mm"]),np.linalg.norm(shift,axis=1),shift)
     if "part" in studies:
         data = studies["part"]
         xyz = np.array(data["xyz_mm"])
@@ -515,6 +527,9 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    if "flex" in studies:
+        flex = studies["flex"]
+        yield f"Peak flexible displacement · {flex['max_displacement_mm']:.6g} mm at {flex['peak_time_s']:.6g} s"
     if "rotor" in studies:
         rotor = studies["rotor"]
         yield f"Peak orbit · {rotor['peak_orbit_um']:.6g} µm · minimum film bound {rotor['minimum_film_bound_um']:.6g} µm"
@@ -727,6 +742,8 @@ class ScenarioResults(QDialog):
                 is_heat = name.startswith("Nodal temperature")
                 if name.startswith("Flux density"):
                     track = "magnetic"
+                elif name.startswith("Flexible displacement"):
+                    track = "flex"
                 elif name.startswith("Argon"):
                     track = "rarefied"
                 elif name.startswith(("Flow speed", "Kinematic pressure", "Turbulent kinetic")):
@@ -762,7 +779,7 @@ class ScenarioResults(QDialog):
                         values = np.array(sample["k_m2_s2"])
                     elif track == "magnetic":
                         values = np.linalg.norm(sample["B_T"],axis=1)
-                    elif is_dynamic and name.startswith("Nodal"):
+                    elif track == "flex" or (is_dynamic and name.startswith("Nodal")):
                         shift = np.array(sample["displacement_mm"])
                         values = np.linalg.norm(shift,axis=1)
                     elif is_dynamic:

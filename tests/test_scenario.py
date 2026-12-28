@@ -1611,3 +1611,30 @@ def test_multiple_argon_reservoirs(study):
     assert study(rarefied=spec)["gate"]["verdict"]=="ERROR"
     spec["reservoirs"] = [gas,gas]
     assert study(rarefied=spec)["gate"]["verdict"]=="ERROR"
+
+
+def test_flex_impact(study):
+    pytest.importorskip("mujoco")
+    spec = dict(part="solid_1",fixed="X-",cells=[2,2,2],gravity_m_s2=[0,0,0],source="synthetic",
+                striker=dict(part="solid_2",velocity_m_s=[-10,0,0]),max_displacement_mm=.00001)
+    r = study(materials=dict(solid_1=dict(MATERIAL,E_MPa=1,nu=.3),solid_2=MATERIAL),
+              clock=dict(steps=250,dt_s=1e-6),flex=spec)
+    assert "flex" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["flex"]
+    assert any(f["check"]=="flex displacement" for f in r["findings"])
+    assert max(row["normal_load_N"] for row in out["history"])>0
+    assert out["history"][-1]["striker_velocity_m_s"][0]>-10
+    for xyz,u in zip(out["xyz_mm"],out["history"][-1]["displacement_mm"]):
+        if xyz[0]==-1:
+            assert u == [0,0,0]
+
+
+def test_flex_body_force(study):
+    pytest.importorskip("mujoco")
+    spec = dict(part="solid_1",fixed="Z+",cells=[2,3,2],gravity_m_s2=[0,0,-10],source="synthetic",
+                steps=100,dt_s=1e-6)
+    def displacement(E):
+        r = study(materials=dict(solid_1=dict(MATERIAL,E_MPa=E,nu=.3)),flex=spec)
+        assert "flex" in r["scenario"]["studies"], r["gate"]["failures"]
+        return r["scenario"]["studies"]["flex"]["max_displacement_mm"]
+    assert displacement(1) > displacement(10) > 0

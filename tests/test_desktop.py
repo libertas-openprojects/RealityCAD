@@ -736,6 +736,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Edge crack")["fracture"]["part"] == "axis"
     assert preset("Flexible rotor")["rotor"]["part"] == "axis"
     assert preset("Turbulent channel")["flow"]["turbulence"]["k_m2_s2"] > 0
+    assert preset("Flexible impact")["flex"]["striker"]["part"] == "base"
     assert preset("Breakable bond")["mechanism"]["bonds"][0]["parts"] == ["axis","base"]
     assert preset("Breakable link")["mechanism"]["links"][0]["parts"] == ["axis","base"]
     assert len(preset("Argon reservoirs")["rarefied"]["reservoirs"]) == 2
@@ -817,4 +818,25 @@ def test_argon_and_optical_fields():
     assert plot.field[1][0] == 2
     dialog.findChild(Timeline).slider.setValue(0)
     assert plot.field[1][0] == 1
+    dialog.close()
+
+
+def test_flexible_playback():
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, FieldView
+    from src.desktop.timeline import Timeline
+    app = QApplication.instance() or QApplication([])
+    rows = [dict(time_s=i,peak_mm=i,displacement_mm=[[0,i,0]],normal_load_N=i,
+                 striker_velocity_m_s=[-1,0,0]) for i in range(2)]
+    flex = dict(history=rows,xyz_mm=[[0,0,0]],max_displacement_mm=1,peak_time_s=1)
+    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
+        scenario=dict(request={}, studies=dict(flex=flex),
+                      timeline=[dict(time_s=i, samples=dict(flex=i)) for i in range(2)]))
+    dialog = ScenarioResults(None, record)
+    field = dialog.findChild(FieldView)
+    trace = dialog.findChild(Timeline)
+    assert trace.rows[1][1]["Total normal load (N)"] == 1
+    assert field.field[2][0,1] == 1
+    trace.slider.setValue(0)
+    assert field.field[2][0,1] == 0
     dialog.close()

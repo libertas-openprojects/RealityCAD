@@ -10,7 +10,7 @@ def bind(request):
     number(clock["dt_s"], positive=True)
     if type(clock["steps"]) is not int or clock["steps"] < 1:
         raise ValueError("Positive integer clock steps required")
-    participants = request.keys() & {"rarefied", "fmi", "mechanism", "flow", "transient", "vacuum", "heat"}
+    participants = request.keys() & {"flex", "rarefied", "fmi", "mechanism", "flow", "transient", "vacuum", "heat"}
     targets = {key: request[key] for key in participants}
     for key in ("transient_heat", "vibration"):
         if key in request.get("part", {}):

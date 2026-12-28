@@ -47,6 +47,12 @@ def channels(scenario):
             elif name == "fmi":
                 for key, unit in study["port_units"].items():
                     values[f"FMI · {key} ({unit})"] = sample[key]
+            elif name == "flex":
+                values["Peak displacement (mm)"] = sample["peak_mm"]
+                if "normal_load_N" in sample:
+                    values["Total normal load (N)"] = sample["normal_load_N"]
+                    for axis,v in zip("XYZ", sample["striker_velocity_m_s"],strict=True):
+                        values[f"Striker {axis} velocity (m/s)"] = v
             elif name == "flow":
                 if "peak_k_m2_s2" in sample:
                     values["Peak turbulent kinetic energy (m²/s²)"] = sample["peak_k_m2_s2"]

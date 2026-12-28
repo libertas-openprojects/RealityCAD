@@ -50,6 +50,12 @@ The [scenario tests](../tests/test_scenario.py) include a cylindrical channel, a
 
 Run `./realitycad-desktop --setup-physics` to update the [optional dependencies](../requirements-physics.txt), including LightPipes, ROSS and a compatible Plotly version. Open **Validate → Simulation scenario…**, choose a preset and click **Insert study**. The inputs come from [synthetic regression cases](../tests/test_scenario.py). Replace them with data for your design and record its source. Results still require independent review.
 
+### Flexible impact
+
+Select a rectangular STEP block and insert **Flexible impact**. Assign density, Young’s modulus and Poisson’s ratio. Choose a clamped face in `fixed` and the number of grid cells along each axis. If a second part is present, the preset uses it as a free rigid striker. Check that it is also a rectangular block, assign its density and set its starting velocity toward the flexible part. Remove `striker` for gravity alone. Set `max_displacement_mm` to check a travel limit.
+
+In **Fields**, scrub **Flexible displacement** at a deformation scale of one to see the computed motion of the grid vertices. In **Timeline**, compare the total normal load and the striker’s velocity. The [MuJoCo adapter](../src/sim/flex.py) couples a tetrahedral elastic grid and a rigid body through frictionless soft contact. Other solids and separate motion programs do not participate. It checks for inverted elements at each sample. It does not calculate fracture or stress. Compare finer grids and smaller time steps before interpreting results. The [synthetic tests](../tests/test_scenario.py) cover impact and gravity.
+
 ### Breakable bond
 
 Use **Breakable bond** to see how an assembly moves after a connection fails. Model the pieces as separate STEP solids first. Verify both part IDs, the initial placement and the allowed motion. The example drives the selected part along X and holds the second part stationary. Assign density to each moving part. Set `break_N` from evidence for the connection.
