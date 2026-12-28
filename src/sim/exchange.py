@@ -151,3 +151,39 @@ def refine(job, base):
     if any(not c["power_agrees"] for c in comparisons):
         job.findings.append(dict(check="refinement", severity="REVIEW_REQUIRED",
                                  message="Powered state changes with time-step refinement"))
+
+
+def structural_loads(job, request):
+    """Transfer explicitly selected endpoint temperatures and the pressure difference."""
+    from .part import part_study
+    from .study import check_keys
+    if "loads_at_step" not in request:
+        return part_study(job, request)
+    resolved = dict(request)
+    loads = resolved.pop("loads_at_step")
+    check_keys(loads, "step", "temperature_nodes vacuum_node outside_Pa")
+    step = loads["step"]
+    if type(step) is not int or step < 0:
+        raise ValueError("Select a nonnegative load step")
+    scenario = job.record["scenario"]
+    if "clock" not in scenario["request"]:
+        raise ValueError("Timed structural transfer needs a shared clock")
+    if "temperature_nodes" in loads:
+        if "temperatures_C" in request:
+            raise ValueError("Choose declared or calculated temperatures")
+        a, b = loads["temperature_nodes"]
+        row = scenario["studies"]["heat"]["history"][step]
+        if "time_s" in (a, b):
+            raise ValueError("Expected thermal nodes")
+        resolved["temperatures_C"] = [row[a], row[b]]
+    if "vacuum_node" in loads or "outside_Pa" in loads:
+        if "pressure_MPa" in request or loads["vacuum_node"] == "time_s":
+            raise ValueError("Select one valid pressure source")
+        internal = scenario["studies"]["vacuum"]["history"][step][loads["vacuum_node"]]
+        resolved["pressure_MPa"] = number((number(loads["outside_Pa"])-internal)*1e-6, positive=True)
+    if len(loads) == 1:
+        raise ValueError("No structural transfer requested")
+    scenario["structural_transfer"] = dict(time_s=step*scenario["request"]["clock"]["dt_s"], inputs=resolved)
+    job.gate["limits"].append("Single quasi-static load snapshot. Uniform pressure differential on selected face. "
+                              "Heat network values prescribe end temperatures. No return flow or geometry update.")
+    return part_study(job, resolved)

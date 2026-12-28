@@ -647,3 +647,21 @@ def test_winding_feedback(study):
     assert trace[1]["resistance_ohm"] > 4 and trace[1]["winding_C"] > 20
     assert out["events"][0]["cause"] == "winding temperature trip"
     assert trace[-1]["loss_W"] == 0 and trace[-1]["winding_C"] < max(x["winding_C"] for x in trace)
+
+
+@requires_ccx
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_timed_load_transfer(study):
+    mat = dict(MATERIAL, E_MPa=1000, nu=0, conductivity_W_mK=1, expansion_per_K=0)
+    r = study(clock=dict(dt_s=.001, steps=4), materials={"solid_1": mat},
+        vacuum=dict(source="synthetic", links=[], nodes={"solid_2": dict(initial_Pa=100, pump_m3_s=8e-7)}),
+        heat=dict(source="synthetic", ambient_C=20, links=[],
+            nodes={k: dict(initial_C=20, capacity_J_K=.1, loss_W_K=.1, watts=p)
+                   for k,p in [("solid_1",0), ("solid_2",1)]}),
+        part=dict(part="solid_1", mesh_mm=1, fixed="X-", loaded="X+", loads_at_step=dict(
+            step=4, vacuum_node="solid_2", outside_Pa=1e6, temperature_nodes=["solid_1","solid_2"])))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    assert max(out["part"]["temperature_C"]) > 20
+    assert out["part"]["peak_von_mises_MPa"] == pytest.approx(
+        1-out["vacuum"]["history"][-1]["solid_2"]*1e-6, rel=1e-5)

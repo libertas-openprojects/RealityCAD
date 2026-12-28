@@ -90,7 +90,7 @@ def fatigue(job, spec):
     scale = 1
     if spec.get("scale_fem"):
         scenario = job.record["scenario"]
-        request = scenario["request"]["part"]
+        request = scenario.get("structural_transfer", {}).get("inputs", scenario["request"]["part"])
         if request["part"] != part or request.get("nonlinear") or "plastic" in request or "temperatures_C" in request:
             raise ValueError("Scaling requires the same solid and proportional linear pressure loading")
         scale = scenario["studies"]["part"]["peak_von_mises_MPa"]

@@ -6,7 +6,7 @@ from src.provenance.manifest import read_input
 from src.sim.networks import network, transient
 from src.sim.campaign import campaign
 from src.sim.clock import bind, timeline
-from src.sim.part import part_study
+from src.sim.exchange import structural_loads
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe, fatigue
@@ -124,11 +124,12 @@ def prescribed(job, program):
 
 
 
-ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed, "part": part_study,
+ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity, "fracture": fracture, "fatigue": fatigue, "recipe": recipe, "transport": transport,
+            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "transient": transient, "heat": lambda job, spec: network(job, spec, True),
-            "vacuum": lambda job, spec: network(job, spec, False), "dependencies": triggered, "campaign": campaign}
+            "vacuum": lambda job, spec: network(job, spec, False),
+            "part": structural_loads, "fatigue": fatigue, "dependencies": triggered, "campaign": campaign}
 
 
 def execute(job):
