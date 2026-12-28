@@ -1109,3 +1109,24 @@ def test_fmi_motion_exchange(study):
     assert bad["gate"]["verdict"] == "ERROR"
     assert not bad["scenario"]["fmi_exchange"]["converged"]
     assert "mechanism" not in bad["scenario"]["studies"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_combined_fault_search(study):
+    pytest.importorskip("mujoco")
+    spec = encoder_spec()
+    spec["vacuum"] = dict(steps=6,dt_s=.0001,source="synthetic",links=[],
+        nodes={"solid_2":dict(initial_Pa=100,pump_m3_s=8e-6,max_final_Pa=80)})
+    spec["campaign"] = dict(source="synthetic failure search",
+        fault_scan=dict(families=["sensor_freeze","power_loss","pump_off"],max_faults=2,onsets=[0]),
+        observe=["vacuum","history",6,"solid_2"])
+    r = study(**spec)
+    sweep = r["scenario"]["studies"]["campaign"]
+    assert sweep["complete"] and len(sweep["cases"]) == 7
+    assert sweep["cases"][0]["verdict"] == "REVIEW_REQUIRED"
+    assert sweep["cases"][5]["inputs"] == [0,None,0]
+    assert set(sweep["cases"][5]["failed_checks"]) == {"signal trip","vacuum"}
+    assert len(sweep["cases"][5]["injections"]) == 2
+    assert {row["case"] for row in sweep["minimal_failures"]} == {1,3}
+    spec["campaign"]["fault_scan"]["onsets"] = [6]
+    assert study(**spec)["gate"]["verdict"] == "ERROR"

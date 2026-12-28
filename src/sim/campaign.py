@@ -1,7 +1,7 @@
 """Enumerate operating points and injected faults through the complete scenario gate."""
 from copy import deepcopy
 from decimal import Decimal
-from itertools import product
+from itertools import product, combinations as subsets
 import json
 from math import fsum, prod, sqrt
 from pathlib import Path
@@ -53,32 +53,69 @@ def summarize_cases(out, nominal, paths, weighted):
                                  for v in ("PASS", "FAIL", "REVIEW_REQUIRED")})
 
 
-def freeze_cases(base):
-    """Baseline followed by every single sensor freeze before the last motion interval."""
-    motion = base["mechanism"]
-    steps = motion["steps"]
-    blocks = motion["signals"]["blocks"]
-    if any("freeze_step" in b for b in blocks.values()):
-        raise ValueError("Start a freeze scan with healthy sensors")
-    names = [name for name, b in blocks.items() if b["kind"] == "sensor"]
-    if not names or type(steps) is not int or steps < 1:
-        raise ValueError("Freeze scan needs sensors and a valid time grid")
-    paths = [["mechanism","signals","blocks",name,"freeze_step"] for name in names]
-    nominal = [None]*len(names)
+def fault_cases(base, scan):
+    """Enumerate all subsets up to the requested order, then independent onset times."""
+    check_keys(scan, "families max_faults", "onsets")
+    families = scan["families"]
+    if (not isinstance(families, list) or not families or len(set(families)) != len(families)
+            or set(families)-{"sensor_freeze", "power_loss", "pump_off"}):
+        raise ValueError("Choose distinct supported fault families")
+    paths, grids = [], []
+    def add(prefix, field):
+        if field in lookup(base, prefix):
+            raise ValueError("Start a fault scan without pre-existing faults on scanned inputs")
+        model = base[prefix[0]]
+        steps = model["steps"]
+        if type(steps) is not int or steps < 1:
+            raise ValueError("Invalid fault scan step count")
+        paths.append([*prefix, field])
+        grids.append((model["dt_s"], steps))
+    for family in families:
+        start = len(paths)
+        if family == "sensor_freeze":
+            for name, block in base["mechanism"]["signals"]["blocks"].items():
+                if block["kind"] == "sensor":
+                    add(["mechanism","signals","blocks",name], "freeze_step")
+        if family == "power_loss":
+            add(["mechanism"], "power_loss_step")
+        if family == "pump_off":
+            for name, node in base["vacuum"]["nodes"].items():
+                if number(node["pump_m3_s"]) > 0:
+                    add(["vacuum","nodes",name], "pump_off_step")
+        if len(paths) == start:
+            raise ValueError(f"No targets for {family}")
+    order = scan["max_faults"]
+    if type(order) is not int or not 1 <= order <= len(paths):
+        raise ValueError("Invalid number of simultaneous faults")
+    if len(set(grids)) != 1:
+        raise ValueError("Fault combinations require matching time grids")
+    dt, steps = grids[0]
+    onsets = scan.get("onsets", range(steps))
+    if (not isinstance(onsets, (list, range)) or not onsets or
+            any(type(k) is not int or not 0 <= k < steps for k in onsets)
+            or len(set(onsets)) != len(onsets)):
+        raise ValueError("Select distinct fault onset steps before the final sample")
+    nominal = [None]*len(paths)
     def cases():
         yield tuple(nominal)
-        for i in range(len(names)):
-            for step in range(steps):
-                yield tuple(step if j == i else None for j in range(len(names)))
-    return paths, nominal, cases()
+        for size in range(1, order+1):
+            for indices in subsets(range(len(paths)), size):
+                for times in product(onsets, repeat=size):
+                    values = list(nominal)
+                    for i,k in zip(indices,times,strict=True):
+                        values[i] = k
+                    yield tuple(values)
+    return paths, nominal, cases(), dt
 
 
 def campaign(job, options):
     from src.gate.runner import run
-    check_keys(options, "observe source", "measurement axes scan_sensor_freezes")
-    scanning = options.get("scan_sensor_freezes", False)
-    if type(scanning) is not bool or scanning == ("axes" in options):
-        raise ValueError("Choose axes or scan_sensor_freezes")
+    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan")
+    if len(options.keys() & {"axes","scan_sensor_freezes","fault_scan"}) != 1:
+        raise ValueError("Choose axes, scan_sensor_freezes or fault_scan")
+    if "scan_sensor_freezes" in options and options["scan_sensor_freezes"] is not True:
+        raise ValueError("Expected scan_sensor_freezes=true")
+    scanning = "axes" not in options
     label(options["source"])
     record = job.record
     base = deepcopy(record["scenario"]["request"])
@@ -118,9 +155,10 @@ def campaign(job, options):
         paths.append(path)
         choices.append(values)
     if scanning:
-        paths, nominal, combinations = freeze_cases(base)
-        job.gate["limits"].append("Single-sensor freezes only. Each holds its reading from the selected "
-            "sample onward. Healthy sensors are shown as null. No simultaneous or between-step injections.")
+        scan = options.get("fault_scan", dict(families=["sensor_freeze"], max_faults=1))
+        paths, nominal, combinations, dt = fault_cases(base, scan)
+        job.gate["limits"].append(f"Discrete faults {scan['families']} up to order {scan['max_faults']}. "
+            "Only selected onset samples. Null denotes an unmodified input. No between-step injections.")
     elif not paths:
         raise ValueError("Specify at least one sweep axis")
     else:
@@ -165,7 +203,17 @@ def campaign(job, options):
                     sha256=job.fingerprint(manifest), run_id=child["run_id"])
         if scanning:
             motion = child.get("scenario", {}).get("studies", {}).get("mechanism", {})
-            case["events"] = motion.get("events", [])
+            case["injections"] = [dict(path=p,step=k,time_s=k*dt) for p,k in zip(paths,values,strict=True)
+                                  if k is not None]
+            case["events"] = list(motion.get("events", []))
+            vacuum = child.get("scenario", {}).get("studies", {}).get("vacuum")
+            if vacuum:
+                for fault in case["injections"]:
+                    if fault["path"][0] == "vacuum":
+                        node = fault["path"][2]
+                        case["events"].append(dict(step=fault["step"],time_s=fault["time_s"],
+                            cause=f"{node} pump shutdown",effect="zero pumping speed",affected=[node]))
+            case["events"].sort(key=lambda event:event["time_s"])
             case["failed_checks"] = sorted({f["check"] for f in child["findings"]
                                             if f.get("severity") != "REVIEW_REQUIRED"})
         if weights:
