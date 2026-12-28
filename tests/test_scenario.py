@@ -502,3 +502,31 @@ def test_round_primitives(tmp_path):
     assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
     xml = record["scenario"]["studies"]["mechanism"]["model_xml"]
     assert "cylinder" in xml and "sphere" in xml
+
+
+@requires_ccx
+def test_modes_and_plasticity(study):
+    mat = dict(MATERIAL, E_MPa=1000, nu=.25)
+    r = study(materials={"solid_1": mat}, part=dict(part="solid_1", mesh_mm=.8,
+        fixed="X-", loaded="X+", modes=3, avoid_Hz=[[0, 1e7]], pressure_MPa=1,
+        nonlinear=True, plastic=[[5, 0], [10, .1]]))
+    assert "part" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["part"]
+    assert len(out["modes"]) == 3 and out["modes"][0]["frequency_Hz"] > 0
+    assert out["max_displacement_mm"] > 0 and r["gate"]["verdict"] == "FAIL"
+
+
+@requires_ccx
+def test_perfect_bond(tmp_path):
+    path = tmp_path/"bond.step"
+    save_step(Compound(children=[Box(2, 2, 2), Pos(2, 0, 0)*Box(2, 2, 2)]), path)
+    spec = tmp_path/"bond.json"
+    mat = dict(MATERIAL, E_MPa=1000, nu=0)
+    spec.write_text(json.dumps(dict(version=1, model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        materials={"solid_1": mat, "solid_2": mat}, part=dict(part="solid_1", bonded=["solid_2"],
+        fixed="X-", loaded="X+", mesh_mm=1, pressure_MPa=1))))
+    manifest, gate = run(path, tmp_path, contract="generic", scenario=spec)
+    record = json.loads(manifest.read_text())
+    validate(record)
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    assert record["scenario"]["studies"]["part"]["max_displacement_mm"] == pytest.approx(.004)

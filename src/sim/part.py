@@ -71,17 +71,37 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
     if bookworm.needs_worker():
         return isolated_part(job, request, mat)
     part = job.parts[name]
+    members = [name]
+    for other in request.get("bonded", []):
+        from src.cad.interference import common
+        if other in members or material(job, other) != mat:
+            raise ValueError("Perfect bonding requires distinct parts with identical material records")
+        candidate = job.parts[other]
+        if common(part, candidate):
+            raise ValueError("Cannot bond overlapping solids")
+        combined = part.fuse(candidate)
+        if len(combined.solids()) != 1:
+            raise ValueError("Each bonded solid must share a face with the preceding assembly")
+        part = combined.solids()[0]
+        members.append(other)
+    if len(members) > 1:
+        job.gate["limits"].append("Homogeneous perfect bond by STEP union. No separation, slip or interface resistance.")
     check_solid(part)
     pressure = request.get("pressure_MPa")
     thermal = request.get("temperatures_C")
-    if thermal is None and pressure is None:
+    modes = request.get("modes")
+    if "avoid_Hz" in request and modes is None:
+        raise ValueError("Frequency bands require a mode count")
+    if ("nonlinear" in request or "plastic" in request) and pressure is None:
+        raise ValueError("Nonlinear loading requires pressure")
+    if thermal is None and pressure is None and modes is None:
         raise ValueError("Supply pressure_MPa or temperatures_C")
     job.record["solvers"].append(runner.verify())
     root = Path(job.output)/job.record["run_id"]/"part"
@@ -95,12 +115,32 @@ def part_study(job, request):
     end, sides = boundary(model, request["loaded"])
     if set(fixed) & set(end):
         raise ValueError("Support and load faces share nodes")
-    out = dict(part=name, xyz_mm=model.xyz.tolist(), cells=len(model.cells))
-    job.gate["limits"].append("Single solid, planar extrema, isolated load. Raw finite element fields "
-                              "without mesh convergence or measured correlation. No crack growth or plasticity.")
+    out = dict(part=name, members=members, xyz_mm=model.xyz.tolist(), cells=len(model.cells))
+    job.gate["limits"].append("Continuous solid, planar extrema, isolated load. Raw finite element fields "
+                              "without mesh convergence or measured correlation. No change to CAD topology.")
     # Use the same numbered nodes and tetrahedra for both solves.
     nodes = ["*NODE,NSET=NALL"] + [f"{i}," + ",".join(format(x, ".14g") for x in xyz)
                                    for i, xyz in enumerate(model.xyz, 1)]
+    if modes is not None:
+        if type(modes) is not int or modes < 1:
+            raise ValueError("Positive integer mode count required")
+        case = Case("modal", "static", mat["E_MPa"], mat["nu"], 1.)
+        data = deck.write(model, Sets(fixed, sides, {}, end[0]), case).split("*STEP")[0]
+        data = data.replace("*SOLID SECTION", f"*DENSITY\n{mat['density_kg_m3']*1e-12}\n*SOLID SECTION")
+        data = data.replace("*NODE\n", "*NODE,NSET=NALL\n", 1)
+        data += f"*STEP\n*FREQUENCY\n{modes}\n*NODE PRINT,NSET=NALL\nU\n*END STEP\n"
+        text = solve(job, root, "modal", data)
+        out["modes"] = parse_modes(text, modes, len(model.xyz))
+        for low, high in request.get("avoid_Hz", []):
+            if not 0 <= number(low) <= number(high):
+                raise ValueError("Invalid resonance band")
+            for mode in out["modes"]:
+                if low <= mode["frequency_Hz"] <= high:
+                    job.findings.append(dict(check="resonance", parts=members,
+                        message=f"{name} natural frequency {mode['frequency_Hz']:g} Hz in [{low}, {high}] Hz"))
+            if high > out["modes"][-1]["frequency_Hz"]:
+                job.gate["skipped"]["frequency coverage"] = "Excluded band extends above last extracted frequency"
+        job.gate["limits"].append("Linear undamped fixed-base modes without preload. No forced-response amplitude.")
     if thermal is not None:
         if not isinstance(thermal, list) or len(thermal) != 2:
             raise ValueError("temperatures_C needs [support, load]")
@@ -123,7 +163,7 @@ def part_study(job, request):
             out["peak_surface_C"] = peak
             cap = job.policy["maxima"]["touch_C"]
             if peak > cap:
-                job.findings.append(dict(check="touch temperature", parts=[name],
+                job.findings.append(dict(check="touch temperature", parts=members,
                     message=f"{name} exterior node {peak:g} °C exceeds {cap} °C per {job.policy['source']}"))
         else:
             job.gate["skipped"]["touch temperature"] = "Selected solid declared inaccessible"
@@ -141,6 +181,24 @@ def part_study(job, request):
         field = "\n".join(f"{i},{v}" for i, v in enumerate(temps, 1))
         data = data.replace("*DLOAD", f"*TEMPERATURE\n{field}\n*DLOAD")
     data = data.replace("NSET=PROBE\nU", "NSET=NALL\nU\n*EL PRINT,ELSET=ALL\nS")
+    nonlinear = request.get("nonlinear", False)
+    if type(nonlinear) is not bool:
+        raise ValueError("Expected boolean nonlinear flag")
+    if "plastic" in request:
+        points = []
+        last = -1
+        for stress_value, strain in request["plastic"]:
+            if number(strain) <= last or (not points and strain != 0):
+                raise ValueError("Increasing plastic strain starting at zero required")
+            points.append(f"{number(stress_value, positive=True)},{strain}")
+            last = strain
+        if not points:
+            raise ValueError("Empty plastic curve")
+        data = data.replace("*SOLID SECTION", "*PLASTIC\n"+"\n".join(points)+"\n*SOLID SECTION")
+    if nonlinear or "plastic" in request:
+        data = data.replace("*STEP\n*STATIC", ("*STEP,NLGEOM" if nonlinear else "*STEP")+"\n*STATIC\n0.1,1.,1.e-6,0.1")
+        data = data.replace("*NODE PRINT,NSET=NALL", "*NODE PRINT,NSET=NALL,FREQUENCY=999999")
+        data = data.replace("*EL PRINT,ELSET=ALL", "*EL PRINT,ELSET=ALL,FREQUENCY=999999")
     text = solve(job, root, "elastic", data)
     u = nodal(text, "displacements", len(model.xyz), 3)
     stress = rows(text, "stresses", 8)
@@ -152,12 +210,12 @@ def part_study(job, request):
     out.update(displacement_mm=u.tolist(), max_displacement_mm=float(np.linalg.norm(u, axis=1).max()),
                peak_von_mises_MPa=peak, element_peak_MPa=vm.reshape(-1, 4).max(1).tolist(),
                element_center_mm=model.xyz[model.cells[:, :4]-1].mean(axis=1).tolist())
-    job.gate["limits"].append("Isotropic linear elasticity. Fixed support, normal pressure. "
+    job.gate["limits"].append("Isotropic material with requested stress-strain law. Fixed support, normal pressure. "
                               "Peak integration-point von Mises stress can be mesh sensitive.")
     if "allowable_MPa" not in mat:
         job.gate["skipped"]["material failure"] = "No allowable_MPa declared"
     elif peak > mat["allowable_MPa"]:
-        job.findings.append(dict(check="strength", parts=[name],
+        job.findings.append(dict(check="strength", parts=members,
             message=f"{name} peak {peak:g} MPa exceeds supplied allowable {mat['allowable_MPa']} MPa"))
     return out
 
@@ -175,7 +233,7 @@ def isolated_part(job, request, mat):
     root.mkdir()
     source = job.record["scenario"]["request"]
     spec = dict(version=1, model_sha256=source["model_sha256"], part=request,
-                materials={request["part"]: mat})
+                materials={key: source["materials"][key] for key in [request["part"], *request.get("bonded", [])]})
     copyfile(job.record["inputs"]["model_files"][0], root/"model.step")
     (root/"scenario.json").write_text(json.dumps(spec, allow_nan=False))
     link = job.record["scenario"]["part_worker"] = dict(image=bookworm.image(), directory=str(root))
@@ -200,3 +258,20 @@ def isolated_part(job, request, mat):
         if finding.get("severity") != "REVIEW_REQUIRED" and finding not in job.findings:
             job.findings.append(finding)
     return report["scenario"]["studies"]["part"]
+
+
+def parse_modes(text, count, nodes):
+    header, *shapes = text.split("displacements")
+    spectrum = rows(header, "(CYCLES/TIME", 5)
+    if len(shapes) != count or len(spectrum) != count:
+        raise ValueError("Incomplete modal output")
+    modes = []
+    for i, (row, shape) in enumerate(zip(spectrum, shapes, strict=True), 1):
+        if row[0] != i or row[1] <= 0 or row[3] <= 0 or row[4] != 0:
+            raise ValueError(f"Unresolved mode {i} {row.tolist()}")
+        vectors = nodal("displacements"+shape, "displacements", nodes, 3)
+        peak = np.linalg.norm(vectors, axis=1).max()
+        if not peak:
+            raise ValueError("Zero modal shape")
+        modes.append(dict(frequency_Hz=float(row[3]), relative_shape=(vectors/peak).tolist()))
+    return modes
