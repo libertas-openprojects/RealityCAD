@@ -1,6 +1,8 @@
 -c requirements.txt
 mujoco==3.3.7
-magpylib==5.2.1
+magpylib==6.3.0
+magpylib-material-response==0.16.0
+loguru==0.8.0
 xraylib==4.2.0
 py-fatigue==3.1.0
 LightPipes==2.1.5

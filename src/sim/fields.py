@@ -65,7 +65,7 @@ def magnetic(job, spec):
             raise ValueError("Positive integer target mesh required")
         a, b = block(job.parts[target["part"]])
         magnet = mag.magnet.Cuboid(position=(a+b)/2000, dimension=(b-a)/1000,
-                                   polarization=vector(target["polarization_T"]), meshing=target["mesh"])
+                                   polarization=vector(target["polarization_T"]))
         epsilon = number(target["epsilon_m"], positive=True)
 
         if trace and "mechanism" in scenario["request"]:
@@ -81,7 +81,7 @@ def magnetic(job, spec):
             result = np.zeros(6)
             for loop in loops:
                 if loop.current:
-                    f, t = mag.getFT(loop, magnet, eps=epsilon)
+                    f, t = mag.getFT(loop, magnet, eps=epsilon, meshing=target["mesh"])
                     result += np.r_[f,t]
             if not np.isfinite(result).all():
                 raise ValueError("Invalid magnetic wrench")
