@@ -193,7 +193,7 @@ def isolated_part(job, request, mat):
         raise RuntimeError("Bookworm part study failed: "+" ".join(report["gate"]["failures"]))
     job.record["solvers"].extend(report["solvers"])
     job.gate["limits"].extend(report["gate"]["limits"])
-    for key in ("material failure", "measurement correlation"):
+    for key in ("material failure", "measurement correlation", "touch temperature"):
         if key in report["gate"]["skipped"]:
             job.gate["skipped"][key] = report["gate"]["skipped"][key]
     for finding in report["findings"]:

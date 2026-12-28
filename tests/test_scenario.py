@@ -420,3 +420,48 @@ def test_mass_interval(study):
     assert interval["upper"] == pytest.approx(9.9e-6)
     inputs["volume_mm3"] = [5, 6]
     assert study(materials={"solid_1": material})["gate"]["verdict"] == "ERROR"
+
+
+def test_conflicting_declarations(tmp_path):
+    path = Path("docs/examples/slide.step")
+    declarations = tmp_path/"declarations.json"
+    declarations.write_text(json.dumps(dict(design_version="synthetic", planar=True,
+        metal_method="none", processes=[], substances=[], selv_V_dc=5)))
+    manifest, gate = run(path, tmp_path, contract="generic", declarations=declarations,
+                         scenario=Path("docs/examples/feedback.json"))
+    validate(json.loads(manifest.read_text()))
+    assert gate["verdict"] == "FAIL"
+    assert gate["checks_run"] == ["check_zero"]
+    assert any("disagrees" in f for f in gate["failures"])
+
+
+@requires_ccx
+def test_surface_result_and_inaccessible_exclusion(study, monkeypatch):
+    from src.sim import part
+    original = part.nodal
+
+    def synthetic_hot_surface(*args):
+        data = original(*args)
+        data[:] = 55
+        return data
+
+    monkeypatch.setattr(part, "nodal", synthetic_hot_surface)
+    mat = dict(MATERIAL, conductivity_W_mK=1)
+    request = dict(part="solid_1", mesh_mm=.8, fixed="X-", loaded="X+", temperatures_C=[10, 30])
+    for exposed in (True, False):
+        result = study(materials={"solid_1": mat}, part=dict(request, touchable=exposed))
+        assert result["gate"]["verdict"] == ("FAIL" if exposed else "REVIEW_REQUIRED")
+        assert ("touch temperature" in result["gate"]["skipped"]) != exposed
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_only_finer_grid_misses_target(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["mechanism"].update(refine=True,
+        targets=[dict(part="solid_1", step=1, bounds=[.00024, .00026])])
+    report = study(**spec)
+    assert report["scenario"]["studies"]["mechanism"]["targets"][0]["reached"]
+    assert report["scenario"]["refinement"]["verdict"] == "FAIL"
+    assert report["gate"]["verdict"] == "FAIL"
+    assert any("Half-step run" in f for f in report["gate"]["failures"])

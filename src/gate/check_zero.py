@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import unicodedata
 
+from src.sim.study import number
 from .models import Decision
 
 POLICY = Path(__file__).with_name("constraints.json")
@@ -43,19 +44,18 @@ def check_zero(design, policy, scenario=None):
             verdict = "FAIL"
             reasons.append("HV supply requires explicit containment declarations")
         if voltage is not None:
-            from src.sim.study import number
             voltage = abs(number(voltage))
             if supply == "SELV" and voltage > policy["maxima"]["selv_V_dc"]:
                 verdict = "FAIL"
                 reasons.append(f"Supply magnitude {voltage:g} V exceeds SELV limit per {policy['source']}")
-            if supply == "SELV" and "selv_V_dc" in design and voltage != abs(design["selv_V_dc"]):
+            declared = design.get("selv_V_dc")
+            if supply == "SELV" and type(declared) in (int, float) and voltage != abs(declared):
                 verdict = "FAIL"
                 reasons.append("SELV supply disagrees with declared voltage")
     part = scenario.get("part", {})
     if type(part.get("touchable", True)) is not bool:
         raise ValueError("touchable must be boolean")
     if part.get("touchable", True) and "temperatures_C" in part:
-        from src.sim.study import number
         if any(number(t) > policy["maxima"]["touch_C"] for t in part["temperatures_C"]):
             verdict = "FAIL"
             reasons.append(f"Touchable boundary exceeds temperature limit per {policy['source']}")

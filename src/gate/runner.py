@@ -142,7 +142,9 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
         if not contract:
             raise ValueError("Scenario requires STEP input")
         from .scenario import load
-        load(job, scenario, design, record["inputs"]["sha256"][str(path)])
+        request = load(job, scenario, design, record["inputs"]["sha256"][str(path)])
+        if contract == "generic" and systems and "interfaces" in request:
+            raise ValueError("Supply the interface inventory only once")
     validate_design(design)
     if contract and "box_mm" in design:
         design.pop("box_mm")
@@ -163,8 +165,6 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
                 job.interfaces = {}
                 try:
                     spec = read_input(record, systems)
-                    if "interfaces" in record.get("scenario", {}).get("request", {}):
-                        raise ValueError("Supply the interface inventory only once")
                     if spec.pop("model_sha256", None) != record["inputs"]["sha256"][str(path)]:
                         raise ValueError("Interface inventory belongs to another STEP file")
                     record["interfaces"] = inventory(job, spec)
