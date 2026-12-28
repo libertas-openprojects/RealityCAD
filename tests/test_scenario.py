@@ -905,3 +905,38 @@ def test_bearing_tolerance_campaign(tmp_path):
         validate(child)
         motion = child["scenario"]["studies"]["mechanism"]
         assert case["value"] == min(s["electrical"]["clearance_um"] for s in motion["history"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_resolve_drive_and_mount(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["materials"]["solid_2"] = MATERIAL
+    for layer in ("physical","agent","simulation"):
+        spec["interfaces"][layer]["mount"] = ["solid_1","solid_2","mechanical"]
+    spec["mechanism"].update(motor_interface="auto", rigid_interfaces=["mount"])
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    assert r["scenario"]["exchange"]["interface"] == "feed"
+    poses = r["results"]["frames"][-1]["poses"]
+    assert poses["solid_1"][1][3] > 0
+    assert poses["solid_1"][1][3] == pytest.approx(poses["solid_2"][1][3])
+    for layer in ("physical","agent","simulation"):
+        spec["interfaces"][layer]["extra"] = ["solid_2","solid_1","electrical"]
+    assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+def test_placement_deviations(study):
+    pytest.importorskip("mujoco")
+    r = study(materials={"solid_1": MATERIAL},
+        mechanism=dict(steps=2, dt_s=.0001, gravity_m_s2=[0,0,0], friction=0,
+            joints=[dict(part="solid_1", kind="slide", axis="X")],
+            placement_mm={"solid_1":[1,0,0], "solid_2":[-1,0,0]}),
+        campaign=dict(source="synthetic", axes=[dict(path=["mechanism","placement_mm","solid_2",0],
+            deviations=[-.1,.1])], observe=["mechanism","counts","collisions"]))
+    sweep = r["scenario"]["studies"]["campaign"]
+    assert sweep["cases"][0]["value"] > 0 and sweep["cases"][0]["verdict"] == "FAIL"
+    assert [row["value"] for row in sweep["cases"][1:]] == [0,0]
+    child = json.loads(Path(sweep["cases"][0]["manifest"]).read_text())
+    validate(child)
+    assert child["results"]["frames"][0]["hits"][0]["volume_mm3"] == pytest.approx(.4)

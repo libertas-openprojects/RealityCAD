@@ -52,9 +52,38 @@ def primitive(part, name, assets, job):
     return center, dict(type="mesh", mesh=name)
 
 
+def resolve_connections(job, spec):
+    """Use only confirmed directed interfaces. Contact alone cannot establish a rigid mount."""
+    interfaces = getattr(job, "interfaces", {})
+    joints = list(spec["joints"])
+    if spec.get("motor_interface") == "auto":
+        driven = {j["part"] for j in joints if "per_amp" in j}
+        feeds = [key for key, (_, out, domain) in interfaces.items()
+                 if domain == "electrical" and out in driven]
+        if len(feeds) != 1:
+            raise ValueError("Automatic motor connection requires one matched electrical feed")
+        spec = dict(spec, motor_interface=feeds[0])
+    known = {j["part"] for j in joints}
+    pending = {}
+    for key in spec.get("rigid_interfaces", []):
+        edge = interfaces.get(key)
+        if not edge or edge[2] != "mechanical" or edge[1] in known or edge[1] in pending:
+            raise ValueError(f"{key} needs a matched mechanical interface to an unassigned child")
+        pending[edge[1]] = edge[0]
+    while pending:
+        ready = [child for child, parent in pending.items() if parent in known]
+        if not ready:
+            raise ValueError("Unrooted or cyclic rigid attachments")
+        for child in ready:
+            joints.append(dict(kind="fixed", part=child, parent=pending.pop(child)))
+            known.add(child)
+    return dict(spec, joints=joints)
+
+
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm")
+    spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -91,7 +120,14 @@ def mechanism(job, spec):
     drives = ET.SubElement(root, "actuator")
     assets = ET.SubElement(root, "asset")
     boxes = {name: primitive(part, name, assets, job) for name, part in job.parts.items()}
-    centers = {n: center for n, (center, _) in boxes.items()}
+    original = {n: center for n, (center, _) in boxes.items()}
+    offsets = {name: np.array(vector(v)) for name,v in spec.get("placement_mm", {}).items()}
+    if not offsets.keys() <= boxes.keys():
+        raise ValueError("Unknown placement part")
+    centers = {n: center + offsets.get(n, 0)/1000 for n, center in original.items()}
+    if offsets:
+        job.gate["limits"].append("Placement deviations translate individual bodies in world mm at "
+            "assembly. Hinge pivots remain at their declared world positions. Static checks use nominal STEP.")
     bodies, motors = {}, {}
     friction = number(spec["friction"])
     if friction < 0:
@@ -241,11 +277,12 @@ def mechanism(job, spec):
                     if k > loss:
                         message += f" after {cause}"
                     job.findings.append(dict(check="joint target", parts=[part], message=message))
-            poses = {}
+            poses = {name: np.column_stack((np.eye(3), delta)).tolist()
+                     for name, delta in offsets.items() if name not in bodies}
             for name in bodies:
                 b = data.body(name)
                 rotation = b.xmat.reshape(3, 3)
-                offset = (b.xpos-rotation @ centers[name])*1000
+                offset = (b.xpos-rotation @ original[name])*1000
                 poses[name] = np.column_stack((rotation, offset)).tolist()
             contacts = []
             for index, c in enumerate(data.contact):
@@ -275,5 +312,5 @@ def mechanism(job, spec):
         worst = min(history, key=lambda row: row["electrical"]["clearance_um"])
         result["minimum_clearance_um"] = worst["electrical"]["clearance_um"]
         result["minimum_clearance_time_s"] = worst["time_s"]
-    result.update(history=history, model_xml=xml, events=events, targets=measurements)
+    result.update(history=history, resolved_joints=spec["joints"], model_xml=xml, events=events, targets=measurements)
     return result
