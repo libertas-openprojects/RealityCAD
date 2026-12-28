@@ -573,26 +573,35 @@ class ScenarioResults(QDialog):
                 name = choices.currentText()
                 plot.field = datasets[name]
                 is_heat = name.startswith("Nodal temperature")
-                timed = (bool(thermal) and is_heat) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
+                is_dynamic = bool(thermal) and "displacement_mm" in thermal[0] and name.startswith(
+                    ("Nodal displacement", "Element peak stress"))
+                is_part = is_heat or is_dynamic
+                timed = (bool(thermal) and is_part) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
                 slider.setVisible(timed)
                 stamp.setVisible(timed)
                 if timed:
-                    pos = samples[slider.value()]["samples"].get("part" if is_heat else "flow") if samples else slider.value()
+                    pos = samples[slider.value()]["samples"].get("part" if is_part else "flow") if samples else slider.value()
                     if pos is None:
                         plot.field = None
                         plot.update()
                         scale.setEnabled(False)
                         stamp.setText("No field sample")
                         return
-                    sample = (thermal if is_heat else flow)[pos]
+                    sample = (thermal if is_part else flow)[pos]
                     stamp.setText(f"{sample['time_s']:.6g} s")
-                    if is_heat:
+                    shift = None
+                    if is_dynamic and name.startswith("Nodal"):
+                        shift = np.array(sample["displacement_mm"])
+                        values = np.linalg.norm(shift,axis=1)
+                    elif is_dynamic:
+                        values = np.array(sample["element_peak_MPa"])
+                    elif is_heat:
                         values = np.array(sample["temperature_C"])
                     elif name.startswith("Flow"):
                         values = np.linalg.norm(sample["velocity_m_s"], axis=1)
                     else:
                         values = np.array(sample["pressure_m2_s2"])
-                    plot.field = (plot.field[0], values, None)
+                    plot.field = (plot.field[0], values, shift)
                 plot.scale = scale.value()
                 scale.setEnabled(plot.field[2] is not None)
                 plot.update()

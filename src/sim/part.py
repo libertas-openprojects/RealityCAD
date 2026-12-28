@@ -91,7 +91,7 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa tension_N temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat contact")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa tension_N temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat contact vibration")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
@@ -117,6 +117,8 @@ def part_study(job, request):
     if len(members) > 1:
         job.gate["limits"].append("Homogeneous perfect bond by STEP union. No separation, slip or interface resistance.")
     check_solid(part)
+    if "vibration" in request:
+        check_keys(request, "part mesh_mm fixed loaded vibration", "bonded")
     pressure = request.get("pressure_MPa")
     if "tension_N" in request:
         if "pressure_MPa" in request:
@@ -131,7 +133,7 @@ def part_study(job, request):
         raise ValueError("Frequency bands require a mode count")
     if ("nonlinear" in request or "plastic" in request) and pressure is None and "tension_N" not in request:
         raise ValueError("Nonlinear loading requires pressure")
-    if thermal is None and transient is None and pressure is None and "tension_N" not in request and modes is None and "potential_V" not in request:
+    if thermal is None and transient is None and pressure is None and "tension_N" not in request and modes is None and not request.keys() & {"potential_V", "vibration"}:
         raise ValueError("Supply pressure_MPa or temperatures_C")
     job.record["solvers"].append(runner.verify())
     root = Path(job.output)/job.record["run_id"]/"part"
@@ -148,6 +150,8 @@ def part_study(job, request):
     out = dict(part=name, members=members, xyz_mm=model.xyz.tolist(), cells=len(model.cells))
     job.gate["limits"].append("Continuous solid, planar extrema, isolated load. Raw finite element fields "
                               "without mesh convergence or measured correlation. No change to CAD topology.")
+    if "vibration" in request:
+        return vibration(job, root, request["vibration"], model, mat, Sets(fixed, sides, {}, end[0]), out)
     # Use the same numbered nodes and tetrahedra for both solves.
     nodes = ["*NODE,NSET=NALL"] + [f"{i}," + ",".join(format(x, ".14g") for x in xyz)
                                    for i, xyz in enumerate(model.xyz, 1)]
@@ -398,3 +402,62 @@ def transient_field(job, root, spec, mat, model, nodes, volume):
     job.gate["limits"].append("Transient FEM with constant loads (bulk or planar face flux) and optional all-face film cooling. "
                               "Constant properties. Only final temperatures feed static stress.")
     return initial, samples
+
+
+def vibration(job, root, spec, model, mat, sets, out):
+    """Direct implicit dynamics with a piecewise linear pressure amplitude."""
+    from .networks import grid
+    from .study import check_keys, number
+    from .evidence import label
+    check_keys(spec, "steps dt_s pressure_MPa source", "max_displacement_mm")
+    dt, steps = grid(spec)
+    label(spec["source"])
+    loads = [number(v) for v in spec["pressure_MPa"]]
+    if len(loads) != steps+1 or loads[0] != 0:
+        raise ValueError("Supply one pressure per sample starting at zero")
+    case = Case("vibration", "static", mat["E_MPa"], mat["nu"], 1.)
+    data = deck.write(model, sets, case).split("*STEP")[0]
+    data = data.replace("*NODE\n", "*NODE,NSET=NALL\n", 1)
+    data = data.replace("*SOLID SECTION", f"*DENSITY\n{mat['density_kg_m3']*1e-12:.12g}\n*SOLID SECTION")
+    data += "*AMPLITUDE,NAME=DRIVE\n" + "".join(f"{i*dt:.12g},{v:.12g}\n" for i,v in enumerate(loads))
+    data += (f"*STEP,INC={steps+1}\n*DYNAMIC,DIRECT,ALPHA=0\n{dt:.12g},{steps*dt:.12g}\n"
+             "*DLOAD,AMPLITUDE=DRIVE\nSKIN,P,1.\n*NODE PRINT,NSET=NALL,FREQUENCY=1\nU\n"
+             "*EL PRINT,ELSET=ALL,FREQUENCY=1\nS\n*END STEP\n")
+    job.gate["limits"].append("Fixed-base linear elastic dynamics from rest. Uniform face pressure, "
+        "linear interpolation, no physical damping, contact, or time-step convergence claim.")
+    text = solve(job, root, "vibration", data)
+    frames = text.split("displacements")[1:]
+    if len(frames) != steps:
+        raise ValueError("Incomplete dynamic displacement history")
+    def sample(i, u, vm):
+        return dict(time_s=i*dt, pressure_MPa=loads[i], displacement_mm=u.tolist(),
+                    peak_mm=float(np.linalg.norm(u,axis=1).max()),
+                    peak_MPa=float(vm.max()), element_peak_MPa=vm.tolist())
+    history = [sample(0, np.zeros_like(model.xyz), np.zeros(len(model.cells)))]
+    for i, frame in enumerate(frames,1):
+        disp, stress = frame.split("stresses")
+        for field in (disp,stress):
+            if not np.isclose(float(field.splitlines()[0].split()[-1]),i*dt,rtol=1e-6,atol=0):
+                raise ValueError("Unexpected dynamic output time")
+        u = nodal("displacements"+disp,"displacements",len(model.xyz),3)
+        s = rows("stresses"+stress,"stresses",8)
+        if not np.array_equal(s[:,0],np.repeat(np.arange(1,len(model.cells)+1),4)):
+            raise ValueError("Missing vibration stresses")
+        x,y,z,xy,xz,yz = s[:,2:].T
+        vm = np.sqrt(((x-y)**2+(y-z)**2+(z-x)**2)/2+3*(xy**2+xz**2+yz**2))
+        history.append(sample(i,u,vm.reshape(-1,4).max(1)))
+    peak = max(history,key=lambda r:r["peak_mm"])
+    worst = max(history,key=lambda r:r["peak_MPa"])
+    out.update(history=history, max_displacement_mm=peak["peak_mm"], peak_time_s=peak["time_s"],
+               peak_von_mises_MPa=worst["peak_MPa"], displacement_mm=history[-1]["displacement_mm"],
+               element_peak_MPa=history[-1]["element_peak_MPa"],
+               element_center_mm=model.xyz[model.cells[:,:4]-1].mean(axis=1).tolist())
+    if "max_displacement_mm" in spec and peak["peak_mm"] > number(spec["max_displacement_mm"],positive=True):
+        job.findings.append(dict(check="vibration",parts=out["members"],
+            message=f"{out['part']} reaches {peak['peak_mm']:g} mm at {peak['time_s']:g} s above displacement limit"))
+    if "allowable_MPa" not in mat:
+        job.gate["skipped"]["material failure"] = "No allowable_MPa declared"
+    elif worst["peak_MPa"] > mat["allowable_MPa"]:
+        job.findings.append(dict(check="strength",parts=out["members"],
+            message=f"{out['part']} reaches {worst['peak_MPa']:g} MPa at {worst['time_s']:g} s above allowable"))
+    return out

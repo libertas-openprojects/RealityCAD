@@ -12,8 +12,9 @@ def bind(request):
         raise ValueError("Positive integer clock steps required")
     participants = request.keys() & {"fmi", "mechanism", "flow", "transient", "vacuum", "heat"}
     targets = {key: request[key] for key in participants}
-    if "transient_heat" in request.get("part", {}):
-        targets["part.transient_heat"] = request["part"]["transient_heat"]
+    for key in ("transient_heat", "vibration"):
+        if key in request.get("part", {}):
+            targets["part."+key] = request["part"][key]
     if not targets:
         raise ValueError("Clock needs a timed study")
     for name in sorted(targets):

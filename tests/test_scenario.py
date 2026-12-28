@@ -1147,3 +1147,20 @@ def test_combined_fault_example(tmp_path):
     assert cases[0,None]["failed_checks"] == ["joint target","signal trip"]
     assert cases[0,0]["failed_checks"] == ["joint target"]
     assert cases[0,0]["value"] == 0
+
+
+@requires_ccx
+def test_forced_vibration(study):
+    loads = [0,1,0,0,0,0,0]
+    spec = dict(clock=dict(dt_s=5e-7,steps=6),materials={"solid_1":dict(MATERIAL,E_MPa=1000,nu=0)},
+        part=dict(part="solid_1",mesh_mm=1,fixed="X-",loaded="X+",
+            vibration=dict(pressure_MPa=loads,source="synthetic impulse",max_displacement_mm=1e-6)))
+    r = study(**spec)
+    assert "part" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["part"]
+    assert any(f["check"] == "vibration" for f in r["findings"])
+    assert len(out["history"]) == 7 and out["history"][-1]["peak_mm"] > 0
+    loads[1] = 2
+    doubled = study(**spec)["scenario"]["studies"]["part"]
+    assert doubled["max_displacement_mm"] == pytest.approx(2*out["max_displacement_mm"],rel=1e-5)
+    assert doubled["peak_von_mises_MPa"] == pytest.approx(2*out["peak_von_mises_MPa"],rel=1e-5)
