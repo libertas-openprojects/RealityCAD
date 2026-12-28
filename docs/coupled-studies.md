@@ -63,8 +63,23 @@ A `campaign` lists `axes` with paths to existing numeric inputs and candidate `v
 
 Supply `measurement` with value, positive uncertainty and source in the observation's units. The report compares residuals, flags absence of a match and identifies the closest sampled case. Sensitivity is the largest observed change while other inputs stay fixed. These are finite samples. The closest case requires independent validation before calibration claims.
 
-## Remaining scope
+## Roadmap coverage
 
-The shared clock coordinates selected adapters. General FMI model routing and iterative synchronization across arbitrary solvers remain open. Other gaps include concave rigid-body contact, detailed bearings and backlash impacts, nonlinear contact between structural bodies, spatially varying transient heat sources, switched servo electronics, arbitrary CFD meshes, molecular flow, magnetic material response and eddy currents, shielding validation, moving crack surfaces, wear, automatic fault discovery and independently calibrated uncertainty bounds. Desktop playback uses completed samples.
+Each row describes what you can test today and where the result stops applying. The examples exercise synthetic cases. A passing software test alone cannot validate a physical design.
+
+| Phase | Available now | Still open |
+|---|---|---|
+| S1 · Coupling | [Shared clock](../src/sim/clock.py), motor feedback and [load snapshots](../src/sim/exchange.py) | General FMI routing and iterative convergence across arbitrary solvers |
+| S2 · Motion | [MuJoCo joints, servos, friction and transmission ratios](../src/sim/mechanism.py) with backlash and convex bodies | Concave contact, individual gear teeth, belt and bearing stress |
+| S3 · Structures | [CalculiX bonded solids, plasticity and natural modes](../src/sim/part.py) | Separable joints, nonlinear assembly contact, preload and forced vibration |
+| S4 · Heat | [Transient temperature fields](../src/sim/part.py), convection, winding feedback and thermal networks | Localized transient heating, friction losses and radiation between enclosure surfaces |
+| S5 · Electrical and control | [Switched circuits and coupled inductors](../src/sim/networks.py), position control and thermal trips | Switching electronics and encoder signals in the motor feedback loop |
+| S6 · Flow and vacuum | [Rectangular channels and cavities](../src/sim/flow.py), connected vacuum volumes and pump shutdown | Arbitrary fluid meshes, compressible flow, changing vacuum regimes and deformation feedback |
+| S7 · Fields | [Charge-free electric potential](../src/sim/part.py) and lumped inductive coupling | Magnetic saturation, eddy currents and radiated interference |
+| S8 · Particle transport | [Geant4 block assemblies](../src/sim/transport.py), energy deposition and particle exits | Arbitrary CAD geometry, source spectra and independently validated dose estimates |
+| S9 · Damage | [Cumulative fatigue](../src/sim/evidence.py) with optional proportional stress input from FEM | Wear, evolving fracture surfaces and physical separation |
+| S10 · Faults | [Fault sweeps](../src/sim/campaign.py), individual run manifests and trip behavior | Automatic fault discovery and general cascading state changes |
+| S11 · Validation | [Sampled sensitivities and measurement residuals](../src/sim/campaign.py) | Probabilistic uncertainty bounds and independent experimental calibration |
+| S12 · Inspection | [Desktop timeline](../src/desktop/timeline.py), motion replay, field scrubbing and campaign summaries | Live streaming across all solvers while a run is in progress |
 
 Implementation references are the [pinned solver packages](../requirements-physics.txt), [native runtime inventory](../scripts/physics-amd64.sha256), [CalculiX toolchain](../src/sim/calculix/toolchain.json), [transport binding](../requirements-transport.txt) and [scenario regression cases](../tests/test_scenario.py).
