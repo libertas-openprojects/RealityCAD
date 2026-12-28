@@ -39,3 +39,37 @@ Set `campaign.scan_sensor_freezes` to true and specify an `observe` path and sou
 - **Placement variation** — Set `mechanism.placement_mm` to a map of part IDs to world XYZ translations. Sweep individual coordinates with [signed deviations](coupled-studies.md#compare-variants-and-measurements). Dynamics, sampled STEP intersections and replay use displaced positions. Hinge pivots, static checks and other solvers keep their original coordinates. This models installation offsets and leaves solid dimensions unchanged.
 
 See the [mechanical regression examples](../tests/test_scenario.py) for complete input objects.
+
+## Find interacting faults
+
+Load [combined-faults.json](examples/combined-faults.json) with [slide.step](examples/slide.step), or insert **Combined fault scan**. The baseline requires travel within a target interval. An encoder freeze can cause overshoot. Cutting power at startup prevents the overshoot but also prevents the required travel. Compare the final position and the trip events in **Case timelines**.
+
+Use `campaign.fault_scan` instead of `axes` or `scan_sensor_freezes`. Select the failure families in `families`.
+
+| Family | What gets injected |
+|---|---|
+| `sensor_freeze` | Each sensor holds its indicated value from the selected sample. |
+| `power_loss` | All mechanism actuators lose power. |
+| `pump_off` | Each vacuum node with positive pump speed is a separate shutdown target. |
+
+`max_faults` sets the largest number of faults per case. The gate runs the unmodified model first, then all smaller and larger combinations up to that count. Each selected target gets an independent onset from `onsets`. Omit this list to try every interval start. Use matching time grids. Remove pre-existing shutdown or freeze settings from the targets being scanned. A scan can produce many child runs, so begin with selected onset times. The report distinguishes commanded injections from events recorded by the studies.
+
+## Drive a slide with coupled FMI models
+
+After [staging OpenModelica](technical-reference.md#m5-thermal-and-structural-co-simulation), load [fmi-slide.json](examples/fmi-slide.json) with [slide.step](examples/slide.step). **Timeline** plots thermal rise, spring reaction and the resulting motion. The example uses the bundled [heater](../src/sim/fmi/Heat.mo) and [spring](../src/sim/fmi/Spring.mo) with synthetic parameters.
+
+`fmi.signals` uses the same block and route format as the controller. Connect every input. Supply positive absolute `tolerances` for every output in its declared unit. Each pass restarts both models and holds the preceding pass's routed interval-end inputs through each step. The initial guess is zero. Every output must change by at most its tolerance across all samples. If `max_iterations` runs out, the gate records the residuals and withholds the unconverged signals.
+
+The slide receives the converged force history through `fmi.Spring.force`. The slide does not feed its displacement back to the spring. Convergence checks agreement between passes only. Test a finer time grid before interpreting the result. The application builds its bundled models and accepts no external executable FMUs.
+
+## Inspect fastener deformation and contact
+
+**Axial tension** applies `tension_N` to a meshed solid. Assign elastic properties and choose the supported and loaded end faces. To use simulated fastener tension, remove `tension_N` and add `"loads_at_step": {"step": 1, "fastener_joint": "solid_1"}` under `part`, as in the [axial transfer test](../tests/test_scenario.py). Use a shared clock, a slide with a fastener and opposed end faces along the slide axis. The positive force becomes outward pressure over the initial meshed end area. Under large deformation, pressure follows the changing face. This is a static snapshot. It does not update the spring stiffness or resolve threads.
+
+**Separable contact** meshes two solids independently. Choose the supported solid as `part` and its counterpart as `contact.other`. Assign Young's modulus and Poisson ratio to both. For the preset's X direction, the supported solid's minimum X face is fixed. Its maximum X face contacts the second solid's minimum X face. The opposite end of the second solid moves axially with transverse motion restrained.
+
+- Positive `closure_mm` drives the solids together. Negative values pull them apart. The displacement includes any initial gap.
+- `penalty_MPa_mm` sets the contact pressure per millimetre of penetration. Supply a source and check sensitivity to the penalty and mesh size.
+- `max_reaction_N` optionally limits the final axial support reaction. **Summary** reports the reaction and each body's peak stress. **Fields** shows displacement and stress across both meshes.
+
+Only the selected planar faces interact. The calculation uses geometric nonlinearity and frictionless penalty contact with elastic materials. It excludes other contacts, friction, plasticity and intermediate peak loads. See the [compression and separation regression](../tests/test_scenario.py).

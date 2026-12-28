@@ -140,7 +140,12 @@ to find which bore and shaft combinations lose clearance as the motor warms up.
 **Summary** lists each case. **Timeline** follows the nominal fit.
 
 Use [Encoder fault scan](docs/control-and-faults.md) to test a stuck position sensor.
+Choose [Combined fault scan](docs/control-and-faults.md#find-interacting-faults) to test power loss at the same time.
 **Case timelines** lets you compare the working controller with each injected fault.
+
+[Separable contact and axial tension](docs/control-and-faults.md#inspect-fastener-deformation-and-contact)
+show how loaded solids deform. [FMI slide](docs/control-and-faults.md#drive-a-slide-with-coupled-fmi-models)
+demonstrates how a thermal model can drive motion through a spring.
 
 Choose **Include current motion program** to check a path you specified.
 Open **Scenario results** for a summary, field plots and motion replay.
