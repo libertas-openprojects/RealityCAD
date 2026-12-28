@@ -2,6 +2,8 @@
 
 A scenario combines the stationary STEP check, material assignments and selected studies in one report. Use it to compare a requested movement with what a drive can achieve, or to inspect temperatures, stress and other calculated fields.
 
+[Try a winding trip, run a pump fault sweep or connect several studies](coupled-studies.md).
+
 ## Try a drive failure
 
 After [desktop setup](installation.md), run these commands from the project folder on Linux x86-64. The installer uses pip and dpkg-deb. It downloads the [Python adapters](../requirements-physics.txt) and [pinned Debian packages](../scripts/physics-amd64.sha256) into the project environment.
@@ -27,7 +29,7 @@ For your own model, select the moving solid, assign its material and choose **Mo
 - At each motion sample, ngspice uses the joint velocity and reciprocal SI motor constant to calculate back EMF and current. MuJoCo uses that current to drive the next step. The constant is in N/A for a slide or N·m/A for a hinge. Opening the drive cuts current. A trip remains latched.
 - With `refine` enabled, **Time-step comparison** shows the range of positions and currents observed at matching times on the original and half-step grids. Target times and scheduled power loss stay fixed. A failure on either grid counts. These ranges measure sensitivity to the step size. They do not bound physical error.
 
-This model uses a resistive winding and an ideal DC source. It omits inductance, switching, servo control, heating and saturation. A separate magnetic study cannot run alongside this feedback loop.
+This model uses a resistive winding and an ideal DC source. It omits inductance, switching, servo control and saturation. A separate magnetic study cannot run alongside this feedback loop.
 
 ## Check assembly interfaces
 
@@ -58,7 +60,7 @@ Choose **Insert study** to add editable example inputs on the right. Replace exa
 | Study | Inputs and scope |
 |---|---|
 | Prescribed motion | **Include current motion program** checks your programmed poses. The moving part follows the specified path through obstacles. |
-| Driven joint | MuJoCo computes the motion of rectangular solids under gravity, effort, contact and friction. See the joint settings below. Choose this or prescribed motion. |
+| Driven joint | MuJoCo computes the motion of supported solids under gravity, effort, contact and friction. See the joint settings below. Choose this or prescribed motion. |
 | Failure paths | Link two solids, select the interface domain and name a possible downstream effect. A failure on the source solid flags paths to the listed consequences. Inspect the initiating finding before drawing conclusions. The downstream effects are hypotheses. |
 | DC circuit | ngspice solves an ideal voltage supply between nodes 1 and 0. Each resistor is `[from, to, ohms]`. Node 0 is ground. `limit_A` flags excessive supply current. |
 | Magnetic loop | Magpylib samples a circular current loop parallel to XY at `probes_mm`. Omit `current_A` to use the calculated DC current. A moving magnet requires the target settings below. |
@@ -69,11 +71,11 @@ Choose **Insert study** to add editable example inputs on the right. Replace exa
 | Photon transport | Run `./realitycad-desktop --setup-transport` after physics setup. Geant4 tracks a centered beam and electromagnetic secondaries. Select G4_Al, G4_Fe, G4_Cu or G4_WATER. This study uses the library density. Inspect energy deposited per incident photon and the sampling error. |
 | Recipe evidence | Enter measured samples, their sources, units and uncertainty. Use the same condition names and units for the request and samples. Only exact matches count. An out-of-range reading fails. Missing evidence, uncertainty crossing a bound and unverified measurements require review. |
 
-Both photon studies use a monoenergetic beam normal to an isolated rectangular block. Neither establishes dose or shielding safety. Recipe evidence supports human review of wafer measurements. RealityCAD cannot simulate semiconductor fabrication or validate the measurement source.
+The transmission study uses a single block. Transport can include additional rectangular solids. Neither establishes dose or shielding safety. Recipe evidence supports human review of wafer measurements. RealityCAD cannot simulate semiconductor fabrication or validate the measurement source.
 
 ### Joint settings
 
-Every solid in a dynamic assembly must be an axis-aligned rectangular block. Undeclared parts stay stationary. Assign a density to each declared body. List parent bodies before their children. A joint can be a `slide`, `hinge`, `free` body or `fixed` attachment. Free bodies attach to the world.
+Dynamics accepts boxes, full cylinders, spheres and convex polyhedra with planar faces and straight edges. Concave shapes are rejected. Undeclared parts stay stationary. Assign a density to each declared body. List parent bodies before their children. A joint can be a `slide`, `hinge`, `free` body or `fixed` attachment. Free bodies attach to the world.
 
 - Use X, Y or Z for the axis. Give hinges a `pivot_mm` in the original model coordinates.
 - Enter `range` and target `bounds` in metres for slides or radians for hinges, relative to the starting pose. A target checks the joint coordinate at the specified step.
@@ -85,7 +87,7 @@ Without a motor interface, electrical input flows one way. The model omits back 
 
 ### Heat and pressure
 
-Use `temperatures_C` for the support and opposite end, with conductivity in W/(m·K). Use `pressure_MPa` for a normal load with Young’s modulus in MPa and Poisson ratio. Remove either input for a single study. If both are present, enter thermal expansion per kelvin. The steady temperature field feeds the linear elastic solve, with the support temperature as the stress-free reference. An optional `allowable_MPa` checks peak von Mises stress. This does not account for plastic deformation or crack propagation.
+Use `temperatures_C` for the support and opposite end, with conductivity in W/(m·K). Use `pressure_MPa` for a normal load with Young’s modulus in MPa and Poisson ratio. Remove either input for a single study. If both are present, enter thermal expansion per kelvin. The steady temperature field feeds the linear elastic solve, with the support temperature as the stress-free reference. An optional `allowable_MPa` checks peak von Mises stress. Plasticity requires an explicit material curve. Crack growth runs separately.
 
 ## Read the report
 

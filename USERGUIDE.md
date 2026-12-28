@@ -142,6 +142,10 @@ Open **Scenario results** for a summary, field plots and motion replay.
 including heat, stress, flow, circuits, magnetic fields, fatigue, photon
 transport and measured recipe data.
 
+For a working example, [watch a motor overheat or compare pump shutdown times](docs/coupled-studies.md).
+Open **Timeline** to compare signals at the same instant. **Fields** shows
+spatial results, including natural modes and electric potential.
+
 ## Results
 
 The **Assembly checks** profile covers the assembly at rest. **Motion test** checks each

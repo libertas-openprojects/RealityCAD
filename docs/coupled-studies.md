@@ -1,0 +1,69 @@
+# Coupled studies and fault sweeps
+
+Start with [physics setup](scenarios.md#try-a-drive-failure) and open [slide.step](examples/slide.step). Choose **Validate → Simulation scenario… → Open JSON…**. The two examples below use synthetic inputs and deliberately produce **FAIL**.
+
+## Watch a motor overheat
+
+Load [winding.json](examples/winding.json), run it and open **Scenario results → Timeline**. Choose **Motor winding_C** and drag the cursor. Watch resistance rise, the drive disconnect and current fall to zero. The winding cools after shutdown. **Time-step comparison** shows how changing the calculation interval affects motion and current.
+
+The example connects the [motor feedback model](scenarios.md#try-a-motor-with-feedback) to an ngspice thermal network. The winding uses Joule loss from the previous interval, held constant during that interval. At each step the motor uses the updated resistance and the velocity from MuJoCo. The optional trip latches off. Internal winding temperature gives no enclosure temperature prediction.
+
+## Find a pump failure
+
+Load [pump-faults.json](examples/pump-faults.json). The solid represents the gas volume. **Summary** lists each starting pressure and shutdown step with the resulting final pressure. **Timeline** shows the base run. Each variant has its own manifest under the main run directory. The supplied measurement is synthetic.
+
+To run either example headlessly, use the Python environment that received the physics adapters.
+
+```sh
+.venv/bin/python -m src.gate docs/examples/slide.step --contract generic \
+  --scenario docs/examples/winding.json
+.venv/bin/python -m src.gate docs/examples/slide.step --contract generic \
+  --scenario docs/examples/pump-faults.json
+```
+
+An intentional failure returns exit code 1. See the [scenario guide](scenarios.md) for other verdicts.
+
+## Share a clock
+
+Add a top-level `clock` with `dt_s` and `steps`. The mechanism, flow, transient circuit, thermal network and vacuum network inherit these values. Conflicting settings stop the run. Without a shared clock, the timeline lists the union of reported times. A dash means no sample. The timeline and flow slider follow one another. Motion replay includes readings at matching times.
+
+ngspice solves at adaptive times. Its linearized samples drive the regular display grid. The report retains the original samples for limit checks. Missing samples from other solvers stay blank. Equal timestamps alone create no physical connection.
+
+## Connect studies
+
+| Connection | Settings |
+|---|---|
+| Motor → winding → motor | Add `winding` under `mechanism` as in the example. Supply heat capacity in J/K, loss conductance in W/K, resistance coefficient per kelvin relative to the initial temperature, ambient and initial °C, and a source. `trip_C` is optional. |
+| Motor → thermal network | Use `motor: true` on the driven node instead of the winding model. This applies interpolated resistive losses without feeding temperature back. |
+| DC circuit → thermal network | `circuit: true` deposits the full initial DC supply power at the specified node. Use only when the whole declared load dissipates there. |
+| Thermal or vacuum network → CalculiX | In `part`, set `loads_at_step` with an integer `step` on the shared clock. Supply `temperature_nodes` as two names for the fixed and loaded ends, or `vacuum_node` and `outside_Pa` for a positive external pressure differential, or both. Omit the corresponding manual boundary values. |
+| CalculiX → fatigue | Use `scale_fem: true` for the same part under proportional linear pressure loading. Each block gives a stress-range multiplier and cycle count. The multiplier acts on the peak von Mises stress. |
+
+The structural solve evaluates a single load snapshot. Geometry changes do not feed back into the gas or heat network. Review each mapping against the physical assembly.
+
+## Study inputs
+
+The desktop inserts editable JSON templates. Replace example parameters and references before evaluating a design.
+
+- **Mechanism.** A scalar joint accepts `stiffness`, `frictionloss` and `damping` in SI units. A `servo` takes `setpoint`, `kp`, `kv` and `max_effort`. It uses ideal position and velocity feedback. Each `transmissions` entry names input and output joints and a signed output/input ratio. Optional `backlash` is the half-width of free travel in output units. These are soft kinematic constraints, without tooth, belt or bearing stress calculations.
+- **Structural.** List face-connected solids in `bonded` to fuse them into a single perfectly bonded region. They require identical material records. `nonlinear: true` enables geometric nonlinearity. `plastic` supplies ordered [stress in MPa, equivalent plastic strain] pairs starting at zero strain. The model preserves CAD topology.
+- **Natural frequencies.** Supply density, elasticity and the number of `modes`. Optional `avoid_Hz` pairs flag frequencies inside the specified bands. In **Fields**, shapes are normalized to unit peak motion. Display scale has no physical amplitude meaning. The solve omits preload, damping and forcing.
+- **Electric potential.** Set `potential_V` on the loaded end. The fixed end is grounded. CalculiX solves the equivalent unit-conductivity Laplace problem for a homogeneous, charge-free dielectric with insulated sides. **Fields** shows potential and the peak gradient magnitude per element. No breakdown prediction.
+- **Transient circuit.** Use [node, node, value] triples for resistors, capacitors and inductors in ohms, farads and henries. `waveform` is a list of [seconds, volts] starting at zero. `switches` entries give two switched nodes, two control nodes, voltage threshold, on resistance and off resistance. `mutual` takes two zero-based inductor indices and their coupling coefficient. This captures lumped inductive coupling, without radiated EMI.
+- **Thermal network.** Each node has a part ID, `initial_C`, `capacity_J_K`, `loss_W_K` to ambient and optional `watts`. Optional `radiation_W_K4` is the combined coefficient for exchange with ambient using absolute temperatures. Links are [part, part, W/K]. Each part has one temperature.
+- **Vacuum network.** Each STEP solid represents a void. Supply initial pressure in Pa, pump speed in m³/s, optional `leak_Pa_m3_s` and `outgas_Pa_m3_s` and an optional final pressure limit. Links use conductance in m³/s. `pump_off_step` interrupts pumping. The linear isothermal model requires applicable user-supplied conductances. It does not resolve changing flow regimes.
+- **Pressure channel.** Use `pressure_drop_Pa` and `density_kg_m3` instead of lid speed. The rectangular fluid volume has an inlet at minimum X and an outlet at maximum X. The other walls are stationary. Inspect kinematic pressure and speed over time.
+- **Photon transport.** Under `transport`, map additional block IDs to library material names in `additional`. Selected volumes cannot overlap. **Fields** shows simulated particle exit points and kinetic energy on the world boundary, including secondaries. Per-event deposition is recorded for each block. This provides no exposure or shielding approval.
+- **Fatigue.** Enter the slope and intercept for the supplied stress-life curve, a damage limit, and ordered [stress range in MPa, cycles] blocks. The py-fatigue adapter accumulates Palmgren–Miner damage through all blocks. It does not predict wear, physical separation or changing contact geometry.
+
+## Compare variants and measurements
+
+A `campaign` lists `axes` with paths to existing numeric inputs and candidate `values`. All combinations run through the gate, including check zero. A path uses object keys and zero-based list indices. `observe` starts at the child manifest's `scenario.studies` and must resolve to one number. Any failed case contributes to the parent verdict.
+
+Supply `measurement` with value, positive uncertainty and source in the observation's units. The report compares residuals, flags absence of a match and identifies the closest sampled case. Sensitivity is the largest observed change while other inputs stay fixed. These are finite samples. The closest case requires independent validation before calibration claims.
+
+## Remaining scope
+
+The shared clock coordinates selected adapters. General FMI model routing and iterative synchronization across arbitrary solvers remain open. Other gaps include concave rigid-body contact, detailed bearings and backlash impacts, nonlinear contact between structural bodies, spatial transient heat transfer, switched servo electronics, arbitrary CFD meshes, molecular flow, magnetic material response and eddy currents, shielding validation, moving crack surfaces, wear, automatic fault discovery and independently calibrated uncertainty bounds. Desktop playback uses completed samples.
+
+Implementation references are the [pinned solver packages](../requirements-physics.txt), [native runtime inventory](../scripts/physics-amd64.sha256), [CalculiX toolchain](../src/sim/calculix/toolchain.json), [transport binding](../requirements-transport.txt) and [scenario regression cases](../tests/test_scenario.py).
