@@ -64,6 +64,10 @@ def check_zero(design, policy, scenario=None):
         reasons.append(f"Potential study restricted to SELV magnitude per {policy['source']}")
     if type(part.get("touchable", True)) is not bool:
         raise ValueError("touchable must be boolean")
+    if part.get("touchable", True) and "transient_heat" in part:
+        if number(part["transient_heat"]["initial_C"]) > policy["maxima"]["touch_C"]:
+            verdict = "FAIL"
+            reasons.append(f"Initial surface temperature above limit per {policy['source']}")
     if part.get("touchable", True) and "temperatures_C" in part:
         if any(number(t) > policy["maxima"]["touch_C"] for t in part["temperatures_C"]):
             verdict = "FAIL"

@@ -618,3 +618,22 @@ def test_synchronized_channels():
     traces.slider.setValue(1)
     assert plot.field[1][0] == 1
     dialog.close()
+
+
+def test_synchronized_transient_heat():
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, FieldView
+    from src.desktop.timeline import Timeline
+    app = QApplication.instance() or QApplication([])
+    history = [dict(time_s=i, temperature_C=[20+i, 21+i]) for i in range(2)]
+    result = dict(xyz_mm=[[0,0,0],[1,1,1]], temperature_C=[21,22], history=history)
+    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
+        scenario=dict(request={}, studies=dict(part=result),
+                      timeline=[dict(time_s=i, samples=dict(part=i)) for i in range(2)]))
+    dialog = ScenarioResults(None, record)
+    traces = dialog.findChild(Timeline)
+    plot = dialog.findChild(FieldView)
+    assert plot.field[1][0] == 21
+    traces.slider.setValue(0)
+    assert plot.field[1][0] == 20
+    dialog.close()

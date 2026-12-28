@@ -68,7 +68,7 @@ class ScenarioEditor(QDialog):
                                  "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport",
                                  "Failure paths", "Natural frequencies", "Electric potential", "Transient circuit",
                                  "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
-                                 "Pump fault sweep", "Assembly interfaces", "Motor with feedback"])
+                                 "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -211,6 +211,9 @@ class ScenarioEditor(QDialog):
             ("campaign", dict(source="Synthetic example", axes=[dict(
                 path=["vacuum","nodes",part,"pump_off_step"], values=[0,5,10])],
                 observe=["vacuum","history",10,part])),
+            ("part", dict(part=part, mesh_mm=1, fixed="X-", loaded="X+",
+                          transient_heat=dict(steps=4, dt_s=.01, initial_C=20,
+                              specific_heat_J_kgK=1000, watts=.8, ambient_C=10, film_W_m2K=100))),
         ]
         self.add(*choices[self.kind.currentIndex()])
 
@@ -437,7 +440,8 @@ class ScenarioResults(QDialog):
             timeline.addWidget(slider)
             timeline.addWidget(stamp)
             flow = record["scenario"]["studies"].get("flow", {}).get("history", [])
-            samples = record["scenario"].get("timeline", []) if flow else []
+            thermal = record["scenario"]["studies"].get("part", {}).get("history", [])
+            samples = record["scenario"].get("timeline", []) if flow or thermal else []
             slider.setRange(0, max(0, len(samples or flow)-1))
             slider.setValue(slider.maximum())
             plot = FieldView()
@@ -446,21 +450,26 @@ class ScenarioResults(QDialog):
             def update():
                 name = choices.currentText()
                 plot.field = datasets[name]
-                timed = bool(flow) and name.startswith(("Flow speed", "Kinematic pressure"))
+                is_heat = name.startswith("Nodal temperature")
+                timed = (bool(thermal) and is_heat) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
                 slider.setVisible(timed)
                 stamp.setVisible(timed)
                 if timed:
-                    pos = samples[slider.value()]["samples"].get("flow") if samples else slider.value()
+                    pos = samples[slider.value()]["samples"].get("part" if is_heat else "flow") if samples else slider.value()
                     if pos is None:
                         plot.field = None
                         plot.update()
                         scale.setEnabled(False)
-                        stamp.setText("No flow sample")
+                        stamp.setText("No field sample")
                         return
-                    sample = flow[pos]
+                    sample = (thermal if is_heat else flow)[pos]
                     stamp.setText(f"{sample['time_s']:.6g} s")
-                    values = (np.linalg.norm(sample["velocity_m_s"], axis=1)
-                              if name.startswith("Flow") else np.array(sample["pressure_m2_s2"]))
+                    if is_heat:
+                        values = np.array(sample["temperature_C"])
+                    elif name.startswith("Flow"):
+                        values = np.linalg.norm(sample["velocity_m_s"], axis=1)
+                    else:
+                        values = np.array(sample["pressure_m2_s2"])
                     plot.field = (plot.field[0], values, None)
                 plot.scale = scale.value()
                 scale.setEnabled(plot.field[2] is not None)
@@ -474,7 +483,7 @@ class ScenarioResults(QDialog):
             from .timeline import Timeline
             traces = Timeline(record["scenario"])
             self.tabs.addTab(traces, "Timeline")
-            if datasets and flow:
+            if datasets and (flow or thermal):
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())

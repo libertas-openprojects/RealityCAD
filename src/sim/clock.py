@@ -11,11 +11,14 @@ def bind(request):
     if type(clock["steps"]) is not int or clock["steps"] < 1:
         raise ValueError("Positive integer clock steps required")
     participants = request.keys() & {"mechanism", "flow", "transient", "vacuum", "heat"}
-    if not participants:
+    targets = {key: request[key] for key in participants}
+    if "transient_heat" in request.get("part", {}):
+        targets["part.transient_heat"] = request["part"]["transient_heat"]
+    if not targets:
         raise ValueError("Clock needs a timed study")
-    for name in sorted(participants):
+    for name in sorted(targets):
         for key, value in clock.items():
-            if request[name].setdefault(key, value) != value:
+            if targets[name].setdefault(key, value) != value:
                 raise ValueError(f"{name}.{key} conflicts with shared clock")
 
 

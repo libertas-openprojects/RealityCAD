@@ -71,7 +71,7 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
@@ -96,12 +96,15 @@ def part_study(job, request):
     check_solid(part)
     pressure = request.get("pressure_MPa")
     thermal = request.get("temperatures_C")
+    transient = request.get("transient_heat")
+    if "transient_heat" in request and (not isinstance(transient, dict) or thermal is not None):
+        raise ValueError("Choose transient heating or prescribed steady end temperatures")
     modes = request.get("modes")
     if "avoid_Hz" in request and modes is None:
         raise ValueError("Frequency bands require a mode count")
     if ("nonlinear" in request or "plastic" in request) and pressure is None:
         raise ValueError("Nonlinear loading requires pressure")
-    if thermal is None and pressure is None and modes is None and "potential_V" not in request:
+    if thermal is None and transient is None and pressure is None and modes is None and "potential_V" not in request:
         raise ValueError("Supply pressure_MPa or temperatures_C")
     job.record["solvers"].append(runner.verify())
     root = Path(job.output)/job.record["run_id"]/"part"
@@ -176,10 +179,19 @@ def part_study(job, request):
         lines.extend(["*NODE PRINT,NSET=NALL", "NT", "*END STEP", ""])
         text = solve(job, root, "heat", "\n".join(lines))
         temps = nodal(text, "temperatures", len(model.xyz), 1).flatten()
+        samples = [temps]
+        job.gate["limits"].append("Steady conduction. Prescribed end temperatures, insulated remaining faces.")
+    if transient is not None:
+        cold, samples = transient_field(job, root, transient, mat, model, nodes, part.volume)
+        temps = samples[-1]
+        out["history"] = [dict(time_s=i*transient["dt_s"], temperature_C=t.tolist(),
+                               peak_C=float(t.max()), minimum_C=float(t.min())) for i,t in enumerate(samples)]
+    if thermal is not None or transient is not None:
         out["temperature_C"] = temps.tolist()
         if request.get("touchable", True):
             exterior = {i for _, _, ids in surface_nodes(model) for i in ids}
-            peak = float(temps[np.array(sorted(exterior))-1].max())
+            indices = np.array(sorted(exterior))-1
+            peak = max(float(row[indices].max()) for row in samples)
             out["peak_surface_C"] = peak
             cap = job.policy["maxima"]["touch_C"]
             if peak > cap:
@@ -187,14 +199,14 @@ def part_study(job, request):
                     message=f"{name} exterior node {peak:g} °C exceeds {cap} °C per {job.policy['source']}"))
         else:
             job.gate["skipped"]["touch temperature"] = "Selected solid declared inaccessible"
-        job.gate["limits"].append("Steady conduction. Prescribed end temperatures, insulated remaining faces.")
+
     if pressure is None:
         return out
     case = Case("part", "static", mat["E_MPa"], mat["nu"], number(pressure, positive=True))
     sets = Sets(fixed, sides, {}, end[0])
     data = deck.write(model, sets, case).replace("*NODE\n", "*NODE,NSET=NALL\n", 1)
-    if thermal is not None:
-        # The support temperature is the stress-free reference.
+    if thermal is not None or transient is not None:
+        # Use the support temperature or initial uniform temperature as stress-free reference.
         alpha = mat["expansion_per_K"]
         data = data.replace("*SOLID SECTION", f"*EXPANSION,ZERO={cold}\n{alpha}\n*SOLID SECTION")
         data = data.replace("*STEP", f"*INITIAL CONDITIONS,TYPE=TEMPERATURE\nNALL,{cold}\n*STEP")
@@ -295,3 +307,47 @@ def parse_modes(text, count, nodes):
             raise ValueError("Zero modal shape")
         modes.append(dict(frequency_Hz=float(row[3]), relative_shape=(vectors/peak).tolist()))
     return modes
+
+
+def transient_field(job, root, spec, mat, model, nodes, volume):
+    """CalculiX DC3D10 with SI thermal quantities converted to mm, kg, J and seconds."""
+    from .networks import grid
+    from .study import check_keys, number
+    check_keys(spec, "steps dt_s initial_C specific_heat_J_kgK watts", "ambient_C film_W_m2K")
+    dt, steps = grid(spec)
+    initial = number(spec["initial_C"])
+    cp = number(spec["specific_heat_J_kgK"], positive=True)
+    source = number(spec["watts"])/volume
+    if initial < -273.15 or ("ambient_C" in spec) != ("film_W_m2K" in spec):
+        raise ValueError("Invalid initial temperature or incomplete convection input")
+    lines = [*nodes, "*ELEMENT,TYPE=DC3D10,ELSET=ALL"]
+    lines.extend(f"{i}," + ",".join(map(str, row)) for i, row in enumerate(model.cells, 1))
+    lines.extend(["*MATERIAL,NAME=MAT", "*CONDUCTIVITY", str(mat["conductivity_W_mK"]/1000),
+                  "*DENSITY", format(mat["density_kg_m3"]*1e-9, ".14g"), "*SPECIFIC HEAT", str(cp),
+                  "*SOLID SECTION,ELSET=ALL,MATERIAL=MAT", "*INITIAL CONDITIONS,TYPE=TEMPERATURE",
+                  f"NALL,{initial}", f"*STEP,INC={steps+1}", "*HEAT TRANSFER,DIRECT", f"{dt},{dt*steps}",
+                  "*DFLUX", f"ALL,BF,{source:.14g}"])
+    if "ambient_C" in spec:
+        ambient = number(spec["ambient_C"])
+        if ambient < -273.15:
+            raise ValueError("Ambient temperature below absolute zero")
+        coefficient = number(spec["film_W_m2K"], positive=True)*1e-6
+        lines.append("*FILM")
+        lines.extend(f"{element},F{side},{ambient},{coefficient:.14g}" for element,side,_,_ in faces.boundary(model))
+    lines.extend(["*NODE PRINT,NSET=NALL,FREQUENCY=1", "NT", "*END STEP", ""])
+    text = solve(job, root, "heat", "\n".join(lines))
+    frames = text.split("temperatures")[1:]
+    if len(frames) != steps:
+        raise ValueError(f"Expected {steps} transient fields, received {len(frames)}")
+    samples = [np.full(len(model.xyz), initial)]
+    for i, frame in enumerate(frames, 1):
+        printed_time = float(frame.splitlines()[0].split()[-1])
+        if not np.isclose(printed_time, i*dt, atol=0, rtol=1e-6):
+            raise ValueError("Unexpected CalculiX time label")
+        sample = nodal("temperatures"+frame, "temperatures", len(model.xyz), 1).flatten()
+        if sample.min() < -273.15:
+            raise ValueError("Nonphysical thermal solution")
+        samples.append(sample)
+    job.gate["limits"].append("Transient FEM with uniform volumetric heating and optional all-face film cooling. "
+                              "Constant properties. Only final temperatures feed static stress.")
+    return initial, samples

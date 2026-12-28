@@ -686,3 +686,17 @@ def test_convex_only(tmp_path):
             assert "<mesh " in record["scenario"]["studies"]["mechanism"]["model_xml"]
         else:
             assert gate["verdict"] == "ERROR" and "non-supporting" in str(gate["failures"])
+
+
+@requires_ccx
+def test_transient_field(study):
+    inputs = dict(clock=dict(dt_s=.01, steps=4), materials={"solid_1": dict(MATERIAL, conductivity_W_mK=1)},
+        part=dict(part="solid_1", mesh_mm=1, fixed="X-", loaded="X+",
+            transient_heat=dict(initial_C=20, specific_heat_J_kgK=1000, watts=.8)))
+    r = study(**inputs)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    history = r["scenario"]["studies"]["part"]["history"]
+    assert [row["peak_C"] for row in history] == pytest.approx([20,21,22,23,24])
+    inputs["part"]["transient_heat"].update(ambient_C=10,film_W_m2K=100)
+    cooled = study(**inputs)
+    assert cooled["scenario"]["studies"]["part"]["history"][-1]["peak_C"] < 24
