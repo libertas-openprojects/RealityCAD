@@ -1,6 +1,6 @@
 # Coupled studies and fault sweeps
 
-Start with [physics setup](scenarios.md#try-a-drive-failure) and open [slide.step](examples/slide.step). Choose **Validate → Simulation scenario… → Open JSON…**. The two examples below use synthetic inputs and deliberately produce **FAIL**.
+Start with [physics setup](scenarios.md#try-a-drive-failure) and open [slide.step](examples/slide.step). Choose **Validate → Simulation scenario… → Open JSON…**. The examples below use synthetic inputs and deliberately produce **FAIL**.
 
 ## Watch a motor overheat
 
@@ -8,17 +8,40 @@ Load [winding.json](examples/winding.json), run it and open **Scenario results �
 
 The example connects the [motor feedback model](scenarios.md#try-a-motor-with-feedback) to an ngspice thermal network. The winding uses Joule loss from the previous interval, held constant during that interval. At each step the motor uses the updated resistance and the velocity from MuJoCo. The optional trip latches off. Internal winding temperature gives no enclosure temperature prediction.
 
+## Check a bearing fit as the motor warms up
+
+Open [slide.step](examples/slide.step), then load [bearing.json](examples/bearing.json) through **Validate → Simulation scenario… → Open JSON…**. Run the study. The nominal fit stays above the required clearance. The smaller bore and larger shaft leave too little room when hot, so the campaign fails. The inputs are synthetic and the [regression test](../tests/test_scenario.py) checks this outcome.
+
+- **Summary** lists each pair of drawing dimensions in millimetres and its lowest sampled diametral clearance in micrometres. Each case has a separate gate manifest.
+- **Timeline** shows the nominal run. Compare **Bearing clearance (µm)** with **Bearing temperature (°C)** and **Motor current_A**. To inspect a particular case, copy its dimensions into `mechanism.bearing`, remove `campaign` and rerun.
+- Set `mechanism.refine` to `true` for **Time-step comparison**. This repeats the motor study with half the time step and compares aligned samples. The spread covers time discretization only.
+
+For your own assembly, select the driven part, assign a material with density and insert **Bearing tolerance sweep**. Check the electrical interface, joint type and motion axis. Replace the example parameters and sources before interpreting the result.
+
+| Input under `mechanism.bearing` | What to provide |
+|---|---|
+| `bore_mm`, `shaft_mm` | Bore and shaft diameters at `initial_C`. Their difference gives cold diametral clearance. |
+| `closure_um_K` | Effective decrease in diametral clearance per kelvin of bearing temperature rise. A negative value models an opening gap. |
+| `minimum_um` | Lowest permitted clearance. Falling below it triggers a finding. |
+| `damping_curve` | Measured [clearance in µm, viscous damping] pairs ordered by increasing clearance. Use N·s/m for slides or N·m·s/rad for hinges. The study stops outside the curve. Omit fixed damping on this joint. |
+| `capacity_J_K`, `loss_W_K`, `winding_W_K` | Bearing heat capacity and conductances to ambient and the winding. Both nodes use the winding's ambient temperature. |
+| `source` | Traceable basis for the dimensions, drag curve and thermal parameters. |
+
+At each interval ngspice advances both temperatures using the preceding sample's resistive and viscous losses. The updated clearance sets joint damping by linear interpolation. MuJoCo advances motion under the resulting drag and motor effort. The next velocity changes back EMF and current. This model does not predict seizure, lubrication breakdown or deformation of the STEP solids. It continues calculating after a clearance violation while the drag curve remains applicable.
+
 ## Find a pump failure
 
 Load [pump-faults.json](examples/pump-faults.json). The solid represents the gas volume. **Summary** lists each starting pressure and shutdown step with the resulting final pressure. **Timeline** shows the base run. Each variant has its own manifest under the main run directory. The supplied measurement is synthetic.
 
-To run either example headlessly, use the Python environment that received the physics adapters.
+To run the examples headlessly, use the Python environment that received the physics adapters.
 
 ```sh
 .venv/bin/python -m src.gate docs/examples/slide.step --contract generic \
   --scenario docs/examples/winding.json
 .venv/bin/python -m src.gate docs/examples/slide.step --contract generic \
   --scenario docs/examples/pump-faults.json
+.venv/bin/python -m src.gate docs/examples/slide.step --contract generic \
+  --scenario docs/examples/bearing.json
 ```
 
 An intentional failure returns exit code 1. See the [scenario guide](scenarios.md) for other verdicts.
@@ -66,6 +89,8 @@ The desktop inserts editable JSON templates. Replace example parameters and refe
 
 A `campaign` lists `axes` with paths to existing numeric inputs and candidate `values`. All combinations run through the gate, including check zero. A path uses object keys and zero-based list indices. `observe` starts at the child manifest's `scenario.studies` and must resolve to one number. Any failed case contributes to the parent verdict.
 
+For dimensional tolerances, replace `values` with `deviations` containing the signed lower and upper offsets in the input's units. Each interval must include zero. The sweep tests the bounds and nominal value in combination across axes. It can miss intermediate extrema. Changing a model parameter does not regenerate the STEP file.
+
 Supply `measurement` with value, positive uncertainty and source in the observation's units. The report compares residuals, flags absence of a match and identifies the closest sampled case. Sensitivity is the largest observed change while other inputs stay fixed. These are finite samples. The closest case requires independent validation before calibration claims.
 
 ### Which changes triggered a failure?
@@ -82,8 +107,8 @@ Each row describes what you can test today and where the result stops applying. 
 
 | Phase | Available now | Still open |
 |---|---|---|
-| S1 · Coupling | [Shared clock](../src/sim/clock.py), motor feedback and [load snapshots](../src/sim/exchange.py) | General FMI routing and iterative convergence across arbitrary solvers |
-| S2 · Motion | [MuJoCo joints, servos, friction and transmission ratios](../src/sim/mechanism.py) with backlash and convex bodies | Concave contact, individual gear teeth, belt and bearing stress |
+| S1 · Coupling | [Shared clock](../src/sim/clock.py), [thermal bearing feedback](../src/sim/bearing.py) and [load snapshots](../src/sim/exchange.py) | General FMI routing and iterative convergence across arbitrary solvers |
+| S2 · Motion | [MuJoCo joints, servos, friction and transmission ratios](../src/sim/mechanism.py) with backlash and convex bodies | Concave contact, individual gear teeth, belt and bearing contact stress |
 | S3 · Structures | [CalculiX bonded solids, plasticity and natural modes](../src/sim/part.py) | Separable joints, nonlinear assembly contact, preload and forced vibration |
 | S4 · Heat | [Transient temperature fields](../src/sim/part.py), convection, winding feedback, viscous damping heat and pairwise radiation | Moving heat sources, dry friction losses and automatic view factors |
 | S5 · Electrical and control | [Switched circuits, resistor heating and coupled inductors](../src/sim/networks.py), position control and thermal trips | Switching electronics and encoder signals in the motor feedback loop |

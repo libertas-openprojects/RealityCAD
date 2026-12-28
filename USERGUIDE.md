@@ -135,6 +135,10 @@ Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**
 shows how much the result changes when the calculation step is halved.
+Choose [Bearing tolerance sweep](docs/coupled-studies.md#check-a-bearing-fit-as-the-motor-warms-up)
+to find which bore and shaft combinations lose clearance as the motor warms up.
+**Summary** lists each case. **Timeline** follows the nominal fit.
+
 Choose **Include current motion program** to check a path you specified.
 Open **Scenario results** for a summary, field plots and motion replay.
 
