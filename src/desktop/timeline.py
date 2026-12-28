@@ -1,0 +1,109 @@
+"""Simultaneous readings indexed by solver time, without filling missing samples."""
+import numpy as np
+from PySide6.QtCore import Qt, QPointF
+from PySide6.QtGui import QPainter, QColor
+from PySide6.QtWidgets import (QWidget, QComboBox, QVBoxLayout, QHBoxLayout, QLabel,
+                               QSlider, QTableWidget, QTableWidgetItem)
+from .theme import COLORS
+
+
+def channels(scenario):
+    studies = scenario["studies"]
+    for entry in scenario.get("timeline", []):
+        values = {}
+        for name, i in entry["samples"].items():
+            study = studies[name]
+            sample = study["history"][i]
+            if name == "mechanism":
+                for key in ("q", "velocity", "drive"):
+                    for axis, value in enumerate(sample[key]):
+                        values[f"{key} {axis+1} (SI)"] = value
+                values["Contacts"] = len(sample["contacts"])
+                for key, value in sample.get("electrical", {}).items():
+                    if type(value) in (float, int):
+                        values["Motor "+key] = value
+            elif name == "flow":
+                values["Peak speed (m/s)"] = float(np.linalg.norm(sample["velocity_m_s"], axis=1).max())
+            else:
+                for key, value in sample.items():
+                    if key != "time_s" and type(value) in (float, int):
+                        values[f"{name} · {key} {study.get('units', '')}".strip()] = value
+        yield entry["time_s"], values
+
+
+class Trace(QWidget):
+    def __init__(self, rows):
+        super().__init__()
+        self.rows = rows
+        self.setMinimumHeight(155)
+        self.index = 0
+        self.key = ""
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(COLORS["base"]))
+        points = [(t, values[self.key]) for t, values in self.rows if self.key in values]
+        if points:
+            low, high = min(y for _,y in points), max(y for _,y in points)
+            start, end = self.rows[0][0], self.rows[-1][0]
+            x = lambda t: 90+(self.width()-110)*(t-start)/((end-start) or 1)
+            y = lambda v: 18+(self.height()-42)*(high-v)/((high-low) or 1)
+            p.setPen(QColor(COLORS["text"]))
+            p.drawText(6, 20, f"{high:.5g}")
+            p.drawText(6, self.height()-20, f"{low:.5g}")
+            cursor = x(self.rows[self.index][0])
+            p.drawLine(QPointF(cursor, 0), QPointF(cursor, self.height()))
+            p.setPen(QColor(COLORS["good"]))
+            last = None
+            for t, values in self.rows:
+                if self.key not in values:
+                    last = None
+                    continue
+                point = QPointF(x(t), y(values[self.key]))
+                if last is not None:
+                    p.drawLine(last, point)
+                p.drawEllipse(point, 2, 2)
+                last = point
+        p.end()
+
+
+class Timeline(QWidget):
+    def __init__(self, scenario):
+        super().__init__()
+        self.rows = list(channels(scenario))
+        layout = QVBoxLayout(self)
+        self.signal = QComboBox()
+        self.keys = sorted({key for _, values in self.rows for key in values})
+        self.signal.addItems(self.keys)
+        layout.addWidget(self.signal)
+        self.plot = Trace(self.rows)
+        layout.addWidget(self.plot)
+        bar = QHBoxLayout()
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, len(self.rows)-1)
+        self.time = QLabel()
+        bar.addWidget(self.slider)
+        bar.addWidget(self.time)
+        layout.addLayout(bar)
+        self.readings = QTableWidget(len(self.keys), 2)
+        self.readings.setHorizontalHeaderLabels(["Signal", "At selected time"])
+        self.readings.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.readings.horizontalHeader().setStretchLastSection(True)
+        for i, key in enumerate(self.keys):
+            self.readings.setItem(i, 0, QTableWidgetItem(key))
+        self.readings.resizeColumnToContents(0)
+        layout.addWidget(self.readings)
+        layout.addWidget(QLabel("Drag to inspect computed samples. A dash means no sample at this time."))
+        self.slider.valueChanged.connect(self.refresh)
+        self.signal.currentIndexChanged.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self):
+        self.plot.index = self.slider.value()
+        self.plot.key = self.signal.currentText()
+        t, readings = self.rows[self.plot.index]
+        self.time.setText(f"{t:.7g} s")
+        for i, key in enumerate(self.keys):
+            value = f"{readings[key]:.8g}" if key in readings else "—"
+            self.readings.setItem(i, 1, QTableWidgetItem(value))
+        self.plot.update()

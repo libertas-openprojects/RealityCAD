@@ -591,3 +591,30 @@ def test_feedback_example(tmp_path):
     dialog = ScenarioResults(None, record)
     assert "Time-step comparison" in [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
     dialog.close()
+
+
+def test_synchronized_channels():
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, FieldView
+    from src.desktop.timeline import Timeline
+    app = QApplication.instance() or QApplication([])
+    sample = dict(time_s=.1, velocity_m_s=[[1,0,0]]*8, pressure_m2_s2=[0]*8)
+    flow = dict(**sample, min_mm=[0]*3, max_mm=[2]*3, history=[sample], max_speed_m_s=1)
+    heat = dict(units="°C", history=[dict(time_s=0, a=10), dict(time_s=.1, a=20)])
+    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
+        scenario=dict(request=dict(flow=dict(cells=[2]*3)), studies=dict(flow=flow, heat=heat),
+                      timeline=[dict(time_s=0, samples=dict(heat=0)),
+                                dict(time_s=.1, samples=dict(heat=1, flow=0))]))
+    dialog = ScenarioResults(None, record)
+    traces = dialog.findChild(Timeline)
+    plot = dialog.findChild(FieldView)
+    dialog.tabs.setCurrentWidget(traces)
+    dialog.show()
+    app.processEvents()
+    assert not traces.grab().isNull()
+    assert traces.rows[1][1]["heat · a °C"] == 20
+    traces.slider.setValue(0)
+    assert plot.field is None
+    traces.slider.setValue(1)
+    assert plot.field[1][0] == 1
+    dialog.close()

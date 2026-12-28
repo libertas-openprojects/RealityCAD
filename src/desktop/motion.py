@@ -183,6 +183,8 @@ class MotionPanel(QFrame):
         self.owner.show_only(range(len(self.owner.items)))
         self.replaying = True
         self.indices = {p["id"]: i for i, p in enumerate(self.owner.view.parts)}
+        from .timeline import channels
+        self.readings = dict(channels(record["scenario"]))
         self.frames = record["results"]["frames"]
         self.history = record["scenario"]["studies"].get("mechanism", {}).get("history", [])
         self.last = len(self.frames)-1
@@ -219,6 +221,7 @@ class MotionPanel(QFrame):
     def reset(self):
         self.replaying = False
         self.history = []
+        self.readings = {}
         self.pause()
         self.frames = []
         self.slider.markers.clear()
@@ -437,6 +440,10 @@ class MotionPanel(QFrame):
         self.summary.setToolTip("\n".join(details))
         report = [f"Frame {index}/{self.last}  ·  {position}"]
         report.extend(details or ["No overlap at this sample."])
+        if self.replaying:
+            for key, value in self.readings.get(time, {}).items():
+                if key.startswith(("heat", "vacuum", "transient", "Peak speed")):
+                    report.append(f"{key} · {value:.6g}")
         if self.history:
             sample = self.history[index]
             report.append(f"Joint coordinates (SI) {sample['q']}\nDrive effort {sample['drive']}")

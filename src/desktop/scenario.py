@@ -66,7 +66,9 @@ class ScenarioEditor(QDialog):
         left.addWidget(QLabel("Add a study with editable example values"))
         self.kind = combo(left, ["Pressure and heat", "DC circuit", "Driven joint", "Magnetic loop",
                                  "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport",
-                                 "Failure paths", "Assembly interfaces", "Motor with feedback"])
+                                 "Failure paths", "Natural frequencies", "Electric potential", "Transient circuit",
+                                 "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
+                                 "Pump fault sweep", "Assembly interfaces", "Motor with feedback"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -194,6 +196,21 @@ class ScenarioEditor(QDialog):
             ("dependencies", dict(links=[dict(id="link", source=part, target=other,
                                               domain="mechanical", effect="lost travel")],
                                   top_events={other: "transfer blocked"})),
+            ("part", dict(part=part, mesh_mm=1, fixed="X-", loaded="X+", modes=4)),
+            ("part", dict(part=part, mesh_mm=1, fixed="X-", loaded="X+", potential_V=4)),
+            ("transient", dict(dt_s=.001, steps=10, voltage_V=4, resistors=[[1,2,1000]],
+                               capacitors=[[2,0,.000001]], waveform=[[0,0],[.001,4]])),
+            ("heat", dict(dt_s=.001, steps=10, source="Synthetic example", ambient_C=20, links=[],
+                          nodes={part: dict(initial_C=20, capacity_J_K=.1, loss_W_K=.1, watts=1)})),
+            ("vacuum", dict(dt_s=.001, steps=10, source="Synthetic example", links=[],
+                            nodes={part: dict(initial_Pa=100, pump_m3_s=8e-7, pump_off_step=10, max_final_Pa=60)})),
+            ("flow", dict(part=part, cells=[8,8,8], dt_s=.0001, steps=10, viscosity_m2_s=1e-6,
+                          pressure_drop_Pa=1, density_kg_m3=1000)),
+            ("fatigue", dict(part=part, slope=3, intercept=6, damage_limit=1,
+                             source="Synthetic example", blocks=[[10,500],[10,600]])),
+            ("campaign", dict(source="Synthetic example", axes=[dict(
+                path=["vacuum","nodes",part,"pump_off_step"], values=[0,5,10])],
+                observe=["vacuum","history",10,part])),
         ]
         self.add(*choices[self.kind.currentIndex()])
 
@@ -282,6 +299,13 @@ def fields(record):
     if "part" in studies:
         data = studies["part"]
         xyz = np.array(data["xyz_mm"])
+        for i, mode in enumerate(data.get("modes", []), 1):
+            shape = np.array(mode["relative_shape"])
+            yield f"Mode {i} · {mode['frequency_Hz']:.6g} Hz · relative", (xyz, np.linalg.norm(shape, axis=1), shape)
+        if "potential_V" in data:
+            yield "Potential · V", (xyz, np.array(data["potential_V"]), None)
+            yield "Peak electric field · V/mm", (np.array(data["element_center_mm"]),
+                np.array(data["element_field_peak_V_mm"]), None)
         if "temperature_C" in data:
             yield "Nodal temperature · °C", (xyz, np.array(data["temperature_C"]), None)
         if "displacement_mm" in data:
@@ -296,6 +320,10 @@ def fields(record):
         points = np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
         yield "Flow speed · m/s", (points, np.linalg.norm(f["velocity_m_s"], axis=1), None)
         yield "Kinematic pressure · m²/s²", (points, np.array(f["pressure_m2_s2"]), None)
+    escapes = studies.get("transport", {}).get("escaped", [])
+    if escapes:
+        yield "World exits · keV", (np.array([e["xyz_mm"] for e in escapes]),
+                                    np.array([e["energy_keV"] for e in escapes]), None)
     if "magnetic" in studies:
         yield "Flux density · T", (np.array(spec["magnetic"]["probes_mm"], dtype=float),
                                    np.linalg.norm(studies["magnetic"]["B_T"], axis=1), None)
@@ -363,6 +391,19 @@ def highlights(record):
         t = studies["transport"]
         yield (f"Mean deposited energy · {t['mean_keV']:.6g} keV per photon · "
                f"standard error {t['standard_error_keV']:.6g} keV")
+    for name in ("heat", "vacuum"):
+        if name in studies:
+            data = studies[name]
+            for part, value in data["history"][-1].items():
+                if part != "time_s":
+                    yield f"{name} · {part} · final {value:.6g} {data['units']}"
+    if "fatigue" in studies:
+        yield f"Cumulative fatigue damage · {studies['fatigue']['cumulative_damage'][-1]:.6g}"
+    if "campaign" in studies:
+        sweep = studies["campaign"]
+        yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
+        for case in sweep["cases"]:
+            yield f"Case {case['index']} · {case['inputs']} → {case.get('value','unavailable')} · {case['verdict']}"
     yield from record["gate"].get("failures", [])
 
 
@@ -396,7 +437,8 @@ class ScenarioResults(QDialog):
             timeline.addWidget(slider)
             timeline.addWidget(stamp)
             flow = record["scenario"]["studies"].get("flow", {}).get("history", [])
-            slider.setRange(0, max(0, len(flow)-1))
+            samples = record["scenario"].get("timeline", []) if flow else []
+            slider.setRange(0, max(0, len(samples or flow)-1))
             slider.setValue(slider.maximum())
             plot = FieldView()
             group.addWidget(plot)
@@ -408,7 +450,14 @@ class ScenarioResults(QDialog):
                 slider.setVisible(timed)
                 stamp.setVisible(timed)
                 if timed:
-                    sample = flow[slider.value()]
+                    pos = samples[slider.value()]["samples"].get("flow") if samples else slider.value()
+                    if pos is None:
+                        plot.field = None
+                        plot.update()
+                        scale.setEnabled(False)
+                        stamp.setText("No flow sample")
+                        return
+                    sample = flow[pos]
                     stamp.setText(f"{sample['time_s']:.6g} s")
                     values = (np.linalg.norm(sample["velocity_m_s"], axis=1)
                               if name.startswith("Flow") else np.array(sample["pressure_m2_s2"]))
@@ -421,6 +470,14 @@ class ScenarioResults(QDialog):
             slider.valueChanged.connect(update)
             update()
             self.tabs.addTab(tab, "Fields")
+        if record["scenario"].get("timeline"):
+            from .timeline import Timeline
+            traces = Timeline(record["scenario"])
+            self.tabs.addTab(traces, "Timeline")
+            if datasets and flow:
+                traces.slider.valueChanged.connect(slider.setValue)
+                slider.valueChanged.connect(traces.slider.setValue)
+                traces.slider.setValue(slider.value())
         summary = QPlainTextEdit()
         summary.setReadOnly(True)
         summary.setPlainText("\n\n".join(highlights(record)) or "Static checks completed. See Checks and limits.")
