@@ -158,6 +158,9 @@ For a working example, [watch a motor overheat or compare pump shutdown times](d
 Open **Timeline** to compare signals at the same instant. **Fields** shows
 spatial results, including natural modes and electric potential.
 
+[Try forced vibration, transient coils and gas exposure](docs/high-priority-studies.md).
+The same guide covers STEP flow channels, wear, beam clearance, dew-point checks and paired measurements.
+
 ## Results
 
 The **Assembly checks** profile covers the assembly at rest. **Motion test** checks each
