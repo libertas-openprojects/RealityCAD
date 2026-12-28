@@ -1311,3 +1311,34 @@ def test_aperture_diffraction(study):
     assert np.allclose(out["relative_intensity"],np.array(out["relative_intensity"]).T)
     spec["detector_radius_mm"] = .3
     assert study(diffraction=spec)["scenario"]["studies"]["diffraction"]["captured_fraction"] > out["captured_fraction"]
+
+
+def test_flexible_rotor(tmp_path):
+    pytest.importorskip("ross")
+    from build123d import Cylinder
+    path = tmp_path/"shaft.step"
+    save_step(Cylinder(50,200),path)
+    request = tmp_path/"shaft.json"
+    rotor = dict(part="solid_1",source="synthetic",segments=4,speed_rad_s=100,
+        unbalance=dict(station=2,kg_m=.001,phase_rad=0),
+        disks=[dict(station=2,mass_kg=1,Id_kg_m2=.01,Ip_kg_m2=.02)],
+        journal=dict(length_mm=30,clearance_um=100,eccentricity_um=40,angle_rad=.5,
+                     viscosity_Pa_s=.01,density_kg_m3=860,nz=8,ntheta=32))
+    def submit():
+        request.write_text(json.dumps(dict(version=1,model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            materials={"solid_1":dict(MATERIAL,E_MPa=200000,nu=.3,density_kg_m3=7800)},rotor=rotor)))
+        manifest,gate = run(path,tmp_path,contract="generic",scenario=request)
+        r = json.loads(manifest.read_text())
+        validate(r)
+        assert "rotor" in r["scenario"]["studies"],gate["failures"]
+        return r["scenario"]["studies"]["rotor"],gate
+    out, gate = submit()
+    assert gate["verdict"]=="REVIEW_REQUIRED",gate["failures"]
+    assert max(map(max,out["pressure_Pa"])) > 0
+    assert 0 < out["minimum_film_bound_um"] < 60
+    assert out["orbit_um"][0] == pytest.approx(out["orbit_um"][-1])
+    rotor["unbalance"]["kg_m"] *= 2
+    rotor["journal"]["minimum_film_um"] = 60
+    doubled,gate = submit()
+    assert gate["verdict"]=="FAIL"
+    assert doubled["peak_orbit_um"] == pytest.approx(2*out["peak_orbit_um"])

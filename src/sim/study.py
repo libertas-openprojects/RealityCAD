@@ -30,7 +30,7 @@ def vector(data):
     return [number(x) for x in data]
 
 
-def python_solver(job, name):
+def python_solver(job, name, module=None):
     from pathlib import Path
     from importlib.metadata import version
     import importlib
@@ -42,7 +42,7 @@ def python_solver(job, name):
         raise ValueError(f"Incorrect {name} version. Install requirements-physics.txt")
     job.record["solvers"].append(dict(name=name, version=version(name), pin=pin))
     os.environ.setdefault("MPLCONFIGDIR", str(root/".venv/tmp/mpl"))
-    return importlib.import_module(name.replace("-", "_"))
+    return importlib.import_module(module or name.replace("-", "_"))
 
 
 def native(job, directory, name, args=()):

@@ -4,3 +4,6 @@ magpylib==5.2.1
 xraylib==4.2.0
 py-fatigue==3.1.0
 LightPipes==2.1.5
+ross-rotordynamics==1.6.1
+plotly==5.24.1
+tenacity==9.1.2
