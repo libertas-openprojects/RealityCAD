@@ -55,23 +55,40 @@ def load(job, path, design, digest):
 
 
 def properties(job, materials):
-    result = {}
+    result, intervals = {}, {}
     for part, mat in materials.items():
         if part not in job.parts or not isinstance(mat.get("source"), str) or not mat["source"].strip():
             raise ValueError(f"{part} requires an existing part and material source")
         allowed = {"name", "source", "density_kg_m3", "E_MPa", "nu", "conductivity_W_mK",
-                   "expansion_per_K", "allowable_MPa"}
+                   "expansion_per_K", "allowable_MPa", "mass_inputs"}
         if mat.keys() - allowed:
             raise ValueError(f"Unsupported material fields on {part}")
-        for key in mat.keys() - {"name", "source"}:
+        for key in mat.keys() - {"name", "source", "mass_inputs"}:
             n = mat[key]
             if type(n) not in (int, float) or not isfinite(n) or not (
                     -1 < n < .5 if key == "nu" else key == "expansion_per_K" or n > 0):
                 raise ValueError(f"Invalid {key} on {part}")
-        mass = job.parts[part].volume * mat["density_kg_m3"] * 1e-9
+        volume = job.parts[part].volume
+        density = mat["density_kg_m3"]
+        mass = volume * density * 1e-9
         result[part] = dict(name=mat["name"], mass_kg=mass)
-    job.record["results"]["uncertainty"]["materials"] = {
-        "status": "Nominal mass only. Material data and manufacturing variation unverified."}
+        if "mass_inputs" in mat:
+            from src.sim.study import check_keys, number
+            from src.sim.evidence import label
+            bounds = mat["mass_inputs"]
+            check_keys(bounds, "volume_mm3 density_kg_m3 source")
+            for key, nominal in (("volume_mm3", volume), ("density_kg_m3", density)):
+                lo, hi = bounds[key]
+                if not number(lo, positive=True) <= nominal <= number(hi, positive=True):
+                    raise ValueError(f"{part} nominal {key} outside supplied bounds")
+            limits = [number(v*d*1e-9, positive=True) for v, d in zip(
+                bounds["volume_mm3"], bounds["density_kg_m3"], strict=True)]
+            result[part]["mass_range_kg"] = limits
+            intervals[part] = dict(lower=limits[0], upper=limits[1], units="kg",
+                method="Product of positive volume and uniform density bounds",
+                source=label(bounds["source"]), confidence="Conditional on supplied bounds. No probability coverage.")
+    job.record["results"]["uncertainty"]["materials"] = dict(
+        status="Unverified user inputs", intervals=intervals, missing=sorted(result.keys()-intervals.keys()))
     job.gate["limits"].append("Mass uses nominal STEP volume and user-supplied uniform density.")
     return result
 
@@ -130,8 +147,10 @@ def execute(job):
                         job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
                             message="Clear samples cannot exclude overlap between poses"))
                 elif name == "materials":
-                    job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
-                        message="Nominal mass lacks a verified density and geometry uncertainty envelope."))
+                    missing = job.record["results"]["uncertainty"]["materials"]["missing"]
+                    message = ("Missing mass bounds for "+", ".join(missing) if missing else
+                               "Verify supplied volume and density bounds before relying on the mass range.")
+                    job.findings.append(dict(check=name, severity="REVIEW_REQUIRED", message=message))
                 else:
                     job.record["results"]["uncertainty"][name] = {
                         "status": "Unrated exploratory output. No calibrated error bound."}

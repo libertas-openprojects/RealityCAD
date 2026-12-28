@@ -49,6 +49,8 @@ Open the model and choose **Validate → Simulation scenario…**. Click **Run s
 
 Select a solid on the left. To calculate mass, enter a material, its source and density in kg/m³, then click **Assign material**. Add the properties needed by your study before assigning. Repeating this replaces the selected solid’s material.
 
+For a mass range, add a `mass_inputs` object inside that solid’s material in the JSON editor. Provide `volume_mm3` and `density_kg_m3` as positive [lower, upper] pairs, plus a `source` for those bounds. Each pair must contain the nominal value. **Summary** shows the range implied by the supplied bounds. Verify those bounds independently. Dynamics still uses nominal density and STEP geometry.
+
 Choose **Insert study** to add editable example inputs on the right. Replace example values with your own. The JSON on the right is what runs. Remove a section to drop a study. Each section can occur once. **Save as…** saves the inputs. The file hash prevents reusing part IDs after the STEP file changes.
 
 ## Choose a study

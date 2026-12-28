@@ -406,3 +406,17 @@ def test_motor_refinement(study):
     assert all(c["power_agrees"] for c in evidence["samples"])
     assert evidence["samples"][2]["position"][0] < evidence["samples"][2]["position"][1]
     assert evidence["samples"][4]["current_A"] == [0, 0]
+
+
+def test_mass_interval(study):
+    inputs = dict(volume_mm3=[7, 9], density_kg_m3=[900, 1100], source="synthetic test interval")
+    material = dict(MATERIAL, mass_inputs=inputs)
+    result = study(materials={"solid_1": material, "solid_2": MATERIAL})
+    assert result["gate"]["verdict"] == "REVIEW_REQUIRED"
+    uncertainty = result["results"]["uncertainty"]["materials"]
+    assert uncertainty["missing"] == ["solid_2"]
+    interval = uncertainty["intervals"]["solid_1"]
+    assert interval["lower"] == pytest.approx(6.3e-6)
+    assert interval["upper"] == pytest.approx(9.9e-6)
+    inputs["volume_mm3"] = [5, 6]
+    assert study(materials={"solid_1": material})["gate"]["verdict"] == "ERROR"

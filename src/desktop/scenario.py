@@ -123,7 +123,10 @@ class ScenarioEditor(QDialog):
                 raise ValueError("Enter material, data source, and density.")
             for key in mat.keys() - {"source", "name"}:
                 mat[key] = float(mat[key])
-            doc.setdefault("materials", {})[self.part.currentText()] = mat
+            previous = doc.setdefault("materials", {}).get(self.part.currentText(), {})
+            if "mass_inputs" in previous:
+                mat["mass_inputs"] = previous["mass_inputs"]
+            doc["materials"][self.part.currentText()] = mat
             self.write(doc)
         except (TypeError, ValueError) as exc:
             self.error.setText(str(exc))
@@ -312,6 +315,9 @@ def highlights(record):
                "· numerical spread only")
     for part, item in studies.get("materials", {}).items():
         yield f"{part} · {item['name']} · {item['mass_kg']:.6g} kg"
+        if "mass_range_kg" in item:
+            low, high = item["mass_range_kg"]
+            yield f"  Supplied input range · {low:.6g} to {high:.6g} kg"
     for name in ("program", "mechanism"):
         if name in studies:
             motion = studies[name]
