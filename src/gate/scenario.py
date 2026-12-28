@@ -9,6 +9,7 @@ from src.sim.fmi.routing import exchange as routed_fmi
 from src.sim.clock import bind, timeline
 from src.sim.exchange import structural_loads
 from src.sim.circuit import circuit
+from src.sim.optics import beam
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe, fatigue, wear
 from src.sim.transport import transport, MATERIALS
@@ -127,7 +128,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties, "program": prescribed,
             "circuit": circuit, "transient": transient, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
+            "beam": beam, "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
             "part": structural_loads, "fatigue": fatigue, "wear": wear, "dependencies": triggered, "campaign": campaign}

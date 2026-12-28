@@ -179,7 +179,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat transient_resistors")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat transient_resistors dew_point_C")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -293,6 +293,18 @@ def network(job, spec, thermal):
         if thermal:
             if min(values) < -273.15:
                 raise ValueError("Network temperature below absolute zero")
+            if "dew_point_C" in node:
+                dew = number(node["dew_point_C"])
+                if dew < -273.15:
+                    raise ValueError("Invalid dew point")
+                margin = min(values)-dew
+                out.setdefault("dew_margin_C",{})[part] = margin
+                job.gate["limits"].append("Dew-point comparison uses lumped temperatures and supplied "
+                    "constant dew point. No surface film or condensation rate calculation.")
+                if margin <= 0:
+                    t = [0,*out["raw_time_s"]][values.index(min(values))]
+                    job.findings.append(dict(check="condensation risk",parts=[part],
+                        message=f"{part} reaches {min(values):g} °C at {t:g} s, dew point {dew:g} °C"))
             if node.get("touchable", True) and max(values) > job.policy["maxima"]["touch_C"]:
                 job.findings.append(dict(check="touch temperature", parts=[part],
                     message=f"{part} lumped temperature reaches {max(values):g} °C above touch limit"))

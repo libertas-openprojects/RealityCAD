@@ -1255,3 +1255,22 @@ def test_wear_curve(study):
     assert out["final_wear_um"] == pytest.approx(out["history"][-1]["travel_m"]*10000)
     spec["wear"]["curve_m_um"][1][0] = 1e-8
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+def test_moving_beam_obstruction(study):
+    beam = dict(start_mm=[2,-2,0],end_mm=[2,2,0],radius_mm=.1,source="synthetic")
+    clear = study(beam=beam)
+    assert clear["scenario"]["studies"]["beam"]["minimum_clearance_mm"] == pytest.approx(.9)
+    program = Program([Move("solid_1","X",1,0,1,2)]).encode()
+    r = study(program=program,beam=beam)
+    assert r["gate"]["verdict"] == "FAIL",r["gate"]["failures"]
+    assert [s["blocked"] for s in r["scenario"]["studies"]["beam"]["history"]] == [0,0,1]
+    assert any(f["check"]=="beam obstruction" and f["parts"]==["solid_1"] for f in r["findings"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_condensation_risk(study):
+    r = study(heat=dict(steps=5,dt_s=.01,ambient_C=0,source="synthetic",links=[],nodes={
+        "solid_1":dict(initial_C=20,capacity_J_K=.01,loss_W_K=1,dew_point_C=5)}))
+    assert r["scenario"]["studies"]["heat"]["dew_margin_C"]["solid_1"] < 0
+    assert any(f["check"]=="condensation risk" for f in r["findings"])
