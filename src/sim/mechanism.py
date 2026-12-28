@@ -253,7 +253,12 @@ def mechanism(job, spec):
     data = mj.MjData(model)
     if not model.nv:
         raise ValueError("No unconstrained degrees of freedom")
-    target = job.record["scenario"]["request"].get("magnetic", {}).get("target")
+    magnetic = job.record["scenario"]["request"].get("magnetic", {})
+    target = magnetic.get("target")
+    if target is not None and "core" in magnetic:
+        core = magnetic["core"]["part"]
+        if model.body_weldid[model.geom(core).bodyid[0]] != 0 or np.any(offsets.get(core,0)):
+            raise ValueError("Magnetic drive requires the spatial core fixed at its original STEP position")
     if target is not None and (not hasattr(job, "magnet") or job.magnet[0] not in bodies):
         raise ValueError("Magnetic drive requires a solved loop and moving target")
     targets = {}

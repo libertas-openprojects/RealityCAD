@@ -1723,3 +1723,16 @@ def test_published_coil_comparison(tmp_path):
     assert len(best["validation"])==4
     assert all(v["residual"] < -v["uncertainty"] for v in best["validation"])
     assert any(f["check"]=="calibration validation" for f in record["findings"])
+
+
+def test_moving_core_rejected_for_coupled_drive(study):
+    pytest.importorskip("magpylib_material_response")
+    pytest.importorskip("mujoco")
+    spec = dict(center_mm=[0,0,-2], diameter_mm=6, current_A=100, probes_mm=[[0,0,2]],
+        core=dict(part="solid_1", cells=[2,2,2], source="synthetic", bh=[[0,0],[100,.02],[100000,.16]]),
+        target=dict(part="solid_2",polarization_T=[0,0,1],mesh=64,epsilon_m=1e-8))
+    r = study(materials=dict(solid_1=MATERIAL,solid_2=MATERIAL),magnetic=spec,
+        mechanism=dict(steps=1,dt_s=.00001,gravity_m_s2=[0,0,0],friction=0,
+            joints=[dict(part=name,kind="slide",axis="Z") for name in ("solid_1","solid_2")]))
+    assert r["gate"]["verdict"]=="ERROR"
+    assert any("core fixed" in msg for msg in r["gate"]["failures"])
