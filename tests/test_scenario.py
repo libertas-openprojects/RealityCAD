@@ -300,3 +300,46 @@ def test_scenario_policy(study):
         assert report["gate"]["verdict"] == "FAIL"
         assert report["gate"]["checks_run"] == ["check_zero"]
     assert study(materials={"solid_1": MATERIAL})["gate"]["verdict"] == "REVIEW_REQUIRED"
+
+
+def interface_spec():
+    edge = ["solid_2", "solid_1", "electrical"]
+    return dict(source="synthetic wiring", physical={"feed": edge},
+                agent={"feed": edge}, simulation={"feed": edge})
+
+
+def test_generic_inventory(study):
+    spec = interface_spec()
+    r = study(interfaces=spec)
+    assert r["scenario"]["studies"]["interfaces"]["matched"] == spec["physical"]
+    spec["simulation"] = {}
+    spec["agent"]["phantom"] = ["solid_1", "solid_2", "thermal"]
+    r = study(interfaces=spec)
+    assert r["gate"]["verdict"] == "FAIL"
+    assert {f.get("interface") for f in r["findings"] if "interface" in f} == {"feed", "phantom"}
+
+
+def test_missing_path(study):
+    graph = dict(links=[dict(id="feed", source="solid_2", target="solid_1", domain="electrical",
+                             effect="power loss")], top_events={"solid_1": "stop", "solid_2": "reverse"})
+    report = study(interfaces=interface_spec(), dependencies=graph)
+    assert report["gate"]["verdict"] == "FAIL"
+    assert any("No directed path reaches solid_2" in f for f in report["gate"]["failures"])
+
+
+def test_generic_systems_sidecar(tmp_path):
+    path = tmp_path/"seated.step"
+    save_step(Compound(children=[Box(2, 2, 2), Pos(2, 0, 0)*Box(2, 2, 2)]), path)
+    spec = interface_spec()
+    spec["model_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = tmp_path/"systems.json"
+    for declared in (False, True):
+        if declared:
+            for layer in ("agent", "simulation"):
+                spec[layer]["contact/solid_1/solid_2"] = ["solid_1", "solid_2", "mechanical"]
+        sidecar.write_text(json.dumps(spec))
+        manifest, gate = run(path, tmp_path, contract="generic", systems=sidecar)
+        record = json.loads(manifest.read_text())
+        validate(record)
+        assert record["interfaces"]["observed"] == ["contact/solid_1/solid_2"]
+        assert gate["verdict"] == ("REVIEW_REQUIRED" if declared else "FAIL")

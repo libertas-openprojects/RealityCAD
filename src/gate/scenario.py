@@ -10,7 +10,7 @@ from src.sim.evidence import fracture, recipe
 from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
-from src.systems.graph import triggered, trace_findings
+from src.systems.graph import triggered, trace_findings, inventory
 
 
 def load(job, path, design, digest):
@@ -101,7 +101,7 @@ def prescribed(job, program):
 
 
 
-ADAPTERS = {"materials": properties, "program": prescribed, "part": part_study,
+ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "dependencies": triggered}
@@ -116,6 +116,8 @@ def execute(job):
         with job.stage("scenario/"+name):
             try:
                 job.checkpoint()
+                if name == "interfaces":
+                    job.interfaces = {}
                 result = run(job, request[name])
                 json.dumps(result, allow_nan=False)
                 study["studies"][name] = result

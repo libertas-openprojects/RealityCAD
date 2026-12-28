@@ -106,6 +106,10 @@ def triggered(job, spec):
         if (key in edges or a not in job.parts or b not in job.parts or a == b
                 or row["domain"] not in domains):
             raise ValueError("Expected distinct existing parts, a known domain and a unique link ID")
+        if hasattr(job, "interfaces") and job.interfaces.get(key) != [a, b, row["domain"]]:
+            job.findings.append(dict(check="interface", interface=key,
+                                     message=f"{key} failure path lacks a matching directed interface"))
+            continue
         edges[label(key)] = [a, b, row["domain"]]
         rules.append([a, key, b, label(row["effect"])])
     for part, event in spec["top_events"].items():
@@ -113,8 +117,10 @@ def triggered(job, spec):
             raise ValueError(f"Unknown affected part {part}")
         label(event)
     paths = propagation(edges, dict(propagation=rules, top_events=spec["top_events"]))
-    if not paths:
-        raise ValueError("No link leads to a declared consequence")
+    reached = {p["path"][-1][2] for p in paths}
+    for target in sorted(spec["top_events"].keys() - reached):
+        job.findings.append(dict(check="propagation", message=(
+            f"No directed path reaches {target} ({spec['top_events'][target]})")))
     return trace_findings(job, paths)
 
 
@@ -132,3 +138,43 @@ def trace_findings(job, paths):
                 message=f"Possible consequence from {path['origin']} via "
                         + " → ".join(step[0] for step in path["path"])+f": {path['event']}"))
     return dict(possible_paths=len(paths), triggered=active)
+
+
+def inventory(job, spec):
+    """Compare independent declarations with the inventory and actual STEP contacts."""
+    from src.sim.study import check_keys
+    from src.sim.evidence import label
+
+    check_keys(spec, "physical agent simulation source")
+    source = label(spec["source"])
+    domains = read_input(job.record, POLICY)["domains"]
+    if any(not isinstance(spec[key], dict) for key in ("physical", "agent", "simulation")):
+        raise ValueError("Interface layers must map interface IDs to [from, to, domain]")
+    observed = physical(job.parts, {"interfaces": {}})
+    edges = dict(spec["physical"])
+    for key in edges:
+        if label(key).startswith("contact/"):
+            raise ValueError("contact/ IDs are reserved for measured STEP contacts")
+    edges.update({k: edge[:3] for k, edge in observed.items()})
+    matched = {}
+    for key in sorted(edges.keys() | spec["agent"].keys() | spec["simulation"].keys()):
+        edge = edges.get(key)
+        problems = []
+        if not (isinstance(edge, list) and len(edge) == 3 and all(isinstance(s, str) for s in edge)
+                and edge[0] in job.parts and edge[1] in job.parts and edge[0] != edge[1]
+                and edge[2] in domains):
+            problems.append(f"missing or invalid physical endpoints/domain {edge}")
+        for layer in ("agent", "simulation"):
+            if key not in spec[layer] or spec[layer][key] != edge:
+                problems.append(f"{layer} has {spec[layer].get(key)}, expected {edge}")
+        if problems:
+            job.findings.append(dict(check="interface", interface=key,
+                                     message=f"{key} — "+", ".join(problems)))
+        else:
+            matched[key] = edge
+    job.gate["skipped"].pop("interfaces and systems", None)
+    job.gate["skipped"]["hidden interfaces"] = "Only STEP contact is inferred. Other domains require supplied evidence."
+    job.gate["limits"].append("Static contact and declared interface agreement only. No mode or reachability proof.")
+    job.counts["matched_interfaces"] = len(matched)
+    job.interfaces = matched
+    return dict(physical=edges, observed=list(observed), matched=matched, source=source)

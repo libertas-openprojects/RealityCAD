@@ -156,9 +156,23 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
     if decision.verdict != "PASS":
         return
     if contract == "generic":
-        if systems:
-            raise ValueError("Systems mapping requires the OL-000-001 contract")
         generic(job, path)
+        if systems:
+            from src.systems.graph import inventory
+            with job.stage("generic interfaces"):
+                job.interfaces = {}
+                try:
+                    spec = read_input(record, systems)
+                    if "interfaces" in record.get("scenario", {}).get("request", {}):
+                        raise ValueError("Supply the interface inventory only once")
+                    if spec.pop("model_sha256", None) != record["inputs"]["sha256"][str(path)]:
+                        raise ValueError("Interface inventory belongs to another STEP file")
+                    record["interfaces"] = inventory(job, spec)
+                    job.findings.append(dict(check="interface", severity="REVIEW_REQUIRED",
+                                             message="Verify the declared interface inventory against the assembly"))
+                except Exception as exc:
+                    job.findings.append(dict(check="interface", error=True, message=str(exc)))
+                aggregate(job, gate["verdict"])
     elif contract:
         inspect_assembly(job, path, systems)
     elif systems:
