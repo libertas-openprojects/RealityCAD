@@ -10,7 +10,7 @@ from src.sim.clock import bind, timeline
 from src.sim.exchange import structural_loads
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
-from src.sim.evidence import fracture, recipe, fatigue
+from src.sim.evidence import fracture, recipe, fatigue, wear
 from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
@@ -130,7 +130,7 @@ ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
-            "part": structural_loads, "fatigue": fatigue, "dependencies": triggered, "campaign": campaign}
+            "part": structural_loads, "fatigue": fatigue, "wear": wear, "dependencies": triggered, "campaign": campaign}
 
 
 def execute(job):

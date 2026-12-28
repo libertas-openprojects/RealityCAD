@@ -1226,3 +1226,32 @@ def test_transient_coils(study):
     spec["magnetic"]["coils"].append(dict(coil,rotation_deg=[180,0,0]))
     other = study(**spec)["scenario"]["studies"]["magnetic"]
     assert other["history"][0]["peak_T"] < 1e-15
+
+
+@requires_ccx
+def test_vibration_fatigue(study):
+    pytest.importorskip("py_fatigue")
+    r = study(materials={"solid_1":dict(MATERIAL,E_MPa=1000,nu=0)},
+        part=dict(part="solid_1",mesh_mm=1,fixed="X-",loaded="X+",
+            vibration=dict(dt_s=5e-7,steps=8,pressure_MPa=[0,1,0,-1,0,1,0,-1,0],source="synthetic",
+                           stress_probe=dict(element=1,point=1,axis="X"))),
+        fatigue=dict(part="solid_1",slope=3,intercept=6,source="synthetic",rainflow=True,damage_limit=1))
+    out = r["scenario"]["studies"]
+    assert "fatigue" in out,r["gate"]["failures"]
+    stress = [s["normal_MPa"] for s in out["part"]["history"]]
+    assert max(out["fatigue"]["stress_ranges_MPa"]) == pytest.approx(max(stress)-min(stress))
+    assert out["fatigue"]["cumulative_damage"][-1] > 0
+
+
+def test_wear_curve(study):
+    pytest.importorskip("mujoco")
+    spec = dict(materials={"solid_1":MATERIAL},
+        mechanism=dict(dt_s=.0001,steps=4,gravity_m_s2=[0,0,0],friction=0,
+            joints=[dict(part="solid_1",kind="slide",axis="Y",effort=.01)]),
+        wear=dict(part="solid_1",source="synthetic",curve_m_um=[[0,0],[.001,10]],limit_um=1))
+    r = study(**spec)
+    assert any(f["check"] == "wear" for f in r["findings"])
+    out = r["scenario"]["studies"]["wear"]
+    assert out["final_wear_um"] == pytest.approx(out["history"][-1]["travel_m"]*10000)
+    spec["wear"]["curve_m_um"][1][0] = 1e-8
+    assert study(**spec)["gate"]["verdict"] == "ERROR"

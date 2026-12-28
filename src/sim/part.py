@@ -409,7 +409,7 @@ def vibration(job, root, spec, model, mat, sets, out):
     from .networks import grid
     from .study import check_keys, number
     from .evidence import label
-    check_keys(spec, "steps dt_s pressure_MPa source", "max_displacement_mm")
+    check_keys(spec, "steps dt_s pressure_MPa source", "max_displacement_mm stress_probe")
     dt, steps = grid(spec)
     label(spec["source"])
     loads = [number(v) for v in spec["pressure_MPa"]]
@@ -434,6 +434,16 @@ def vibration(job, root, spec, model, mat, sets, out):
                     peak_mm=float(np.linalg.norm(u,axis=1).max()),
                     peak_MPa=float(vm.max()), element_peak_MPa=vm.tolist())
     history = [sample(0, np.zeros_like(model.xyz), np.zeros(len(model.cells)))]
+    if "stress_probe" in spec:
+        probe = spec["stress_probe"]
+        check_keys(probe,"element point axis")
+        element, point = probe["element"], probe["point"]
+        if (type(element) is not int or not 1 <= element <= len(model.cells)
+                or type(point) is not int or not 1 <= point <= 4 or probe["axis"] not in ("X","Y","Z")):
+            raise ValueError("Invalid element, integration point or stress axis")
+        slot = (element-1)*4 + point-1
+        history[0]["normal_MPa"] = 0.
+        out["stress_probe"] = probe
     for i, frame in enumerate(frames,1):
         disp, stress = frame.split("stresses")
         for field in (disp,stress):
@@ -446,6 +456,10 @@ def vibration(job, root, spec, model, mat, sets, out):
         x,y,z,xy,xz,yz = s[:,2:].T
         vm = np.sqrt(((x-y)**2+(y-z)**2+(z-x)**2)/2+3*(xy**2+xz**2+yz**2))
         history.append(sample(i,u,vm.reshape(-1,4).max(1)))
+        if "stress_probe" in spec:
+            if s[slot,1] != point:
+                raise ValueError("Unexpected integration point ordering")
+            history[-1]["normal_MPa"] = float(s[slot,2+"XYZ".index(probe["axis"])])
     peak = max(history,key=lambda r:r["peak_mm"])
     worst = max(history,key=lambda r:r["peak_MPa"])
     out.update(history=history, max_displacement_mm=peak["peak_mm"], peak_time_s=peak["time_s"],
