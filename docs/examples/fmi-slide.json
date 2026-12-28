@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  },
+  "clock": {
+    "dt_s": 0.0001,
+    "steps": 4
+  },
+  "fmi": {
+    "max_iterations": 12,
+    "tolerances": {
+      "Heat.rise": 1e-10,
+      "Spring.force": 1e-10
+    },
+    "signals": {
+      "source": "Synthetic Heat and Spring FMI demonstration",
+      "blocks": {},
+      "routes": {
+        "Heat.force": "Spring.force",
+        "Spring.rise": "Heat.rise"
+      }
+    }
+  },
+  "mechanism": {
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0,
+    "joints": [
+      {
+        "part": "solid_1",
+        "kind": "slide",
+        "axis": "Y"
+      }
+    ],
+    "signals": {
+      "source": "Synthetic one-way force transfer",
+      "blocks": {},
+      "routes": {
+        "solid_1.effort": "fmi.Spring.force"
+      }
+    }
+  }
+}

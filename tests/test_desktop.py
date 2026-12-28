@@ -711,3 +711,27 @@ def test_encoder_case_timeline(tmp_path):
     tab.selector.setCurrentIndex(2)
     assert tab.chart is None and "changed" in tab.message.text()
     dialog.close()
+
+
+def test_contact_and_exchange_presets():
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QApplication, QWidget
+    from src.desktop.scenario import ScenarioEditor
+    app = QApplication.instance() or QApplication([])
+    owner = QWidget()
+    owner.motion = SimpleNamespace(saved={})
+    owner.scenarios, owner.digest, owner.compatible = {}, "test", False
+    owner.view = SimpleNamespace(parts=[{"id":"base"}, {"id":"axis"}], selected=1)
+    def preset(name):
+        editor = ScenarioEditor(owner)
+        editor.kind.setCurrentText(name)
+        editor.insert()
+        doc = editor.read()
+        editor.close()
+        return doc
+    assert preset("Separable contact")["part"]["contact"]["other"] == "base"
+    assert preset("Axial tension")["part"]["part"] == "axis"
+    assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    scan = preset("Combined fault scan")
+    assert scan["campaign"]["fault_scan"]["max_faults"] == 2
+    assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"

@@ -69,7 +69,8 @@ class ScenarioEditor(QDialog):
                                  "Failure paths", "Natural frequencies", "Electric potential", "Transient circuit",
                                  "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
                                  "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback",
-                                 "Bearing tolerance sweep", "Encoder fault scan"])
+                                 "Bearing tolerance sweep", "Encoder fault scan", "Combined fault scan",
+                                 "FMI slide", "Separable contact", "Axial tension"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -155,7 +156,36 @@ class ScenarioEditor(QDialog):
         edge = [other, part, "electrical"]
         inventory = dict(source="Synthetic example only", physical={"feed": edge},
                          agent={"feed": edge}, simulation={"feed": edge})
-        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep", "Encoder fault scan"):
+        kind = self.kind.currentText()
+        if kind == "Separable contact":
+            if not other:
+                self.error.setText("Contact needs two solids.")
+                return
+            self.add("part", dict(part=part, mesh_mm=1, fixed="X-", loaded="X+",
+                     contact=dict(other=other, closure_mm=.004, penalty_MPa_mm=100000,
+                                  max_reaction_N=3, source="Synthetic compression test")))
+            return
+        if kind == "Axial tension":
+            self.add("part", dict(part=part, mesh_mm=1, fixed="X-", loaded="X+", tension_N=4))
+            return
+        if kind == "FMI slide":
+            try:
+                doc = self.read()
+                if doc.keys() & {"clock", "mechanism", "program", "fmi"}:
+                    raise ValueError("This preset needs an empty clock, motion and FMI setup.")
+                path = Path(__file__).resolve().parents[2]/"docs/examples/fmi-slide.json"
+                template = json.loads(path.read_text())
+                for key in ("clock","mechanism","fmi"):
+                    doc[key] = template[key]
+                doc["mechanism"]["joints"][0]["part"] = part
+                doc["mechanism"]["signals"]["routes"] = {part+".effort":"fmi.Spring.force"}
+                self.write(doc)
+                self.error.setText("Assign density. The bundled thermal and spring models are synthetic.")
+            except (OSError,ValueError,KeyError) as exc:
+                self.error.setText(str(exc))
+            return
+        if kind in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
+                    "Encoder fault scan", "Combined fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
                 return
@@ -166,11 +196,12 @@ class ScenarioEditor(QDialog):
                 doc = self.read()
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
-                encoder = self.kind.currentText() == "Encoder fault scan"
+                encoder = kind in ("Encoder fault scan","Combined fault scan")
                 if encoder or self.kind.currentText() == "Bearing tolerance sweep":
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    path = Path(__file__).resolve().parents[2]/"docs/examples"/("encoder.json" if encoder else "bearing.json")
+                    filename = {"Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
+                    path = Path(__file__).resolve().parents[2]/"docs/examples"/filename.get(kind,"bearing.json")
                     template = json.loads(path.read_text())
                     for key in ("mechanism", "clock", "campaign", "circuit"):
                         if key in template:

@@ -1130,3 +1130,20 @@ def test_combined_fault_search(study):
     assert {row["case"] for row in sweep["minimal_failures"]} == {1,3}
     spec["campaign"]["fault_scan"]["onsets"] = [6]
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_combined_fault_example(tmp_path):
+    pytest.importorskip("mujoco")
+    manifest, gate = run("docs/examples/slide.step",tmp_path,contract="generic",
+                         scenario="docs/examples/combined-faults.json")
+    r = json.loads(manifest.read_text())
+    validate(r)
+    sweep = r["scenario"]["studies"]["campaign"]
+    assert sweep["complete"] and gate["verdict"] == "FAIL"
+    cases = {tuple(c["inputs"]):c for c in sweep["cases"]}
+    assert len(cases) == 16
+    assert cases[None,None]["verdict"] == "REVIEW_REQUIRED"
+    assert cases[0,None]["failed_checks"] == ["joint target","signal trip"]
+    assert cases[0,0]["failed_checks"] == ["joint target"]
+    assert cases[0,0]["value"] == 0
