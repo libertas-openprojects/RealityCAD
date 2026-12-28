@@ -199,13 +199,22 @@ def structural_loads(job, request):
         return part_study(job, request)
     resolved = dict(request)
     loads = resolved.pop("loads_at_step")
-    check_keys(loads, "step", "temperature_nodes vacuum_node outside_Pa")
+    check_keys(loads, "step", "temperature_nodes vacuum_node outside_Pa fastener_joint")
     step = loads["step"]
     if type(step) is not int or step < 0:
         raise ValueError("Select a nonnegative load step")
     scenario = job.record["scenario"]
     if "clock" not in scenario["request"]:
         raise ValueError("Timed structural transfer needs a shared clock")
+    if "fastener_joint" in loads:
+        if request.keys() & {"pressure_MPa","tension_N"} or loads.keys() & {"vacuum_node","outside_Pa"}:
+            raise ValueError("Choose one mechanical load source")
+        joint = loads["fastener_joint"]
+        motion = scenario["studies"]["mechanism"]
+        axis = next(j["axis"] for j in motion["resolved_joints"] if j["part"] == joint)
+        if {request["fixed"],request["loaded"]} != {axis+"-",axis+"+"}:
+            raise ValueError("Fastener load requires opposed faces along the slide axis")
+        resolved["tension_N"] = number(motion["history"][step]["joints"][joint]["tension_N"], positive=True)
     if "temperature_nodes" in loads:
         if "temperatures_C" in request:
             raise ValueError("Choose declared or calculated temperatures")

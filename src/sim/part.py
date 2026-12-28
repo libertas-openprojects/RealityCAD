@@ -34,6 +34,23 @@ def boundary(model, selector):
     return sorted(nodes), sides
 
 
+def loaded_area(model, sides):
+    """Planar quadratic triangles. Integrate the area vector via each parabolic edge."""
+    area = 0.
+    for element, label in sides:
+        vertices = faces.FACES[label-1][:3]
+        coords = model.xyz[model.cells[element-1]-1]
+        local = coords-coords[vertices[0]]
+        vector = np.zeros(3)
+        for i,j in zip(vertices, vertices[1:]+vertices[:1]):
+            k = next(k for k, edge in enumerate(mesh.EDGES) if set(edge) == {i,j})
+            a, b, m = local[i], local[j], local[4+k]
+            # Half the integral of r cross dr for the quadratic through a,m,b.
+            vector += (4*np.cross(a,m)+4*np.cross(m,b)-np.cross(a,b))/6
+        area += float(np.linalg.norm(vector))
+    return area
+
+
 def rows(text, heading, columns):
     lines = text.split(heading)
     if len(lines) != 2:
@@ -71,7 +88,7 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa tension_N temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
@@ -95,6 +112,10 @@ def part_study(job, request):
         job.gate["limits"].append("Homogeneous perfect bond by STEP union. No separation, slip or interface resistance.")
     check_solid(part)
     pressure = request.get("pressure_MPa")
+    if "tension_N" in request:
+        if "pressure_MPa" in request:
+            raise ValueError("Choose axial tension or pressure")
+        tension = number(request["tension_N"], positive=True)
     thermal = request.get("temperatures_C")
     transient = request.get("transient_heat")
     if "transient_heat" in request and (not isinstance(transient, dict) or thermal is not None):
@@ -102,9 +123,9 @@ def part_study(job, request):
     modes = request.get("modes")
     if "avoid_Hz" in request and modes is None:
         raise ValueError("Frequency bands require a mode count")
-    if ("nonlinear" in request or "plastic" in request) and pressure is None:
+    if ("nonlinear" in request or "plastic" in request) and pressure is None and "tension_N" not in request:
         raise ValueError("Nonlinear loading requires pressure")
-    if thermal is None and transient is None and pressure is None and modes is None and "potential_V" not in request:
+    if thermal is None and transient is None and pressure is None and "tension_N" not in request and modes is None and "potential_V" not in request:
         raise ValueError("Supply pressure_MPa or temperatures_C")
     job.record["solvers"].append(runner.verify())
     root = Path(job.output)/job.record["run_id"]/"part"
@@ -200,11 +221,19 @@ def part_study(job, request):
         else:
             job.gate["skipped"]["touch temperature"] = "Selected solid declared inaccessible"
 
+    if "tension_N" in request:
+        area = number(loaded_area(model, sides), positive=True)
+        pressure = tension/area
+        out.update(tension_N=tension, loaded_area_mm2=area, normal_pressure_MPa=-pressure)
+        job.gate["limits"].append("Axial tension is distributed as outward pressure over the initial "
+            "meshed end area. Under NLGEOM the pressure follows the face. No thread contact or failure evolution.")
     if pressure is None:
         return out
     case = Case("part", "static", mat["E_MPa"], mat["nu"], number(pressure, positive=True))
     sets = Sets(fixed, sides, {}, end[0])
     data = deck.write(model, sets, case).replace("*NODE\n", "*NODE,NSET=NALL\n", 1)
+    if "tension_N" in request:
+        data = data.replace("SKIN,P,", "SKIN,P,-")
     if thermal is not None or transient is not None:
         # Use the support temperature or initial uniform temperature as stress-free reference.
         alpha = mat["expansion_per_K"]

@@ -1036,3 +1036,27 @@ def test_welded_contact_has_no_independent_reaction(study):
         contact_limits=[dict(parts=["solid_1","solid_2"], max_N=1, source="synthetic")])
     r = study(materials={"solid_1": MATERIAL, "solid_2": MATERIAL}, mechanism=mech)
     assert r["gate"]["verdict"] == "ERROR" and "rigidly connected" in str(r["gate"]["failures"])
+
+
+@requires_ccx
+def test_axial_force_transfer(study):
+    pytest.importorskip("mujoco")
+    bolt = dict(source="synthetic", stiffness_N_m=100, preload_N=4, minimum_N=0, maximum_N=5)
+    request = dict(clock=dict(steps=2, dt_s=.00001),
+        materials={"solid_1": MATERIAL, "solid_2":dict(MATERIAL,E_MPa=1000,nu=0,allowable_MPa=.5)},
+        mechanism=dict(gravity_m_s2=[0,0,0], friction=0, joints=[
+            dict(part="solid_1",kind="slide",axis="X",fastener=bolt)]),
+        part=dict(part="solid_2",fixed="X-",loaded="X+",mesh_mm=1,
+                  loads_at_step=dict(step=1,fastener_joint="solid_1")))
+    r = study(**request)
+    studies = r["scenario"]["studies"]
+    assert "part" in studies, r["gate"]["failures"]
+    out = studies["part"]
+    force = studies["mechanism"]["history"][1]["joints"]["solid_1"]["tension_N"]
+    assert out["tension_N"] == force < 4
+    assert out["loaded_area_mm2"] == pytest.approx(4)
+    assert out["peak_von_mises_MPa"] == pytest.approx(force/4)
+    assert max(u[0] for u in out["displacement_mm"]) == pytest.approx(force*2/(4*1000))
+    assert any(f["check"] == "strength" for f in r["findings"])
+    request["part"].update(fixed="Y-",loaded="Y+")
+    assert study(**request)["gate"]["verdict"] == "ERROR"
