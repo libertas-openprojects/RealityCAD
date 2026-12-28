@@ -1425,3 +1425,23 @@ def test_multipoint_calibration(study):
     assert any(f["check"] == "calibration validation" for f in r["findings"])
     calibration["validation"][0] = reading(1,.5)
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/dsmcFoam").exists(), reason="Optional OpenFOAM")
+def test_argon_reservoir(study):
+    gas = dict(face="X+", density_per_m3=0, temperature_K=300, drift_m_s=[-100,0,0], source="synthetic")
+    spec = dict(part="solid_1", cells=[2,2,2], dt_s=1e-7, steps=6, density_per_m3=1e18,
+                molecules_per_parcel=1e7, drift_m_s=[100,0,0], temperature_K=300, wall_K=300,
+                source="synthetic", reservoir=gas)
+    for density in (0, 2e18):
+        gas["density_per_m3"] = density
+        result = study(rarefied=spec)
+        assert "rarefied" in result["scenario"]["studies"], result["gate"]["failures"]
+        out = result["scenario"]["studies"]["rarefied"]
+        rows = out["history"]
+        entered = sum(row["incoming_molecules"] for row in rows)
+        escaped = sum(row["escaped_molecules"] for row in rows)
+        assert escaped > 0 and (entered > 0) == bool(density)
+        assert rows[-1]["molecules"] == out["initial_parcels"]*1e7 + entered - escaped
+    gas["face"] = "X"
+    assert study(rarefied=spec)["gate"]["verdict"] == "ERROR"
