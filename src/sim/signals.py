@@ -40,10 +40,36 @@ class Signals:
                 raise ValueError(f"Unknown endpoint or incompatible units for {name} → {dest}")
 
     def validate(self, name, block, unit):
+        if unit == "bool":
+            raise ValueError("Threshold outputs may only drive a trip")
         if block["kind"] == "scale":
             check_keys(block, "kind input gain")
             number(block["gain"])
             return unit
+        if block["kind"] == "sensor":
+            check_keys(block, "kind input", "bias resolution delay_steps freeze_step")
+            number(block.get("bias", 0))
+            if "resolution" in block:
+                number(block["resolution"], positive=True)
+            for key in ("delay_steps", "freeze_step"):
+                if key in block and (type(block[key]) is not int or not 0 <= block[key] <= self.steps):
+                    raise ValueError(f"Invalid {key} for {name}")
+            self.memory[name] = []
+            return unit
+        if block["kind"] == "proportional":
+            check_keys(block, "kind input setpoint gain maximum unit output_unit")
+            if block["unit"] != unit or block["output_unit"] not in ("V", "N", "Nm"):
+                raise ValueError("Invalid controller units")
+            number(block["setpoint"])
+            number(block["gain"])
+            number(block["maximum"], positive=True)
+            return block["output_unit"]
+        if block["kind"] == "threshold":
+            check_keys(block, "kind input unit maximum")
+            if block["unit"] != unit:
+                raise ValueError("Invalid threshold units")
+            number(block["maximum"], positive=True)
+            return "bool"
         raise ValueError(f"Unsupported signal block {name}")
 
     def evaluate(self, step, readings):
@@ -55,4 +81,78 @@ class Signals:
         return values, {dest: values[name] for dest, name in self.routes.items()}
 
     def compute(self, step, name, block, x):
+        kind = block["kind"]
+        if kind == "sensor":
+            signal = number(x + block.get("bias", 0))
+            if "resolution" in block:
+                q = block["resolution"]
+                signal = round(signal/q)*q
+            history = self.memory[name]
+            history.append(signal)
+            index = min(step, block.get("freeze_step", step))-block.get("delay_steps", 0)
+            return history[max(0, index)]
+        if kind == "threshold":
+            return int(abs(x) > block["maximum"])
+        if kind == "proportional":
+            command = number((block["setpoint"]-x)*block["gain"])
+            return max(-block["maximum"], min(command, block["maximum"]))
         return x*block["gain"]
+
+
+class MotionPorts:
+    """Read current joint state and previously completed loads before advancing motion."""
+    def __init__(self, job, spec, feedback):
+        sources, sinks = {}, {"trip":"bool"}
+        self.parts = []
+        self.feedback = feedback
+        self.external = None
+        for joint in spec["joints"]:
+            if joint["kind"] not in ("slide", "hinge"):
+                continue
+            name = joint["part"]
+            self.parts.append(name)
+            linear = joint["kind"] == "slide"
+            sources[name+".position"] = "m" if linear else "rad"
+            sources[name+".velocity"] = "m/s" if linear else "rad/s"
+            sources[name+".previous_contact"] = "N"
+            if not joint.keys() & {"effort", "servo", "per_amp"}:
+                sinks[name+".effort"] = "N" if linear else "Nm"
+        if feedback:
+            sources["motor.previous_current"] = "A"
+            sinks["motor.voltage"] = "V"
+            if feedback.winding:
+                sources["motor.previous_temperature"] = "C"
+        scenario = job.record["scenario"]
+        control = spec["signals"]
+        references = [b["input"] for b in control["blocks"].values()] + list(control["routes"].values())
+        if any(key.startswith("transient.") for key in references):
+            self.external = scenario["studies"]["transient"]["history"]
+            if len(self.external) != spec["steps"]+1 or any(
+                    row["time_s"] != i*spec["dt_s"] for i,row in enumerate(self.external)):
+                raise ValueError("Transient signals require identical time grids")
+            for key in self.external[0]:
+                if key.endswith(("_V", "_A")):
+                    sources["transient."+key] = key[-1]
+        self.graph = Signals(control, sources, sinks, spec["steps"])
+        scenario["signal_units"] = self.graph.units
+        job.gate["limits"].append("Explicit signal exchange before each motion step. Previous load ports "
+            "start at zero, temperature at the winding initial value. Sensor delays hold the first sample. "
+            "Transient ports use aligned samples only. No algebraic loop or switching drive model.")
+
+    def sample(self, step, data, history):
+        last = history[-1] if history else {}
+        readings = {}
+        for name in self.parts:
+            joint = data.joint(name)
+            readings[name+".position"] = float(joint.qpos[0])
+            readings[name+".velocity"] = float(joint.qvel[0])
+            readings[name+".previous_contact"] = sum(
+                c["normal_N"] for c in last.get("contacts", []) if name in c["parts"])
+        if self.feedback:
+            readings["motor.previous_current"] = last.get("electrical", {}).get("current_A", 0)
+            if self.feedback.winding:
+                readings["motor.previous_temperature"] = self.feedback.temperature
+        if self.external:
+            readings.update({"transient."+k:v for k,v in self.external[step].items()
+                             if k.endswith(("_V","_A"))})
+        return self.graph.evaluate(step, readings)

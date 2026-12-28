@@ -51,7 +51,7 @@ class MotorExchange:
         self.protect = spec.get("trip_on_overcurrent", False)
         job.gate["limits"].append(
             "Explicit DC motor exchange at each MuJoCo sample. Ideal reciprocal SI transducer, "
-            "resistive winding, no inductance or controller. Disconnect opens the drive. "
+            "resistive winding, no inductance or switching electronics. Disconnect opens the drive. "
             "No convergence or calibration claim.")
         order = ["velocity", "ngspice", "effort", "MuJoCo"]
         if self.winding:
@@ -62,9 +62,14 @@ class MotorExchange:
                                     position_unit="m" if motors[0]["kind"] == "slide" else "rad",
                                     dt_s=spec["dt_s"], order=order)
 
-    def exchange(self, step, velocity, powered):
+    def exchange(self, step, velocity, powered, voltage=None):
+        spec = self.spec
+        if voltage is not None:
+            if abs(voltage) > abs(spec["voltage_V"]):
+                raise ValueError("Routed motor voltage exceeds declared supply magnitude")
+            spec = dict(spec, voltage_V=voltage)
         if self.winding is None:
-            return self.electrical(step, velocity, powered, self.spec)
+            return self.electrical(step, velocity, powered, spec)
         from .networks import solve
         w = self.winding
         if step:
@@ -87,7 +92,7 @@ class MotorExchange:
             self.temperature-w["initial_C"])), positive=True)
         thermal_trip = powered and "trip_C" in w and self.temperature >= number(w["trip_C"])
         result = self.electrical(step, velocity, powered and not thermal_trip,
-                                 dict(self.spec, resistors=[[1,0,resistance]]))
+                                 dict(spec, resistors=[[1,0,resistance]]))
         if thermal_trip:
             result.update(trip=True, cause="winding temperature trip")
             self.job.findings.append(dict(check="winding", parts=[self.part], interface=self.key,
@@ -98,15 +103,15 @@ class MotorExchange:
 
     def electrical(self, step, velocity, powered, spec):
         if not powered:
-            return dict(powered=False, current_A=0, effort=0, trip=False, back_emf_V=None)
+            return dict(powered=False, current_A=0, effort=0, trip=False, back_emf_V=None, applied_V=0)
         result = circuit(self.job, spec, motor=(step, velocity, self.gain))
         current = result["current_A"]
         overload = self.limit is not None and abs(current) > self.limit
-        if overload and step:
+        if overload and (step or spec["voltage_V"] != self.spec["voltage_V"]):
             self.job.findings.append(dict(check="overcurrent", parts=[self.part], interface=self.key,
                 message=f"{self.part} at step {step}: {current:g} A exceeds magnitude limit {self.limit:g} A"))
         trip = overload and self.protect
-        return dict(powered=not trip, current_A=0 if trip else current, pre_trip_A=current if trip else None,
+        return dict(powered=not trip, applied_V=0 if trip else spec["voltage_V"], current_A=0 if trip else current, pre_trip_A=current if trip else None,
                     effort=0 if trip else number(current*self.gain), trip=trip,
                     back_emf_V=result["node_V"]["v(2)"])
 
@@ -126,6 +131,16 @@ def refine(job, base):
     del mechanism["refine"]
     mechanism["dt_s"] /= 2
     mechanism["steps"] *= 2
+    if "signals" in mechanism:
+        for block in mechanism["signals"]["blocks"].values():
+            for key in ("delay_steps", "freeze_step"):
+                if key in block:
+                    block[key] *= 2
+        if "transient" in request:
+            spec["transient"] = deepcopy(request["transient"])
+            spec["transient"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])
+        job.gate["limits"].append("Refinement preserves declared sensor delays and fault times. "
+                                  "Previous-sample ports retain a single step of latency on each grid.")
     if "power_loss_step" in mechanism:
         mechanism["power_loss_step"] *= 2
     for target in mechanism.get("targets", []):

@@ -82,7 +82,7 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -99,7 +99,7 @@ def mechanism(job, spec):
         scenario = job.record["scenario"]
         current = scenario["studies"]["circuit"]["current_A"]
         limit = scenario["request"]["circuit"]["limit_A"]
-        if abs(current) > limit:
+        if abs(current) > limit and "motor.voltage" not in spec.get("signals", {}).get("routes", {}):
             loss = 0
             cause = f"overcurrent trip ({current:g} A, limit {limit:g} A)"
     if type(spec.get("refine", False)) is not bool or (spec.get("refine") and "motor_interface" not in spec):
@@ -256,6 +256,8 @@ def mechanism(job, spec):
         if part not in motors or type(step) is not int or not 0 <= step <= steps or lo > hi:
             raise ValueError("Target requires a slide or hinge, valid step and ordered bounds")
         targets.setdefault(step, []).append((part, lo, hi))
+    from .signals import MotionPorts
+    ports = MotionPorts(job, spec, feedback) if "signals" in spec else None
     history, events, measurements = [], [], []
     if not targets:
         job.gate["skipped"]["joint targets"] = "No required position and time supplied"
@@ -267,9 +269,27 @@ def mechanism(job, spec):
         nonlocal loss, cause
         for k in range(steps+1):
             electrical = None
+            commands = {}
+            if ports:
+                readings, commands = ports.sample(k, data, history)
+                for name, block in ports.graph.blocks.items():
+                    if block.get("freeze_step") == k:
+                        events.append(dict(step=k, time_s=k*dt, cause=f"{name} sensor frozen",
+                                           effect="hold sampled reading", affected=[name]))
+                if commands.get("trip") and k < loss:
+                    loss = k
+                    source = ports.graph.routes["trip"]
+                    cause = f"latched trip from {source}"
+                    events.append(dict(step=k, time_s=k*dt, cause=cause,
+                                       effect="zero actuator input", affected=list(motors)))
+                    job.findings.append(dict(check="signal trip", parts=list(motors),
+                        message=f"{cause} at step {k}, drive disconnected"))
+                for name in motors:
+                    if name+".effort" in commands:
+                        motors[name] = commands[name+".effort"]
             if feedback:
                 velocity = float(data.joint(feedback.part).qvel[0])
-                electrical = feedback.exchange(k, velocity, k < loss)
+                electrical = feedback.exchange(k, velocity, k < loss, commands.get("motor.voltage"))
                 if feedback.bearing:
                     dof = model.joint(feedback.part).dofadr[0]
                     model.dof_damping[dof] = electrical["damping_SI"]
@@ -329,6 +349,8 @@ def mechanism(job, spec):
             for name in bolts:
                 dof = model.joint(name).dofadr[0]
                 history[-1]["joints"][name]["tension_N"] = -float(data.qfrc_spring[dof])
+            if ports:
+                history[-1].update(signals=readings, commands=commands)
             if electrical is not None:
                 history[-1]["electrical"] = electrical
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())

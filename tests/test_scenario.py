@@ -958,3 +958,53 @@ def test_axial_preload_and_contact(study):
     r = study(materials={"solid_1": MATERIAL}, mechanism=mech)
     assert any(f["check"] == "contact load" for f in r["findings"]), r["gate"]["failures"]
     assert len(r["scenario"]["studies"]["mechanism"]["history"]) == 9
+
+
+def encoder_spec():
+    spec = motor_inputs()
+    mech = spec["mechanism"]
+    mech.update(motor_interface="auto", signals=dict(source="synthetic control model",
+        blocks=dict(encoder=dict(kind="sensor", input="solid_1.position"),
+                    driver=dict(kind="proportional", input="encoder", unit="m", output_unit="V",
+                                setpoint=.001, gain=4000, maximum=4),
+                    travel=dict(kind="threshold", input="solid_1.position", unit="m", maximum=.003)),
+        routes={"motor.voltage":"driver", "trip":"travel"}))
+    return spec
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_encoder_voltage_and_trip(study):
+    pytest.importorskip("mujoco")
+    spec = encoder_spec()
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    motion = r["scenario"]["studies"]["mechanism"]
+    assert motion["history"][1]["commands"]["motor.voltage"] < 4
+    for row in motion["history"]:
+        assert row["electrical"]["current_A"] == pytest.approx(
+            (row["signals"]["driver"]-.2*row["velocity"][0])/4)
+    spec["mechanism"]["signals"]["blocks"]["encoder"].update(freeze_step=0)
+    spec["mechanism"]["targets"] = [dict(part="solid_1", step=6, bounds=[-.003,.003])]
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    motion = r["scenario"]["studies"]["mechanism"]
+    assert any(f["check"] == "signal trip" for f in r["findings"])
+    assert any(f["check"] == "joint target" for f in r["findings"])
+    assert motion["events"][0]["cause"] == "encoder sensor frozen"
+    assert motion["events"][1]["cause"] == "latched trip from travel"
+    assert all(not row["electrical"]["powered"] for row in motion["history"][motion["events"][1]["step"]:])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_route_transient_voltage(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["transient"] = dict(steps=6,dt_s=.0001,voltage_V=4,resistors=[[1,2,1],[2,0,1]])
+    spec["mechanism"].update(refine=True, signals=dict(source="test",blocks={},
+        routes={"motor.voltage":"transient.node_2_V"}))
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    assert r["scenario"]["refinement"]["samples"][0]["current_A"] == pytest.approx([.5,.5])
+    spec["mechanism"]["signals"]["blocks"] = dict(boost=dict(kind="scale", input="transient.node_2_V", gain=3))
+    spec["mechanism"]["signals"]["routes"]["motor.voltage"] = "boost"
+    assert study(**spec)["gate"]["verdict"] == "ERROR"

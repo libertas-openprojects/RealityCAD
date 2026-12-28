@@ -125,9 +125,9 @@ def prescribed(job, program):
 
 
 ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed,
-            "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
+            "circuit": circuit, "magnetic": magnetic, "transient": transient, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
-            "transient": transient, "heat": lambda job, spec: network(job, spec, True),
+            "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
             "part": structural_loads, "fatigue": fatigue, "dependencies": triggered, "campaign": campaign}
 
