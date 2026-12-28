@@ -581,3 +581,17 @@ def test_pressure_channel(study):
     out = r["scenario"]["studies"]["flow"]
     assert sum(v[0] for v in out["velocity_m_s"]) > 0
     assert out["pressure_m2_s2"][0] > out["pressure_m2_s2"][-1]
+
+
+def test_multi_transport(study):
+    from scripts.stage_transport import ROOT
+    from importlib.util import find_spec
+    if not find_spec("geant4_pybind") or not (ROOT/"G4EMLOW9.0/.archive-pin").exists():
+        pytest.skip("Optional transport runtime")
+    r = study(transport=dict(part="solid_1", axis="X", nist="G4_Al", additional={"solid_2": "G4_Cu"},
+                             energy_keV=100, events=80, seed=123, cut_mm=.01))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transport"]
+    a, b = out["by_part_keV"].values()
+    assert sum(a) > 0 and sum(b) > 0 and out["escaped"]
+    assert out["deposits_keV"] == pytest.approx([x+y for x,y in zip(a,b)])

@@ -15,7 +15,7 @@ MATERIALS = {"G4_Al": "Al", "G4_Fe": "Fe", "G4_WATER": "H2O", "G4_Cu": "Cu"}
 
 def transport(job, spec):
     from scripts.stage_transport import DATA, ROOT
-    check_keys(spec, "part axis nist energy_keV events seed cut_mm")
+    check_keys(spec, "part axis nist energy_keV events seed cut_mm", "additional")
     if spec["axis"] not in ("X", "Y", "Z") or spec["nist"] not in MATERIALS:
         raise ValueError("Invalid beam axis or unsupported material")
     number(spec["energy_keV"], positive=True)
@@ -25,7 +25,21 @@ def transport(job, spec):
             raise ValueError(f"Expected a positive signed integer for {key}")
     if spec["events"] < 2:
         raise ValueError("Need repeat histories for the standard error")
-    a, b = block(job.parts[spec["part"]])
+    from src.cad.interference import common
+    import numpy as np
+    materials = spec.get("additional", {})
+    if spec["part"] in materials:
+        raise ValueError("Duplicate primary block")
+    boxes = []
+    for name, material in {spec["part"]: spec["nist"], **materials}.items():
+        solid = job.parts[name]
+        if any(common(solid, job.parts[item["part"]]) for item in boxes):
+            raise ValueError("Geant4 requires disjoint volume interiors")
+        a, b = block(solid)
+        boxes.append(dict(part=name, material=material, center=((a+b)/2).tolist(), size=(b-a).tolist()))
+    center = np.array(boxes[0]["center"])
+    extent = max(float(np.max(abs(np.array(item["center"])-center)+np.array(item["size"])/2)) for item in boxes)
+    job.gate["skipped"]["unassigned radiation geometry"] = "Excluded parts: "+str(sorted(job.parts.keys()-{b["part"] for b in boxes}))
     pin = version("geant4-pybind")
     if pin != "0.1.4":
         raise ValueError("Install requirements-transport.txt")
@@ -42,13 +56,13 @@ def transport(job, spec):
     root = Path(job.output)/job.record["run_id"]/"transport"
     root.mkdir(parents=True)
     env["HOME"] = str(root.resolve())
-    job.gate["limits"].append("Geant4 standard EM, isolated NIST block at library density. "
+    job.gate["limits"].append("Geant4 standard EM, Selected NIST blocks at library densities. Escapes scored on the world boundary. "
         "Centered monoenergetic beam. Statistical error only. No dose, shielding or safety verdict.")
     job.checkpoint()
     log = root/"geant4.log"
     with log.open("w") as stream:
         worker = Path(__file__).with_name("transport_worker.py").resolve()
-        result = subprocess.run([sys.executable, "-X", "faulthandler", "-u", worker, json.dumps(dict(spec, size_mm=(b-a).tolist()))],
+        result = subprocess.run([sys.executable, "-X", "faulthandler", "-u", worker, json.dumps(dict(spec, boxes=boxes, extent=extent))],
             stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, cwd=root, env=env, timeout=300)
     if result.returncode or "G4Exception" in log.read_text(errors="replace"):
         raise RuntimeError(f"Geant4 failed or reported an exception, see {log}")
@@ -56,5 +70,8 @@ def transport(job, spec):
     values = score["deposits_keV"]
     if len(values) != spec["events"] or any(number(v) < 0 for v in values):
         raise ValueError("Invalid Geant4 event tally")
+    if set(score["by_part_keV"]) != {b["part"] for b in boxes}:
+        raise ValueError("Incomplete block tally")
+    score.update(world_center_mm=center.tolist(), world_half_mm=2*extent)
     score.update(mean_keV=statistics.mean(values), standard_error_keV=statistics.stdev(values)/len(values)**.5)
     return score

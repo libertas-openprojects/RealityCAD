@@ -10,13 +10,15 @@ class Detector(g.G4VUserDetectorConstruction):
     def Construct(self):
         nist = g.G4NistManager.Instance()
         origin = g.G4ThreeVector()
-        extent = max(size)
+        extent = 2*spec["extent"]*g.mm
         world = g.G4LogicalVolume(g.G4Box("world", extent, extent, extent),
                                   nist.FindOrBuildMaterial("G4_Galactic"), "world")
         physical = g.G4PVPlacement(None, origin, world, "world", None, False, 0)
-        block = g.G4LogicalVolume(g.G4Box("block", *(x/2 for x in size)),
-                                  nist.FindOrBuildMaterial(spec["nist"]), "block")
-        g.G4PVPlacement(None, origin, block, "block", world, False, 0)
+        for i, item in enumerate(spec["boxes"], 1):
+            box = g.G4Box("block", *(x*g.mm/2 for x in item["size"]))
+            volume = g.G4LogicalVolume(box, nist.FindOrBuildMaterial(item["material"]), f"solid{i}")
+            offset = g.G4ThreeVector(*[(x-y)*g.mm for x,y in zip(item["center"], center)])
+            g.G4PVPlacement(None, offset, volume, f"solid{i}", world, False, i)
         return physical
 
 
@@ -36,24 +38,37 @@ class Beam(g.G4VUserPrimaryGeneratorAction):
 
     def GeneratePrimaries(self, event):
         deposits.append(0.)
+        for series in by_part.values():
+            series.append(0.)
         axis = ["X", "Y", "Z"].index(spec["axis"])
         direction = [int(i == axis) for i in range(3)]
         self.gun.SetParticleDefinition(g.G4Gamma.GammaDefinition())
         self.gun.SetParticleEnergy(spec["energy_keV"]*g.keV)
         self.gun.SetParticleMomentumDirection(g.G4ThreeVector(*direction))
-        self.gun.SetParticlePosition(g.G4ThreeVector(*[-.75*size[axis]*v for v in direction]))
+        self.gun.SetParticlePosition(g.G4ThreeVector(*[-1.5*spec["extent"]*g.mm*v for v in direction]))
         self.gun.GeneratePrimaryVertex(event)
 
 
 class Score(g.G4UserSteppingAction):
     def UserSteppingAction(self, step):
-        if step.GetPreStepPoint().GetMaterial().GetName() == spec["nist"]:
-            deposits[-1] += step.GetTotalEnergyDeposit()/g.keV
+        index = step.GetPreStepPoint().GetTouchable().GetCopyNumber()
+        if index:
+            energy = step.GetTotalEnergyDeposit()/g.keV
+            deposits[-1] += energy
+            by_part[spec["boxes"][index-1]["part"]][-1] += energy
+        end = step.GetPostStepPoint()
+        if end.GetStepStatus() == g.fWorldBoundary:
+            p = end.GetPosition()
+            escaped.append(dict(event=len(deposits)-1, particle=step.GetTrack().GetDefinition().GetParticleName(),
+                energy_keV=end.GetKineticEnergy()/g.keV,
+                xyz_mm=[v/g.mm+c for v,c in zip([p.x,p.y,p.z], center)]))
 
 
 if __name__ == "__main__":
     spec = json.loads(sys.argv[1])
-    size = [x*g.mm for x in spec["size_mm"]]
+    center = spec["boxes"][0]["center"]
+    by_part = {item["part"]: [] for item in spec["boxes"]}
+    escaped = []
     deposits = []
     g.HepRandom.setTheSeed(spec["seed"])
     manager = g.G4RunManagerFactory.CreateRunManager(g.G4RunManagerType.Serial)
@@ -65,4 +80,4 @@ if __name__ == "__main__":
     manager.SetUserAction(score)
     manager.Initialize()
     manager.BeamOn(spec["events"])
-    Path("score.json").write_text(json.dumps(dict(deposits_keV=deposits, toolkit=g.G4Version), allow_nan=False))
+    Path("score.json").write_text(json.dumps(dict(deposits_keV=deposits, toolkit=g.G4Version, by_part_keV=by_part, escaped=escaped), allow_nan=False))

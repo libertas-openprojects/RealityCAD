@@ -49,7 +49,9 @@ def load(job, path, design, digest):
     if "dependencies" in doc:
         job.gate["skipped"]["interfaces and systems"] = "No reference interface inventory supplied. Only declared scenario paths considered."
     if "transport" in doc:
-        design["substances"].append(MATERIALS[doc["transport"]["nist"]])
+        transport_spec = doc["transport"]
+        for nist in [transport_spec["nist"], *transport_spec.get("additional", {}).values()]:
+            design["substances"].append(MATERIALS[nist])
     if "transmission" in doc:
         design["substances"].append(doc["transmission"]["compound"])
     for material in doc.get("materials", {}).values():
