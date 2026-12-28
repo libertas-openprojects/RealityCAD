@@ -82,7 +82,7 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -238,8 +238,14 @@ def mechanism(job, spec):
         else:
             attrs["pos"] = values(centers[name])
         ET.SubElement(bodies.get(name, world), "geom", **attrs)
+    from .links import install, sample_links
+    links = install(job, spec.get("links", []), root, bodies, world, centers)
     xml = ET.tostring(root, encoding="unicode")
     model = mj.MjModel.from_xml_string(xml)
+    for link in links:
+        a, b = link.parts
+        if model.body_weldid[model.geom(a).bodyid[0]] == model.body_weldid[model.geom(b).bodyid[0]]:
+            raise ValueError("Link endpoints must move independently")
     for a,b in limits:
         welds = [model.body_weldid[model.geom(name).bodyid[0]] for name in (a,b)]
         if welds[0] == welds[1]:
@@ -317,6 +323,11 @@ def mechanism(job, spec):
                     wrench = load(body.xpos, body.xmat.reshape(3, 3), k)
                 data.xfrc_applied[model.body(name).id] = wrench
             mj.mj_forward(model, data)
+            if links:
+                before = len(events)
+                link_values = sample_links(job, links, model, data, events, k, k*dt)
+                if len(events) != before:
+                    mj.mj_forward(model, data)
             if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():
                 raise RuntimeError("MuJoCo stability warning")
             for part, lo, hi in targets.get(k, []):
@@ -344,6 +355,8 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            if links:
+                history[-1]["links"] = link_values
             history[-1]["joints"] = {
                 name: dict(position=float(data.joint(name).qpos[0]),
                            damping_W=float(model.dof_damping[model.joint(name).dofadr[0]]*data.joint(name).qvel[0]**2))
@@ -360,7 +373,7 @@ def mechanism(job, spec):
                 mj.mj_step(model, data)
     job.gate["limits"].append("MuJoCo SI units, ideal actuators, analytic primitives and convex polyhedra. Transmissions use soft constraints. "
                               "Soft contacts can penetrate. Every dynamic interval requires review. "
-                              "No damage model.")
+                              "No solid damage model.")
     if not feedback:
         job.gate["limits"].append("Prescribed drive. Motion does not change supply current.")
     result = trajectories(job, samples())

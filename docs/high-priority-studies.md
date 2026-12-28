@@ -50,6 +50,12 @@ The [scenario tests](../tests/test_scenario.py) include a cylindrical channel, a
 
 Run `./realitycad-desktop --setup-physics` to update the [optional dependencies](../requirements-physics.txt), including LightPipes, ROSS and a compatible Plotly version. Open **Validate → Simulation scenario…**, choose a preset and click **Insert study**. The inputs come from [synthetic regression cases](../tests/test_scenario.py). Replace them with data for your design and record its source. Results still require independent review.
 
+### Breakable link
+
+Choose two parts and assign their densities. In **Breakable link**, check both part IDs, the slide directions and the drive force. Each entry in `mechanism.links` attaches a straight elastic link between two part centers. Use `offsets_mm` for two body-local attachment offsets. Set the relaxed length, stiffness and a sourced tensile breaking force. Omit `break_N` for an unbreakable link.
+
+In **Timeline**, a slack link carries zero tension. At the first sample reaching the threshold, the link releases permanently. **Summary** reports the cause and the motion continues with the remaining loads. The manifest retains the pre-release force in `trial_N`. Check the event time with smaller steps. This [MuJoCo model](../src/sim/links.py) omits link mass, bending, collisions and fracture of the connected solids. See the [synthetic two-slide test](../tests/test_scenario.py).
+
 ### Flexible rotor
 
 Select a solid cylindrical shaft parallel to Z and assign density, Young’s modulus and Poisson’s ratio. Set the speed, disk properties and unbalance. Station zero is the low Z end. The final station equals the number of segments.

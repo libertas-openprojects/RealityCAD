@@ -1445,3 +1445,30 @@ def test_argon_reservoir(study):
         assert rows[-1]["molecules"] == out["initial_parcels"]*1e7 + entered - escaped
     gas["face"] = "X"
     assert study(rarefied=spec)["gate"]["verdict"] == "ERROR"
+
+
+def test_breakable_tension_links(study):
+    pytest.importorskip("mujoco")
+    link = dict(parts=["solid_1","solid_2"], rest_mm=4, stiffness_N_m=10, source="synthetic")
+    spec = dict(dt_s=.00001,steps=40,gravity_m_s2=[0,0,0], friction=0, links=[link],
+        joints=[dict(part="solid_1",kind="slide",axis="X",effort=-.01),
+                dict(part="solid_2",kind="slide",axis="X")])
+    def simulate():
+        r = study(mechanism=spec,materials=dict(solid_1=MATERIAL,solid_2=MATERIAL))
+        assert "mechanism" in r["scenario"]["studies"], r["gate"]["failures"]
+        return r["scenario"]["studies"]["mechanism"],r
+    intact,_ = simulate()
+    assert intact["history"][-1]["q"][1] < 0
+    link["break_N"] = .0002
+    broken, r = simulate()
+    assert r["gate"]["verdict"]=="FAIL"
+    assert [f["parts"] for f in r["findings"] if f["check"]=="link break"] == [link["parts"]]
+    event, = broken["events"]
+    i = event["step"]
+    rows = [s["links"]["link0"] for s in broken["history"]]
+    assert 0 < i < spec["steps"] and rows[i]["trial_N"] >= link["break_N"]
+    assert all(row["broken"] and row["tension_N"] == 0 for row in rows[i:])
+    assert broken["history"][-1]["q"][1] > intact["history"][-1]["q"][1]
+    link["rest_mm"] = 5
+    slack,_ = simulate()
+    assert not slack["events"] and slack["history"][-1]["q"][1] == 0

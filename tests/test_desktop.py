@@ -736,6 +736,7 @@ def test_contact_and_exchange_presets():
     assert preset("Edge crack")["fracture"]["part"] == "axis"
     assert preset("Flexible rotor")["rotor"]["part"] == "axis"
     assert preset("Turbulent channel")["flow"]["turbulence"]["k_m2_s2"] > 0
+    assert preset("Breakable link")["mechanism"]["links"][0]["parts"] == ["axis","base"]
     assert preset("Open argon")["rarefied"]["reservoir"]["face"] == "X+"
     assert preset("Sealed argon")["rarefied"]["part"] == "axis"
     assert preset("Saturable core")["transient"]["cores"][0]["bh"][0] == [0,0]

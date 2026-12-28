@@ -22,6 +22,10 @@ def channels(scenario):
                     values[f"{joint} damping (W)"] = readings["damping_W"]
                     if "tension_N" in readings:
                         values[f"{joint} tension (N)"] = readings["tension_N"]
+                for link, state in sample.get("links", {}).items():
+                    values[f"{link} length (mm)"] = state["length_mm"]
+                    values[f"{link} tension (N)"] = state["tension_N"]
+                    values[f"{link} broken"] = int(state["broken"])
                 for key, value in sample.get("signals", {}).items():
                     unit = scenario["signal_units"][key]
                     values[f"Signal · {key} ({unit})"] = value
