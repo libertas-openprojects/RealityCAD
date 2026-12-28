@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "clock": {
+    "dt_s": 5e-07,
+    "steps": 8
+  },
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000,
+      "E_MPa": 1000,
+      "nu": 0
+    }
+  },
+  "part": {
+    "part": "solid_1",
+    "mesh_mm": 1,
+    "fixed": "X-",
+    "loaded": "X+",
+    "vibration": {
+      "pressure_MPa": [
+        0,
+        1,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        -1,
+        0
+      ],
+      "source": "Synthetic pulse train",
+      "stress_probe": {
+        "element": 1,
+        "point": 1,
+        "axis": "X"
+      }
+    }
+  },
+  "fatigue": {
+    "part": "solid_1",
+    "slope": 3,
+    "intercept": 6,
+    "source": "Synthetic fatigue curve",
+    "rainflow": true,
+    "damage_limit": 1
+  }
+}

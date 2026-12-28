@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "vacuum": {
+    "steps": 100,
+    "dt_s": 0.0001,
+    "source": "Synthetic single gas",
+    "links": [],
+    "nodes": {
+      "solid_1": {
+        "initial_Pa": 100,
+        "pump_curve": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            8e-07
+          ]
+        ],
+        "max_exposure_Pa_s": 0.5
+      }
+    }
+  }
+}

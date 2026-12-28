@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  },
+  "clock": {
+    "steps": 8,
+    "dt_s": 1e-05
+  },
+  "transient": {
+    "voltage_V": 3,
+    "resistors": [
+      [
+        1,
+        0,
+        1
+      ]
+    ],
+    "waveform": [
+      [
+        0,
+        3
+      ],
+      [
+        4e-05,
+        -3
+      ],
+      [
+        8e-05,
+        -3
+      ]
+    ]
+  },
+  "magnetic": {
+    "coils": [
+      {
+        "center_mm": [
+          0,
+          0,
+          -4
+        ],
+        "diameter_mm": 10,
+        "turns": 2,
+        "transient_A": "supply_A"
+      }
+    ],
+    "probes_mm": [
+      [
+        -4,
+        0,
+        -4
+      ],
+      [
+        -4,
+        0,
+        -2
+      ],
+      [
+        -4,
+        0,
+        0
+      ],
+      [
+        -4,
+        0,
+        2
+      ],
+      [
+        -4,
+        0,
+        4
+      ],
+      [
+        -2,
+        0,
+        -4
+      ],
+      [
+        -2,
+        0,
+        -2
+      ],
+      [
+        -2,
+        0,
+        0
+      ],
+      [
+        -2,
+        0,
+        2
+      ],
+      [
+        -2,
+        0,
+        4
+      ],
+      [
+        0,
+        0,
+        -4
+      ],
+      [
+        0,
+        0,
+        -2
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        4
+      ],
+      [
+        2,
+        0,
+        -4
+      ],
+      [
+        2,
+        0,
+        -2
+      ],
+      [
+        2,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        2
+      ],
+      [
+        2,
+        0,
+        4
+      ],
+      [
+        4,
+        0,
+        -4
+      ],
+      [
+        4,
+        0,
+        -2
+      ],
+      [
+        4,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
+        2
+      ],
+      [
+        4,
+        0,
+        4
+      ]
+    ],
+    "target": {
+      "part": "solid_1",
+      "polarization_T": [
+        0,
+        0,
+        1
+      ],
+      "mesh": 64,
+      "epsilon_m": 1e-08
+    }
+  },
+  "mechanism": {
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0,
+    "joints": [
+      {
+        "part": "solid_1",
+        "kind": "slide",
+        "axis": "Z"
+      }
+    ]
+  },
+  "wear": {
+    "part": "solid_1",
+    "source": "Synthetic wear data",
+    "curve_m_um": [
+      [
+        0,
+        0
+      ],
+      [
+        0.001,
+        10
+      ]
+    ],
+    "limit_um": 1
+  }
+}

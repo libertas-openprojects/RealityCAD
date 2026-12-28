@@ -735,3 +735,43 @@ def test_contact_and_exchange_presets():
     scan = preset("Combined fault scan")
     assert scan["campaign"]["fault_scan"]["max_faults"] == 2
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
+
+
+@pytest.mark.parametrize("name",["vibration","coil"])
+def test_high_priority_fields(tmp_path,name):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, FieldView
+    from src.desktop.timeline import Timeline
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+    if name == "coil":
+        pytest.importorskip("mujoco")
+        pytest.importorskip("magpylib")
+        if not Path(".venv/physics/usr/bin/ngspice").exists():
+            pytest.skip("Optional ngspice")
+    else:
+        pytest.importorskip("py_fatigue")
+        if not Path("m2-assets/ccx/bin/CalculiX").exists():
+            pytest.skip("Optional CalculiX")
+    app = QApplication.instance() or QApplication([])
+    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
+                    scenario=f"docs/examples/{name}.json")
+    r = json.loads(path.read_text())
+    validate(r)
+    assert gate["verdict"] == "REVIEW_REQUIRED",gate["failures"]
+    dialog = ScenarioResults(None,r)
+    traces = dialog.findChild(Timeline)
+    plot = dialog.findChild(FieldView)
+    traces.slider.setValue(0)
+    if name == "vibration":
+        assert not np.any(plot.field[1])
+        traces.slider.setValue(1)
+        assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
+    else:
+        assert traces.rows[0][1]["Magnetic Fz (N)"] < 0 < traces.rows[-1][1]["Magnetic Fz (N)"]
+        start = np.max(plot.field[1])
+        traces.slider.setValue(2)
+        assert np.max(plot.field[1]) < start
+    dialog.close()

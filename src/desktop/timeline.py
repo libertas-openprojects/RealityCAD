@@ -25,6 +25,10 @@ def channels(scenario):
                 for key, value in sample.get("signals", {}).items():
                     unit = scenario["signal_units"][key]
                     values[f"Signal · {key} ({unit})"] = value
+                if "magnetic" in studies and "magnetic_N_Nm" in sample:
+                    for axis, value in zip(("Fx (N)","Fy (N)","Fz (N)","Tx (Nm)","Ty (Nm)","Tz (Nm)"),
+                                           sample["magnetic_N_Nm"],strict=True):
+                        values["Magnetic "+axis] = value
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):

@@ -70,7 +70,9 @@ class ScenarioEditor(QDialog):
                                  "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
                                  "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback",
                                  "Bearing tolerance sweep", "Encoder fault scan", "Combined fault scan",
-                                 "FMI slide", "Separable contact", "Axial tension"])
+                                 "FMI slide", "Separable contact", "Axial tension",
+                                 "Forced vibration", "Transient coil", "STEP flow channel",
+                                 "Gas exposure", "Beam clearance", "Joint wear"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -157,6 +159,42 @@ class ScenarioEditor(QDialog):
         inventory = dict(source="Synthetic example only", physical={"feed": edge},
                          agent={"feed": edge}, simulation={"feed": edge})
         kind = self.kind.currentText()
+        if kind in ("Forced vibration", "Transient coil", "Gas exposure"):
+            try:
+                doc = self.read()
+                filename, keys = {
+                    "Forced vibration": ("vibration", ("clock","part","fatigue")),
+                    "Transient coil": ("coil", ("clock","transient","magnetic","mechanism")),
+                    "Gas exposure": ("gas-exposure", ("vacuum",)),
+                }[kind]
+                if doc.keys() & set(keys) or kind == "Transient coil" and "program" in doc:
+                    raise ValueError("This preset overlaps existing studies. Edit or remove them first.")
+                path = Path(__file__).resolve().parents[2]/"docs/examples"/(filename+".json")
+                template = json.loads(path.read_text())
+                for key in keys:
+                    doc[key] = template[key]
+                if kind == "Forced vibration":
+                    doc["part"]["part"] = doc["fatigue"]["part"] = part
+                elif kind == "Transient coil":
+                    doc["mechanism"]["joints"][0]["part"] = doc["magnetic"]["target"]["part"] = part
+                else:
+                    nodes = doc["vacuum"]["nodes"]
+                    nodes[part] = nodes.pop("solid_1")
+                self.write(doc)
+                self.error.setText("Replace synthetic inputs. Assign material properties for mechanical studies.")
+            except (OSError,ValueError,KeyError) as exc:
+                self.error.setText(str(exc))
+            return
+        if kind == "STEP flow channel":
+            self.add("flow", dict(part=part,mesh_mm=.5,steps=3,dt_s=1e-5,viscosity_m2_s=1e-6,
+                                  pressure_drop_Pa=1,density_kg_m3=1000))
+            return
+        if kind == "Beam clearance":
+            self.add("beam", dict(start_mm=[2,-2,0],end_mm=[2,2,0],radius_mm=.1,source="Synthetic beam"))
+            return
+        if kind == "Joint wear":
+            self.add("wear", dict(part=part,source="Synthetic wear data",curve_m_um=[[0,0],[.001,10]],limit_um=1))
+            return
         if kind == "Separable contact":
             if not other:
                 self.error.setText("Contact needs two solids.")
@@ -442,7 +480,16 @@ def highlights(record):
             yield f"Maximum displacement · {part['max_displacement_mm']:.6g} mm"
     if "magnetic" in studies:
         b = np.linalg.norm(studies["magnetic"]["B_T"], axis=1)
-        yield f"Highest field at a probe · {max(b):.6g} T"
+        peak = max((row["peak_T"] for row in studies["magnetic"].get("history",[])),default=max(b))
+        yield f"Highest field at a probe · {peak:.6g} T"
+    if "wear" in studies:
+        yield f"Final wear · {studies['wear']['final_wear_um']:.6g} µm"
+    if "beam" in studies:
+        yield f"Minimum beam clearance · {studies['beam']['minimum_clearance_mm']:.6g} mm"
+    for part, exposure in studies.get("vacuum",{}).get("exposure_Pa_s",{}).items():
+        yield f"{part} · gas exposure {exposure:.6g} Pa·s"
+    for part, margin in studies.get("heat",{}).get("dew_margin_C",{}).items():
+        yield f"{part} · minimum dew-point margin {margin:.6g} °C"
     if "flow" in studies:
         yield f"Peak cell speed · {studies['flow']['max_speed_m_s']:.6g} m/s"
     if "fracture" in studies:
@@ -477,6 +524,10 @@ def highlights(record):
             yield "Case inputs in order · " + ", ".join(axes)
             yield "Observation · " + ".".join(map(str, sweep["observed"]))
         yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
+        if "holdout" in sweep:
+            test = sweep["holdout"]
+            status = "within interval" if test["within_measurement"] else "outside interval"
+            yield f"Holdout · case {test['case']} · residual {test['residual']:.6g} · {status}"
         if "distribution" in sweep:
             stats = sweep["distribution"]
             yield f"Weighted mean · {stats['mean']:.6g} · standard deviation {stats['standard_deviation']:.6g}"
