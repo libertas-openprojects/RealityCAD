@@ -23,14 +23,14 @@ def lookup(data, path):
     return data
 
 
-def summarize_cases(out, nominal, paths, weighted):
+def summarize_cases(out, nominal, paths, weighted, paired=False):
     cases = out["cases"]
     baseline = next((row for row in cases if row["inputs"] == nominal), None)
     if baseline:
         out["baseline_case"] = baseline["index"]
     if not out["complete"] or any(row["verdict"] == "ERROR" for row in cases):
         return
-    if baseline and baseline["verdict"] in ("PASS", "REVIEW_REQUIRED"):
+    if not paired and baseline and baseline["verdict"] in ("PASS", "REVIEW_REQUIRED"):
         failures = []
         for row in cases:
             if row["verdict"] == "FAIL":
@@ -110,7 +110,7 @@ def fault_cases(base, scan):
 
 def campaign(job, options):
     from src.gate.runner import run
-    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan")
+    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan joint_weights holdout")
     if len(options.keys() & {"axes","scan_sensor_freezes","fault_scan"}) != 1:
         raise ValueError("Choose axes, scan_sensor_freezes or fault_scan")
     if "scan_sensor_freezes" in options and options["scan_sensor_freezes"] is not True:
@@ -121,6 +121,9 @@ def campaign(job, options):
     base = deepcopy(record["scenario"]["request"])
     del base["campaign"]
     axes = options.get("axes", [])
+    paired = "joint_weights" in options
+    if scanning and paired:
+        raise ValueError("Joint weights require axes")
     paths, choices, nominal, weights = [], [], [], []
     for axis in axes:
         check_keys(axis, "path", "values deviations weights")
@@ -143,7 +146,7 @@ def campaign(job, options):
             values = [number(value) for value in axis["values"]]
         if not values:
             raise ValueError("Empty sweep axis")
-        if len(set(values)) != len(values):
+        if not paired and len(set(values)) != len(values):
             raise ValueError("Repeated sweep value")
         if "weights" in axis:
             raw = [number(w, positive=True) for w in axis["weights"]]
@@ -161,6 +164,17 @@ def campaign(job, options):
             "Only selected onset samples. Null denotes an unmodified input. No between-step injections.")
     elif not paths:
         raise ValueError("Specify at least one sweep axis")
+    elif paired:
+        if weights or any("deviations" in axis for axis in axes):
+            raise ValueError("Joint samples require explicit values and only joint weights")
+        raw = [number(v,positive=True) for v in options["joint_weights"]]
+        if not raw or any(len(axis) != len(raw) for axis in choices):
+            raise ValueError("One weight and one value per input required for each joint sample")
+        total = fsum(raw)
+        probabilities = [v/total for v in raw]
+        combinations = zip(*choices,strict=True)
+        job.gate["limits"].append("Paired input samples with supplied joint weights. No independent "
+            "axis effects, minimal fault sets or coverage outside supplied combinations.")
     else:
         combinations = product(*choices)
     if weights and len(weights) != len(paths):
@@ -177,6 +191,16 @@ def campaign(job, options):
         label(measurement["source"])
         target = number(measurement["value"])
         uncertainty = number(measurement["uncertainty"], positive=True)
+    holdout = options.get("holdout")
+    if "holdout" in options:
+        check_keys(holdout,"observe source value uncertainty")
+        label(holdout["source"])
+        number(holdout["value"])
+        number(holdout["uncertainty"],positive=True)
+        if measurement is None or holdout["observe"] == observed:
+            raise ValueError("Holdout needs a fitting measurement and a separate output")
+        job.gate["limits"].append("Holdout comparison uses the closest sampled fit. "
+            "Measurement independence and provenance require external confirmation.")
     root = Path(job.output)/record["run_id"]/"campaign"
     root.mkdir(parents=True)
     declarations = root/"declarations.json"
@@ -216,8 +240,8 @@ def campaign(job, options):
             case["events"].sort(key=lambda event:event["time_s"])
             case["failed_checks"] = sorted({f["check"] for f in child["findings"]
                                             if f.get("severity") != "REVIEW_REQUIRED"})
-        if weights:
-            case["probability"] = prod(w[v] for w, v in zip(weights, values, strict=True))
+        if paired or weights:
+            case["probability"] = probabilities[i] if paired else prod(w[v] for w, v in zip(weights, values, strict=True))
             if not case["probability"]:
                 raise ValueError("Case probability underflow")
         cases.append(case)
@@ -240,8 +264,8 @@ def campaign(job, options):
             case["within_measurement"] = abs(case["residual"]) <= uncertainty
     valid = [case for case in cases if "value" in case]
     out = dict(cases=cases, paths=paths, observed=observed, complete=len(valid)==len(cases))
-    summarize_cases(out, nominal, paths, bool(weights))
-    if weights and "distribution" not in out:
+    summarize_cases(out, nominal, paths, paired or bool(weights), paired)
+    if (paired or weights) and "distribution" not in out:
         job.gate["skipped"]["campaign distribution"] = "At least one child errored or lacks an observation"
     if valid:
         out["observed_range"] = [func(row["value"] for row in valid) for func in (min,max)]
@@ -249,8 +273,25 @@ def campaign(job, options):
             out["closest_case"] = min(valid, key=lambda row: abs(row["residual"]))["index"]
             if not any(row["within_measurement"] for row in valid):
                 job.findings.append(dict(check="correlation", message="No sampled result within supplied measurement interval"))
+        if holdout is not None:
+            if not out["complete"] or any(c["verdict"] == "ERROR" for c in cases):
+                job.gate["skipped"]["holdout"] = "Incomplete fitting campaign"
+            else:
+                selected = cases[out["closest_case"]]
+                manifest = Path(selected["manifest"])
+                if job.fingerprint(manifest) != selected["sha256"]:
+                    raise ValueError("Selected child manifest changed")
+                results = json.loads(manifest.read_text())["scenario"]["studies"]
+                prediction = number(lookup(results,holdout["observe"]))
+                residual = prediction-holdout["value"]
+                match = abs(residual) <= holdout["uncertainty"]
+                out["holdout"] = dict(case=selected["index"], prediction=prediction,
+                    residual=residual, within_measurement=match)
+                if not match:
+                    job.findings.append(dict(check="holdout",child=selected["run_id"],
+                        message=f"Case {selected['index']} holdout residual {residual:g} exceeds supplied interval"))
         out["effects"] = []
-        for index, path in enumerate(paths):
+        for index, path in enumerate([] if paired else paths):
             groups = {}
             for row in valid:
                 inputs = row["inputs"]

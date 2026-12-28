@@ -1274,3 +1274,24 @@ def test_condensation_risk(study):
         "solid_1":dict(initial_C=20,capacity_J_K=.01,loss_W_K=1,dew_point_C=5)}))
     assert r["scenario"]["studies"]["heat"]["dew_margin_C"]["solid_1"] < 0
     assert any(f["check"]=="condensation risk" for f in r["findings"])
+
+
+def test_joint_weights_and_holdout(study):
+    model = dict(MATERIAL,density_kg_m3=1000)
+    campaign = dict(source="synthetic paired samples",axes=[
+        dict(path=["materials","solid_1","density_kg_m3"],values=[1000,1200,1200]),
+        dict(path=["materials","solid_2","density_kg_m3"],values=[900,1100,1300])],
+        joint_weights=[2,1,1],observe=["materials","solid_1","mass_kg"],
+        measurement=dict(value=8e-6,uncertainty=1e-8,source="synthetic fit"),
+        holdout=dict(observe=["materials","solid_2","mass_kg"],value=8.8e-6,uncertainty=1e-8,source="synthetic check"))
+    spec = dict(materials={"solid_1":model,"solid_2":dict(model,density_kg_m3=900)},campaign=campaign)
+    r = study(**spec)
+    out = r["scenario"]["studies"]["campaign"]
+    assert len(out["cases"]) == 3 and not out["effects"] and "minimal_failures" not in out
+    assert out["distribution"]["mean"] == pytest.approx(8.8e-6)
+    assert out["holdout"]["case"] == 0 and not out["holdout"]["within_measurement"]
+    assert any(f["check"]=="holdout" for f in r["findings"])
+    campaign["holdout"]["value"] = 7.2e-6
+    assert study(**spec)["scenario"]["studies"]["campaign"]["holdout"]["within_measurement"]
+    campaign["joint_weights"].pop()
+    assert study(**spec)["gate"]["verdict"] == "ERROR"
