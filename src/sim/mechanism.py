@@ -10,7 +10,7 @@ def values(v):
     return " ".join(map(str, v))
 
 
-def primitive(part):
+def primitive(part, name, assets, job):
     """Recognize closed analytic primitives. Keep the STEP solid for exact checks."""
     from build123d import GeomType
     faces = part.faces()
@@ -22,12 +22,34 @@ def primitive(part):
     barrels = [f for f in faces if f.geom_type == GeomType.CYLINDER]
     if len(faces) == 3 and len(caps) == 2 and len(barrels) == 1 and len(part.solids()) == 1:
         axis = np.array(tuple(barrels[0].axis_of_rotation.direction))
-        if all(np.array_equal(abs(axis), abs(np.array(tuple(f.normal_at())))) for f in caps):
+        if all(tuple(f.normal_at()) in (tuple(axis), tuple(-axis)) for f in caps):
             ends = np.array([tuple(f.center()) for f in caps])/1000
             return ends.mean(axis=0), dict(type="cylinder", zaxis=values(axis),
                 size=values([barrels[0].radius/1000, np.linalg.norm(ends[1]-ends[0])/2]))
-    a, b = block(part)
-    return (a+b)/2000, dict(type="box", size=values((b-a)/2000))
+    try:
+        a, b = block(part)
+        return (a+b)/2000, dict(type="box", size=values((b-a)/2000))
+    except ValueError:
+        pass
+    if len(part.solids()) != 1 or len(caps) != len(faces) or any(
+            edge.geom_type != GeomType.LINE for edge in part.edges()):
+        raise ValueError(f"{name} requires a box, full cylinder, sphere or convex polyhedron")
+    vertices = {tuple(v.center()) for v in part.vertices()}
+    # A convex hull is admissible only when every face supports the entire solid.
+    for face in caps:
+        on_face = {tuple(v.center()) for v in face.vertices()}
+        normal = np.array(tuple(face.normal_at()))
+        origin = np.array(min(on_face))
+        if any(np.dot(np.array(point)-origin, normal) > 0 for point in vertices-on_face):
+            raise ValueError(f"{name} has a non-supporting face. Cannot substitute its convex hull.")
+    points = np.array(sorted(vertices))/1000
+    center = points.mean(axis=0)
+    local = points-center
+    quantization = np.linalg.norm(local.astype(np.float32).astype(float)-local, axis=1).max()*1000
+    job.gate["limits"].append(f"{name} uses the full convex vertex set. Maximum float32 input rounding "
+                              f"{quantization:g} mm. No bound on solver contact error.")
+    ET.SubElement(assets, "mesh", name=name, vertex=values(local.flatten()))
+    return center, dict(type="mesh", mesh=name)
 
 
 def mechanism(job, spec):
@@ -65,7 +87,8 @@ def mechanism(job, spec):
     ET.SubElement(option, "flag", filterparent="disable")
     world = ET.SubElement(root, "worldbody")
     drives = ET.SubElement(root, "actuator")
-    boxes = {name: primitive(part) for name, part in job.parts.items()}
+    assets = ET.SubElement(root, "asset")
+    boxes = {name: primitive(part, name, assets, job) for name, part in job.parts.items()}
     centers = {n: center for n, (center, _) in boxes.items()}
     bodies, motors = {}, {}
     friction = number(spec["friction"])
@@ -231,7 +254,7 @@ def mechanism(job, spec):
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
             if k < steps:
                 mj.mj_step(model, data)
-    job.gate["limits"].append("MuJoCo SI units, ideal actuators, boxes, cylinders and spheres. Transmissions use soft constraints. "
+    job.gate["limits"].append("MuJoCo SI units, ideal actuators, analytic primitives and convex polyhedra. Transmissions use soft constraints. "
                               "Soft contacts can penetrate. Every dynamic interval requires review. "
                               "No damage model.")
     if not feedback:

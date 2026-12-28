@@ -665,3 +665,24 @@ def test_timed_load_transfer(study):
     assert max(out["part"]["temperature_C"]) > 20
     assert out["part"]["peak_von_mises_MPa"] == pytest.approx(
         1-out["vacuum"]["history"][-1]["solid_2"]*1e-6, rel=1e-5)
+
+
+def test_convex_only(tmp_path):
+    pytest.importorskip("mujoco")
+    from build123d import Rot
+    for name, body in [("convex", Rot(0,0,30)*Box(2, 2, 2)),
+                       ("concave", Box(2,2,2)-Pos(1,1,0)*Box(2,2,3))]:
+        path = tmp_path/(name+".step")
+        save_step(Compound(children=[body, Pos(5,0,0)*Box(1,1,1)]), path)
+        spec = path.with_suffix(".json")
+        spec.write_text(json.dumps(dict(version=1, model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            materials={"solid_1": MATERIAL}, mechanism=dict(steps=2, dt_s=.001, gravity_m_s2=[0,0,0],
+            friction=.2, joints=[dict(part="solid_1", kind="free")]))))
+        manifest, gate = run(path, tmp_path, contract="generic", scenario=spec)
+        record = json.loads(manifest.read_text())
+        validate(record)
+        if name == "convex":
+            assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+            assert "<mesh " in record["scenario"]["studies"]["mechanism"]["model_xml"]
+        else:
+            assert gate["verdict"] == "ERROR" and "non-supporting" in str(gate["failures"])
