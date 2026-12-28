@@ -20,6 +20,11 @@ def channels(scenario):
                         values[f"{key} {axis+1} (SI)"] = value
                 for joint, readings in sample.get("joints", {}).items():
                     values[f"{joint} damping (W)"] = readings["damping_W"]
+                    if "tension_N" in readings:
+                        values[f"{joint} tension (N)"] = readings["tension_N"]
+                for key, value in sample.get("signals", {}).items():
+                    unit = scenario["signal_units"][key]
+                    values[f"Signal · {key} ({unit})"] = value
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):

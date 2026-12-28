@@ -686,3 +686,28 @@ def test_bearing_preset_and_refinement():
     assert table.horizontalHeaderItem(4).text() == "Clearance (µm)"
     assert table.item(0,4).text() == "10 – 11"
     dialog.close()
+
+
+def test_encoder_case_timeline(tmp_path):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.gate.runner import run
+    from src.desktop.scenario import ScenarioResults, CaseTimeline
+    pytest.importorskip("mujoco")
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional ngspice")
+    app = QApplication.instance() or QApplication([])
+    path, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
+                     scenario="docs/examples/encoder.json")
+    record = json.loads(path.read_text())
+    dialog = ScenarioResults(None, record)
+    tab = dialog.findChild(CaseTimeline)
+    assert tab.chart.rows[1][1]["Signal · encoder (m)"] > 0
+    tab.selector.setCurrentIndex(1)
+    assert tab.chart.rows[1][1]["Signal · encoder (m)"] == 0
+    assert "latched trip" in tab.message.text()
+    tab.cases[2]["sha256"] = "invalid"
+    tab.selector.setCurrentIndex(2)
+    assert tab.chart is None and "changed" in tab.message.text()
+    dialog.close()

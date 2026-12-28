@@ -69,7 +69,7 @@ class ScenarioEditor(QDialog):
                                  "Failure paths", "Natural frequencies", "Electric potential", "Transient circuit",
                                  "Thermal network", "Vacuum network", "Pressure channel", "Fatigue",
                                  "Pump fault sweep", "Transient heat field", "Assembly interfaces", "Motor with feedback",
-                                 "Bearing tolerance sweep"])
+                                 "Bearing tolerance sweep", "Encoder fault scan"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -155,7 +155,7 @@ class ScenarioEditor(QDialog):
         edge = [other, part, "electrical"]
         inventory = dict(source="Synthetic example only", physical={"feed": edge},
                          agent={"feed": edge}, simulation={"feed": edge})
-        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep"):
+        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep", "Encoder fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
                 return
@@ -166,17 +166,25 @@ class ScenarioEditor(QDialog):
                 doc = self.read()
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
-                if self.kind.currentText() == "Bearing tolerance sweep":
+                encoder = self.kind.currentText() == "Encoder fault scan"
+                if encoder or self.kind.currentText() == "Bearing tolerance sweep":
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    path = Path(__file__).resolve().parents[2]/"docs/examples/bearing.json"
+                    path = Path(__file__).resolve().parents[2]/"docs/examples"/("encoder.json" if encoder else "bearing.json")
                     template = json.loads(path.read_text())
                     for key in ("mechanism", "clock", "campaign", "circuit"):
-                        doc[key] = template[key]
+                        if key in template:
+                            doc[key] = template[key]
+                    if encoder:
+                        doc["mechanism"]["targets"][0]["part"] = part
+                        for block in doc["mechanism"]["signals"]["blocks"].values():
+                            if block["input"] == "solid_1.position":
+                                block["input"] = part+".position"
                     doc["mechanism"]["joints"][0]["part"] = part
                     doc["interfaces"] = inventory
                     self.write(doc)
-                    self.error.setText("Assign density and replace the synthetic dimensions, drag curve and heat inputs.")
+                    self.error.setText("Assign density and check the wiring, controller and travel limits." if encoder
+                                       else "Assign density and replace the synthetic dimensions, drag curve and heat inputs.")
                     return
                 doc.update(interfaces=inventory,
                     circuit=dict(voltage_V=4, supply_class="SELV", resistors=[[1, 0, 4]]),
@@ -422,7 +430,8 @@ def highlights(record):
         sweep = studies["campaign"]
         campaign = record["scenario"].get("request", {}).get("campaign", {})
         if campaign:
-            axes = [".".join(map(str, axis["path"])) for axis in campaign["axes"]]
+            paths = sweep.get("paths") or [axis["path"] for axis in campaign.get("axes", [])]
+            axes = [".".join(map(str, path)) for path in paths]
             yield "Case inputs in order · " + ", ".join(axes)
             yield "Observation · " + ".".join(map(str, sweep["observed"]))
         yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
@@ -438,7 +447,50 @@ def highlights(record):
                 yield f"  {field} · {change['before']} → {change['after']}"
         for case in sweep["cases"]:
             yield f"Case {case['index']} · {case['inputs']} → {case.get('value','unavailable')} · {case['verdict']}"
+            for event in case.get("events", []):
+                yield f"  Step {event['step']} · {event['cause']} → {event['effect']}"
     yield from record["gate"].get("failures", [])
+
+
+class CaseTimeline(QWidget):
+    """Load one verified child at a time without copying all histories into the parent."""
+    def __init__(self, cases):
+        super().__init__()
+        self.cases = cases
+        self.chart = None
+        self.group = QVBoxLayout(self)
+        self.selector = combo(self.group, [
+            f"Case {c['index']} · {c['inputs']} · {c['verdict']}" for c in cases])
+        self.message = QLabel()
+        self.message.setTextFormat(Qt.PlainText)
+        self.group.addWidget(self.message)
+        self.selector.currentIndexChanged.connect(self.select)
+        self.select(0)
+
+    def select(self, index):
+        from hashlib import sha256
+        from jsonschema import ValidationError
+        from src.provenance.manifest import validate
+        from .timeline import Timeline
+        if self.chart:
+            self.group.removeWidget(self.chart)
+            self.chart.hide()
+            self.chart.deleteLater()
+            self.chart = None
+        case = self.cases[index]
+        try:
+            raw = Path(case["manifest"]).read_bytes()
+            if sha256(raw).hexdigest() != case["sha256"]:
+                raise ValueError("Child manifest changed since the campaign")
+            record = json.loads(raw)
+            validate(record)
+            if record["run_id"] != case["run_id"] or not record["scenario"].get("timeline"):
+                raise ValueError("No matching time history")
+            self.chart = Timeline(record["scenario"])
+            self.group.addWidget(self.chart)
+            self.message.setText("   →   ".join(e["cause"] for e in case.get("events", [])))
+        except (OSError, KeyError, ValueError, ValidationError) as exc:
+            self.message.setText(f"Case timeline unavailable · {exc}")
 
 
 class ScenarioResults(QDialog):
@@ -522,6 +574,9 @@ class ScenarioResults(QDialog):
         summary.setReadOnly(True)
         summary.setPlainText("\n\n".join(highlights(record)) or "Static checks completed. See Checks and limits.")
         self.tabs.addTab(summary, "Summary")
+        cases = record["scenario"]["studies"].get("campaign", {}).get("cases")
+        if cases and record["scenario"].get("timeline"):
+            self.tabs.addTab(CaseTimeline(cases), "Case timelines")
         comparison = record["scenario"].get("refinement", {})
         if comparison.get("samples"):
             panel = QWidget()
