@@ -12,7 +12,7 @@ def values(v):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -31,6 +31,8 @@ def mechanism(job, spec):
         if abs(current) > limit:
             loss = 0
             cause = f"overcurrent trip ({current:g} A, limit {limit:g} A)"
+    if type(spec.get("refine", False)) is not bool or (spec.get("refine") and "motor_interface" not in spec):
+        raise ValueError("refine requires a motor interface and a boolean")
     feedback = None
     if "motor_interface" in spec:
         from .exchange import MotorExchange
@@ -124,6 +126,7 @@ def mechanism(job, spec):
             if feedback:
                 velocity = float(data.joint(feedback.part).qvel[0])
                 electrical = feedback.exchange(k, velocity, k < loss)
+                electrical["position"] = float(data.joint(feedback.part).qpos[0])
                 if electrical["trip"]:
                     loss = k
                     cause = "overcurrent trip"

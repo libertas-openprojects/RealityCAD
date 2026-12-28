@@ -388,3 +388,21 @@ def test_velocity_overload(study):
     assert study_out["events"][0]["step"] == 1
     assert study_out["history"][1]["electrical"]["pre_trip_A"] > 1.01
     assert all(row["drive"] == [0] for row in study_out["history"][1:])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_motor_refinement(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["mechanism"].update(refine=True, power_loss_step=4,
+                             targets=[dict(part="solid_1", step=5, bounds=[0, .1])])
+    report = study(**spec)
+    assert report["gate"]["verdict"] == "REVIEW_REQUIRED", report["gate"]["failures"]
+    evidence = report["scenario"]["refinement"]
+    child = json.loads(Path(evidence["manifest"]).read_text())
+    validate(child)
+    assert child["scenario"]["request"]["mechanism"]["targets"][0]["step"] == 10
+    assert len(evidence["samples"]) == 7
+    assert all(c["power_agrees"] for c in evidence["samples"])
+    assert evidence["samples"][2]["position"][0] < evidence["samples"][2]["position"][1]
+    assert evidence["samples"][4]["current_A"] == [0, 0]

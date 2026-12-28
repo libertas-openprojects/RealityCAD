@@ -168,6 +168,7 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
                     if spec.pop("model_sha256", None) != record["inputs"]["sha256"][str(path)]:
                         raise ValueError("Interface inventory belongs to another STEP file")
                     record["interfaces"] = inventory(job, spec)
+                    job.interface_input = spec
                     job.findings.append(dict(check="interface", severity="REVIEW_REQUIRED",
                                              message="Verify the declared interface inventory against the assembly"))
                 except Exception as exc:

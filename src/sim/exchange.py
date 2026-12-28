@@ -32,6 +32,7 @@ class MotorExchange:
             "resistive winding, no inductance or controller. Disconnect opens the drive. "
             "No convergence or calibration claim.")
         scenario["exchange"] = dict(interface=key, supply=edge[0], motor=self.part,
+                                    position_unit="m" if motors[0]["kind"] == "slide" else "rad",
                                     dt_s=spec["dt_s"], order=["velocity", "ngspice", "effort", "MuJoCo"])
 
     def exchange(self, step, velocity, powered):
@@ -47,3 +48,65 @@ class MotorExchange:
         return dict(powered=not trip, current_A=0 if trip else current, pre_trip_A=current if trip else None,
                     effort=0 if trip else number(current*self.gain), trip=trip,
                     back_emf_V=result["node_V"]["v(2)"])
+
+
+def refine(job, base):
+    """Repeat the coupled study with half steps. Preserve both manifests and all findings."""
+    from copy import deepcopy
+    import json
+    from pathlib import Path
+    from src.gate.runner import run
+
+    record = job.record
+    request = record["scenario"]["request"]
+    spec = {k: deepcopy(v) for k, v in request.items() if k in (
+        "version", "model_sha256", "interfaces", "materials", "circuit", "mechanism")}
+    mechanism = spec["mechanism"]
+    del mechanism["refine"]
+    mechanism["dt_s"] /= 2
+    mechanism["steps"] *= 2
+    if "power_loss_step" in mechanism:
+        mechanism["power_loss_step"] *= 2
+    for target in mechanism.get("targets", []):
+        target["step"] *= 2
+    if "interfaces" not in spec and "interfaces" in record:
+        spec["interfaces"] = job.interface_input
+    directory = Path(job.output)/record["run_id"]/"refinement"
+    directory.mkdir(parents=True)
+    scenario = directory/"scenario.json"
+    declarations = directory/"declarations.json"
+    scenario.write_text(json.dumps(spec, allow_nan=False))
+    declarations.write_text(json.dumps(dict(record["inputs"]["parameters"],
+                                            design_version=record["design_version"]), allow_nan=False))
+    path, gate = run(record["inputs"]["model_files"][0], directory, contract=record["contract"],
+                     declarations=declarations, scenario=scenario)
+    child = json.loads(path.read_text())
+    evidence = record["scenario"]["refinement"] = dict(
+        manifest=str(path), sha256=job.fingerprint(path), verdict=gate["verdict"],
+        dt_s=mechanism["dt_s"], confidence="Two time grids only. Observed spread excludes model and input errors.")
+    for finding in child["findings"]:
+        if finding.get("severity") != "REVIEW_REQUIRED":
+            job.findings.append(dict(finding, child=child["run_id"],
+                                     message="Half-step run · "+finding["message"]))
+    if gate["verdict"] in ("ERROR", "FAIL") and not child["findings"]:
+        job.findings.append(dict(check="refinement", severity=gate["verdict"],
+                                 message="Half-step run · "+" ".join(gate["failures"])))
+    fine = child.get("scenario", {}).get("studies", {}).get("mechanism")
+    if fine is None or gate["verdict"] == "ERROR":
+        raise RuntimeError(f"Half-step study incomplete, see {path}")
+    history = fine["history"]
+    if len(history) != 2*len(base["history"])-1:
+        raise ValueError("Incompatible time grids")
+    comparisons = []
+    for initial, refined in zip(base["history"], history[::2], strict=True):
+        if initial["time_s"] != refined["time_s"]:
+            raise ValueError("Time grids do not align")
+        a, b = initial["electrical"], refined["electrical"]
+        comparisons.append(dict(time_s=initial["time_s"],
+                                current_A=sorted([a["current_A"], b["current_A"]]),
+                                position=sorted([a["position"], b["position"]]),
+                                power_agrees=a["powered"] == b["powered"]))
+    evidence.update(samples=comparisons, position_unit=record["scenario"]["exchange"]["position_unit"])
+    if any(not c["power_agrees"] for c in comparisons):
+        job.findings.append(dict(check="refinement", severity="REVIEW_REQUIRED",
+                                 message="Powered state changes with time-step refinement"))

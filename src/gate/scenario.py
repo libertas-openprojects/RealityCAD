@@ -121,6 +121,10 @@ def execute(job):
                 result = run(job, request[name])
                 json.dumps(result, allow_nan=False)
                 study["studies"][name] = result
+                if name == "mechanism" and request[name].get("refine"):
+                    from src.sim.exchange import refine
+                    with job.stage("time-step refinement"):
+                        refine(job, result)
                 if name == "program":
                     if result["verdict"] == "REVIEW_REQUIRED":
                         job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
@@ -131,6 +135,10 @@ def execute(job):
                 else:
                     job.record["results"]["uncertainty"][name] = {
                         "status": "Unrated exploratory output. No calibrated error bound."}
+                    if name == "mechanism" and "samples" in study.get("refinement", {}):
+                        job.record["results"]["uncertainty"][name].update(
+                            method="Observed current and position spread at aligned time steps",
+                            evidence="scenario.refinement.samples")
                     job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
                         message=f"{name} exploratory only. Independent validation and uncertainty review required."))
             except Exception as exc:
