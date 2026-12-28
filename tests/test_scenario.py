@@ -1638,3 +1638,25 @@ def test_flex_body_force(study):
         assert "flex" in r["scenario"]["studies"], r["gate"]["failures"]
         return r["scenario"]["studies"]["flex"]["max_displacement_mm"]
     assert displacement(1) > displacement(10) > 0
+
+
+def test_through_crack_separation(study):
+    pytest.importorskip("py_fatigue")
+    from src.cad.kernel import load_step
+    cut = dict(normal="X",fraction=.25,source="synthetic failure plane")
+    spec = dict(part="solid_1",width_axis="Y",half_crack_mm=.1,C=1e-10,m=3,
+                critical_MPa_sqrt_mm=1,loads=[[0,10,100]],source="synthetic",separation=cut)
+    r = study(fracture=spec)
+    assert r["gate"]["verdict"]=="FAIL",r["gate"]["failures"]
+    assert "fracture" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["fracture"]["separation"]
+    file = Path(out["path"])
+    assert hashlib.sha256(file.read_bytes()).hexdigest() == out["sha256"]
+    assert out["volumes_mm3"] == pytest.approx([2,6])
+    assert len(load_step(file).solids())==2 and out["coordinate_mm"]==-.5
+    spec["critical_MPa_sqrt_mm"] = 1000
+    intact = study(fracture=spec)
+    assert "separation" not in intact["scenario"]["studies"]["fracture"]
+    assert "plate separation" in intact["gate"]["skipped"]
+    cut["normal"] = "Y"
+    assert study(fracture=spec)["gate"]["verdict"]=="ERROR"

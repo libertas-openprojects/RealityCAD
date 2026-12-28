@@ -52,10 +52,20 @@ def fracture(job, spec):
     sizes = {"center":"half_crack_mm","edge":"length_mm","surface":"depth_mm half_crack_mm thickness_axis"}
     if kind not in sizes:
         raise ValueError("Select center, edge or surface crack")
-    check_keys(spec, "part width_axis C m critical_MPa_sqrt_mm loads source "+sizes[kind], "geometry")
+    check_keys(spec, "part width_axis C m critical_MPa_sqrt_mm loads source "+sizes[kind], "geometry separation")
     label(spec["source"])
     start, end = block(job.parts[spec["part"]])
     width = float((end-start)[["X", "Y", "Z"].index(spec["width_axis"])])
+    if "separation" in spec:
+        cut = spec["separation"]
+        check_keys(cut,"normal fraction source")
+        label(cut["source"])
+        if (kind=="surface" or cut["normal"] not in ("X","Y","Z") or cut["normal"]==spec["width_axis"]
+                or not 0 < number(cut["fraction"]) < 1):
+            raise ValueError("Through crack separation requires an interior plane normal to a non-width axis")
+        job.gate["limits"].append("On toughness termination only, assume complete planar separation at the "
+            "declared section. No path prediction, opening, released energy or fragment dynamics. "
+            "Original assembly and other studies remain unchanged.")
     fatigue = python_solver(job, "py-fatigue")
     from py_fatigue.geometry.plate import CenterThroughCrack, EdgeThroughCrack, SemiEllipticalSurfaceCrack
     from py_fatigue.crack_growth import LoadBlock, calc_crack_growth
@@ -81,15 +91,54 @@ def fracture(job, spec):
         raise ValueError("Provide at least one load block")
     controls = dict(max_cycle_step=100, length_tolerance=1e-8, cycle_tolerance=1e-5, max_trials=100000)
     job.gate["limits"].append(f"Ideal plate crack ({kind}). User tensile history and Paris law. "
-                              "No crack initiation, branching or geometric separation.")
+                              "No crack initiation or branching. Crack growth alone does not establish full separation.")
     result = calc_crack_growth(geometry, curve, loads, **controls)
     if result.termination in ("geometry", "geometry_limit", "toughness"):
         job.findings.append(dict(check="fracture", parts=[spec["part"]], message=(
             f"{spec['part']} reached the {result.termination} limit during the load spectrum")))
     elif result.termination != "spectrum_exhausted":
         raise RuntimeError(f"Unresolved crack growth: {result.termination}")
-    return dict(geometry=kind, termination=result.termination, width_mm=width, controls=controls,
-                history=[asdict(p) for p in result.history])
+    out = dict(geometry=kind, termination=result.termination, width_mm=width, controls=controls,
+               history=[asdict(p) for p in result.history])
+    if "separation" in spec:
+        if result.termination == "toughness":
+            out["separation"] = split_plate(job,spec["part"],cut,start,end)
+        else:
+            job.gate["skipped"]["plate separation"] = "Through-crack toughness limit was not reached"
+    return out
+
+
+def split_plate(job, name, cut, start, end):
+    """Export a new two-piece specimen. Retain the original for all other checks."""
+    from pathlib import Path
+    from hashlib import sha256
+    from build123d import Compound, Keep, Plane
+    from src.cad.kernel import save_step, load_step
+    axis = "XYZ".index(cut["normal"])
+    origin = (start+end)/2
+    origin[axis] = start[axis]+cut["fraction"]*(end[axis]-start[axis])
+    direction = [0,0,0]
+    direction[axis] = 1
+    plane = Plane(origin=tuple(origin),z_dir=tuple(direction))
+    split = job.parts[name].split(plane,keep=Keep.BOTH)
+    pieces = sorted((s for side in split for s in side.solids()), key=lambda s: tuple(s.center())[axis])
+    if len(pieces)!=2 or not all(p.is_valid and p.volume>0 for p in pieces):
+        raise ValueError("Failed to separate the plate into two valid solids")
+    root = Path(job.output)/job.record["run_id"]/"fracture"
+    root.mkdir(parents=True)
+    file = root/"separated.step"
+    save_step(Compound(children=pieces),file)
+    exported = load_step(file)
+    fragments = sorted(exported.solids(),key=lambda s:tuple(s.center())[axis])
+    if len(fragments)!=2 or not exported.is_valid:
+        raise ValueError("Invalid separated STEP after export")
+    bounds = [block(piece) for piece in fragments]
+    if (bounds[0][1][axis] != bounds[1][0][axis]
+            or not bounds[0][0][axis] < bounds[0][1][axis] < bounds[1][1][axis]):
+        raise ValueError("Exported fragments do not share the selected section")
+    return dict(path=str(file),sha256=sha256(file.read_bytes()).hexdigest(),
+                normal=cut["normal"],coordinate_mm=float(bounds[0][1][axis]),
+                original_mm3=job.parts[name].volume,volumes_mm3=[p.volume for p in fragments])
 
 
 def fatigue(job, spec):

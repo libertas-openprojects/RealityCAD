@@ -97,6 +97,12 @@ Enter the winding turns, magnetic path length, cross section and a B–H curve u
 
 Select a rectangular specimen and set the width direction. For **Edge crack**, enter crack length. For **Surface crack**, choose a separate thickness direction and enter depth and half-length. Replace the load blocks and material growth constants. **Summary** reports the last dimensions and why [growth stopped](../src/sim/evidence.py). This study tracks dimensions under tensile loading. It leaves the STEP shape and load path unchanged.
 
+### Plate separation
+
+Choose **Plate separation** to export a possible failure geometry for a rectangular specimen with a center or edge through crack. Specify a plane perpendicular to the tensile direction with `separation.normal` and give its position as a fraction of the plate length measured from the low coordinate. Include a source for the assumption. The [example test](../tests/test_scenario.py) checks the two fragment volumes.
+
+Only a toughness termination triggers the split. **Summary** gives the location of `separated.step`. Open it as a new model to inspect the two touching fragments and define new loads or motion. Only the specimen is exported. The original assembly stays intact. The plane and complete separation are assumptions. Crack paths, fracture energy and fragment motion are outside this calculation.
+
 ### Aperture diffraction
 
 Set the wavelength, aperture diameter and propagation distance. **Fields** shows relative intensity in the local detector plane. Add a centered detector radius and `min_fraction` to check captured power. Repeat with a larger window and finer sampling to check for periodic wraparound and resolution errors. [LightPipes](../src/sim/optics.py) propagates a monochromatic plane wave through an ideal circular aperture. STEP obstructions, polarization and absolute power are outside this calculation.

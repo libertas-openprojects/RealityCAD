@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Breakable link", "Breakable bond", "Flexible impact"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -218,6 +218,10 @@ class ScenarioEditor(QDialog):
                 core = dict(nodes=[2,0], turns=100, sections=[wide,narrow])
             return self.add("transient", dict(voltage_V=1, resistors=[[1,2,1]],
                 waveform=[[0,0],[.0001,1]], steps=50, dt_s=.0001, cores=[core]))
+        if kind == "Plate separation":
+            return self.add("fracture", dict(part=part, width_axis="Y", half_crack_mm=.1, C=1e-10,
+                m=3, critical_MPa_sqrt_mm=1, loads=[[0,10,100]], source="synthetic",
+                separation=dict(normal="X", fraction=.5, source="synthetic failure plane")))
         if kind in ("Surface crack", "Edge crack"):
             shape = (dict(geometry="edge", length_mm=.1) if kind == "Edge crack" else
                      dict(geometry="surface", thickness_axis="Z", depth_mm=.1, half_crack_mm=.2))
@@ -607,6 +611,9 @@ def highlights(record):
     if "fracture" in studies:
         crack = studies["fracture"]
         yield "Crack growth · "+crack["termination"].replace("_", " ")
+        if "separation" in crack:
+            cut = crack["separation"]
+            yield f"  Assumed separation at {cut['normal']} = {cut['coordinate_mm']:g} mm · {cut['path']}"
         if crack["history"]:
             last = crack["history"][-1]
             labels = {"edge": ["length"], "surface": ["depth", "half-length"]}.get(crack.get("geometry"), ["half-length"])
