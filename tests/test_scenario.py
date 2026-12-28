@@ -1565,3 +1565,28 @@ def test_bond_load_redistribution(tmp_path):
     first = record["scenario"]["studies"]["mechanism"]["history"][0]["bonds"]
     assert first["bond0"]["trial_N"] < .007 <= first["bond1"]["trial_N"]
     assert all(state["broken"] for state in first.values())
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_section_saturation_changes_magnetic_drive(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    wide = dict(area_m2=.0001,path_m=.05,bh=[[0,0],[100,.1],[2000,2]],source="synthetic")
+    narrow = dict(wide,area_m2=.00005)
+    core = dict(nodes=[2,0],turns=100,sections=[wide,narrow])
+    def run_drive():
+        r = study(materials={"solid_1": MATERIAL},clock=dict(dt_s=.0005,steps=10),
+            transient=dict(voltage_V=1,resistors=[[1,2,1]],waveform=[[0,0],[.0001,1]],cores=[core]),
+            magnetic=dict(coils=[dict(center_mm=[0,0,-4],diameter_mm=10,transient_A="core0_A")],
+                probes_mm=[[0,0,0]],target=dict(part="solid_1",polarization_T=[0,0,1],mesh=64,epsilon_m=1e-8)),
+            mechanism=dict(gravity_m_s2=[0,0,0],friction=0,
+                joints=[dict(part="solid_1",kind="slide",axis="Z")]))
+        assert r["gate"]["verdict"]=="REVIEW_REQUIRED", r["gate"]["failures"]
+        out = r["scenario"]["studies"]
+        return (out["transient"]["history"][-1]["core0_A"],
+                out["magnetic"]["history"][-1]["peak_T"],
+                abs(out["mechanism"]["history"][-1]["q"][0]))
+    linear = run_drive()
+    narrow["bh"] = [[0,0],[100,.1],[2000,.29]]
+    saturated = run_drive()
+    assert all(0 < a < b for a,b in zip(linear,saturated))
