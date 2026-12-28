@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import statistics
+from math import fsum
+from .evidence import label
 import subprocess
 import sys
 
@@ -15,10 +17,26 @@ MATERIALS = {"G4_Al": "Al", "G4_Fe": "Fe", "G4_WATER": "H2O", "G4_Cu": "Cu"}
 
 def transport(job, spec):
     from scripts.stage_transport import DATA, ROOT
-    check_keys(spec, "part axis nist energy_keV events seed cut_mm", "additional")
+    check_keys(spec, "part axis nist events seed cut_mm", "additional energy_keV spectrum")
     if spec["axis"] not in ("X", "Y", "Z") or spec["nist"] not in MATERIALS:
         raise ValueError("Invalid beam axis or unsupported material")
-    number(spec["energy_keV"], positive=True)
+    if ("energy_keV" in spec) == ("spectrum" in spec):
+        raise ValueError("Choose energy_keV or a discrete spectrum")
+    if "spectrum" in spec:
+        spectrum = spec["spectrum"]
+        check_keys(spectrum, "source lines")
+        label(spectrum["source"])
+        lines = spectrum["lines"]
+        if not isinstance(lines, list) or not lines:
+            raise ValueError("Expected a nonempty list of [energy_keV, relative photon count]")
+        energies = [number(e, positive=True) for e, w in lines]
+        weights = [number(w, positive=True) for e, w in lines]
+        if len(set(energies)) != len(lines) or not fsum(weights):
+            raise ValueError("Expected distinct spectrum energies and finite total weight")
+        beam = "Centered discrete photon spectrum, independently sampled by relative photon count."
+    else:
+        number(spec["energy_keV"], positive=True)
+        beam = "Centered monoenergetic beam."
     number(spec["cut_mm"], positive=True)
     for key in ("seed", "events"):
         if type(spec[key]) is not int or not 1 <= spec[key] < 2**31:
@@ -57,12 +75,15 @@ def transport(job, spec):
     root.mkdir(parents=True)
     env["HOME"] = str(root.resolve())
     job.gate["limits"].append("Geant4 standard EM, Selected NIST blocks at library densities. Escapes scored on the world boundary. "
-        "Centered monoenergetic beam. Statistical error only. No dose, shielding or safety verdict.")
+        f"{beam} Statistical error only. No dose, shielding or safety verdict.")
     job.checkpoint()
     log = root/"geant4.log"
+    request = root/"beam.json"
+    request.write_text(json.dumps(dict(spec, boxes=boxes, extent=extent), allow_nan=False))
+    job.fingerprint(request)
     with log.open("w") as stream:
         worker = Path(__file__).with_name("transport_worker.py").resolve()
-        result = subprocess.run([sys.executable, "-X", "faulthandler", "-u", worker, json.dumps(dict(spec, boxes=boxes, extent=extent))],
+        result = subprocess.run([sys.executable, "-X", "faulthandler", "-u", worker, request.name],
             stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, cwd=root, env=env, timeout=300)
     if result.returncode or "G4Exception" in log.read_text(errors="replace"):
         raise RuntimeError(f"Geant4 failed or reported an exception, see {log}")
@@ -70,6 +91,10 @@ def transport(job, spec):
     values = score["deposits_keV"]
     if len(values) != spec["events"] or any(number(v) < 0 for v in values):
         raise ValueError("Invalid Geant4 event tally")
+    incident = score["incident_keV"]
+    allowed = set(energies) if "spectrum" in spec else {spec["energy_keV"]}
+    if len(incident) != spec["events"] or not set(incident) <= allowed:
+        raise ValueError("Invalid source history")
     if set(score["by_part_keV"]) != {b["part"] for b in boxes}:
         raise ValueError("Incomplete block tally")
     score.update(world_center_mm=center.tolist(), world_half_mm=2*extent)

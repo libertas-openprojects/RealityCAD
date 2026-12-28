@@ -177,6 +177,16 @@ def test_transport(study):
     out = report["scenario"]["studies"]["transport"]
     assert 0 < out["mean_keV"] <= 20
     assert out == study(transport=spec)["scenario"]["studies"]["transport"]
+    spec["spectrum"] = dict(source="synthetic", lines=[[10, 1], [20, 2]])
+    assert study(transport=spec)["gate"]["verdict"] == "ERROR"
+    del spec["energy_keV"]
+    mixed = study(transport=spec)["scenario"]["studies"]["transport"]
+    assert set(mixed["incident_keV"]) == {10, 20}
+    assert mixed == study(transport=spec)["scenario"]["studies"]["transport"]
+    for incident, deposited in zip(mixed["incident_keV"], mixed["deposits_keV"], strict=True):
+        assert 0 <= deposited <= incident + 1e-8
+    spec["spectrum"]["lines"][0][1] = -1
+    assert study(transport=spec)["gate"]["verdict"] == "ERROR"
 
 
 def test_overcurrent_trip_prevents_travel(study):

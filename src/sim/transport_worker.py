@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import random
 
 import geant4_pybind as g
 
@@ -43,7 +44,7 @@ class Beam(g.G4VUserPrimaryGeneratorAction):
         axis = ["X", "Y", "Z"].index(spec["axis"])
         direction = [int(i == axis) for i in range(3)]
         self.gun.SetParticleDefinition(g.G4Gamma.GammaDefinition())
-        self.gun.SetParticleEnergy(spec["energy_keV"]*g.keV)
+        self.gun.SetParticleEnergy(incident[len(deposits)-1]*g.keV)
         self.gun.SetParticleMomentumDirection(g.G4ThreeVector(*direction))
         self.gun.SetParticlePosition(g.G4ThreeVector(*[-1.5*spec["extent"]*g.mm*v for v in direction]))
         self.gun.GeneratePrimaryVertex(event)
@@ -65,7 +66,12 @@ class Score(g.G4UserSteppingAction):
 
 
 if __name__ == "__main__":
-    spec = json.loads(sys.argv[1])
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    if "spectrum" in spec:
+        energies, weights = zip(*spec["spectrum"]["lines"])
+        incident = random.Random(spec["seed"]).choices(energies, weights, k=spec["events"])
+    else:
+        incident = [spec["energy_keV"]]*spec["events"]
     center = spec["boxes"][0]["center"]
     by_part = {item["part"]: [] for item in spec["boxes"]}
     escaped = []
@@ -80,4 +86,4 @@ if __name__ == "__main__":
     manager.SetUserAction(score)
     manager.Initialize()
     manager.BeamOn(spec["events"])
-    Path("score.json").write_text(json.dumps(dict(deposits_keV=deposits, toolkit=g.G4Version, by_part_keV=by_part, escaped=escaped), allow_nan=False))
+    Path("score.json").write_text(json.dumps(dict(incident_keV=incident, deposits_keV=deposits, toolkit=g.G4Version, by_part_keV=by_part, escaped=escaped), allow_nan=False))
