@@ -3,6 +3,7 @@ import json
 from math import isfinite
 
 from src.provenance.manifest import read_input
+from src.sim.clock import bind, timeline
 from src.sim.part import part_study
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
@@ -22,8 +23,9 @@ def load(job, path, design, digest):
         doc = dict(version=1, model_sha256=digest, program=doc)
     if "static" in doc and doc["static"] is not True:
         raise ValueError("Static checks cannot be disabled")
-    unknown = doc.keys() - {"version", "model_sha256", "static", *ADAPTERS}
-    if unknown or not doc.keys() & {"static", *ADAPTERS}:
+    bind(doc)
+    unknown = doc.keys() - {"version", "model_sha256", "static", "clock", *ADAPTERS}
+    if unknown or not doc.keys() & {"static", "clock", *ADAPTERS}:
         raise ValueError(f"Empty or unsupported study selection {sorted(unknown)}")
     if "program" in doc and "mechanism" in doc:
         raise ValueError("Choose prescribed or dynamic motion")
@@ -164,6 +166,7 @@ def execute(job):
                 job.gate["skipped"][name+" remainder"] = str(exc) or type(exc).__name__
                 job.findings.append(dict(check=name, severity="ERROR", error=True,
                                          message=f"{name} incomplete ({exc})"))
+    timeline(job)
     if "systems" in job.record:
         with job.stage("reference failure paths"):
             systems = job.record["systems"]

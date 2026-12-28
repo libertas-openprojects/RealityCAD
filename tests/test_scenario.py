@@ -465,3 +465,40 @@ def test_only_finer_grid_misses_target(study):
     assert report["scenario"]["refinement"]["verdict"] == "FAIL"
     assert report["gate"]["verdict"] == "FAIL"
     assert any("Half-step run" in f for f in report["gate"]["failures"])
+
+
+def test_clock_and_transmission(study):
+    pytest.importorskip("mujoco")
+    spec = dict(materials={"solid_1": MATERIAL, "solid_2": MATERIAL},
+        clock=dict(steps=20, dt_s=.0001),
+        mechanism=dict(gravity_m_s2=[0, 0, 0], friction=0, power_loss_step=15,
+            joints=[dict(part="solid_1", kind="slide", axis="Y",
+                         servo=dict(setpoint=.001, kp=1, kv=.001, max_effort=.001)),
+                    dict(part="solid_2", kind="slide", axis="Y", stiffness=1)],
+            transmissions=[dict(input="solid_1", output="solid_2", ratio=-2)]))
+    report = study(**spec)
+    assert report["gate"]["verdict"] == "REVIEW_REQUIRED", report["gate"]["failures"]
+    out = report["scenario"]
+    assert len(out["timeline"]) == 21
+    trace = out["studies"]["mechanism"]["history"]
+    assert trace[14]["q"][1] < 0 < trace[14]["q"][0]
+    assert trace[15]["drive"] == [0, 0]
+    spec["mechanism"]["steps"] = 1
+    assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+def test_round_primitives(tmp_path):
+    pytest.importorskip("mujoco")
+    from build123d import Cylinder, Sphere
+    path = tmp_path/"round.step"
+    save_step(Compound(children=[Cylinder(1, 2), Pos(4, 0, 0)*Sphere(1)]), path)
+    spec = tmp_path/"round.json"
+    spec.write_text(json.dumps(dict(version=1, model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        materials={"solid_1": MATERIAL}, mechanism=dict(steps=3, dt_s=.001, gravity_m_s2=[0,0,0],
+        friction=.2, joints=[dict(part="solid_1", kind="free")]))))
+    manifest, gate = run(path, tmp_path, contract="generic", scenario=spec)
+    record = json.loads(manifest.read_text())
+    validate(record)
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    xml = record["scenario"]["studies"]["mechanism"]["model_xml"]
+    assert "cylinder" in xml and "sphere" in xml

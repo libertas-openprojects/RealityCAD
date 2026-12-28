@@ -1,4 +1,4 @@
-"""MuJoCo rigid bodies with exact rectangular collision geometry in SI units."""
+"""MuJoCo rigid bodies with analytic collision primitives in SI units."""
 import xml.etree.ElementTree as ET
 import numpy as np
 
@@ -10,9 +10,29 @@ def values(v):
     return " ".join(map(str, v))
 
 
+def primitive(part):
+    """Recognize closed analytic primitives. Keep the STEP solid for exact checks."""
+    from build123d import GeomType
+    faces = part.faces()
+    if len(part.solids()) == 1 and len(faces) == 1 and faces[0].geom_type == GeomType.SPHERE:
+        face = faces[0]
+        return np.array(tuple(face.axis_of_rotation.position))/1000, dict(
+            type="sphere", size=str(face.radius/1000))
+    caps = [f for f in faces if f.geom_type == GeomType.PLANE]
+    barrels = [f for f in faces if f.geom_type == GeomType.CYLINDER]
+    if len(faces) == 3 and len(caps) == 2 and len(barrels) == 1 and len(part.solids()) == 1:
+        axis = np.array(tuple(barrels[0].axis_of_rotation.direction))
+        if all(np.array_equal(abs(axis), abs(np.array(tuple(f.normal_at())))) for f in caps):
+            ends = np.array([tuple(f.center()) for f in caps])/1000
+            return ends.mean(axis=0), dict(type="cylinder", zaxis=values(axis),
+                size=values([barrels[0].radius/1000, np.linalg.norm(ends[1]-ends[0])/2]))
+    a, b = block(part)
+    return (a+b)/2000, dict(type="box", size=values((b-a)/2000))
+
+
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -43,14 +63,14 @@ def mechanism(job, spec):
     ET.SubElement(option, "flag", filterparent="disable")
     world = ET.SubElement(root, "worldbody")
     drives = ET.SubElement(root, "actuator")
-    boxes = {name: block(part) for name, part in job.parts.items()}
-    centers = {n: (a+b)/2000 for n, (a, b) in boxes.items()}
+    boxes = {name: primitive(part) for name, part in job.parts.items()}
+    centers = {n: center for n, (center, _) in boxes.items()}
     bodies, motors = {}, {}
     friction = number(spec["friction"])
     if friction < 0:
         raise ValueError("Negative friction")
     for joint in spec["joints"]:
-        check_keys(joint, "part kind", "parent axis pivot_mm range damping effort per_amp")
+        check_keys(joint, "part kind", "parent axis pivot_mm range damping effort per_amp stiffness frictionloss servo")
         name, kind = joint["part"], joint["kind"]
         parent = joint.get("parent")
         if name in bodies or name not in boxes or kind not in ("slide", "hinge", "fixed", "free"):
@@ -76,7 +96,22 @@ def mechanism(job, spec):
             if not low <= 0 <= high or low >= high:
                 raise ValueError("Joint range must include the initial position")
             attrs.update(limited="true", range=values([low, high]))
+        for key in ("stiffness", "frictionloss"):
+            if key in joint:
+                attrs[key] = str(number(joint[key], positive=True))
         ET.SubElement(body, "joint", **attrs)
+        if "servo" in joint:
+            if "effort" in joint or "per_amp" in joint:
+                raise ValueError("Choose one actuator per joint")
+            servo = joint["servo"]
+            check_keys(servo, "setpoint kp kv max_effort")
+            limit = number(servo["max_effort"], positive=True)
+            ET.SubElement(drives, "position", name=name, joint=name,
+                          kp=str(number(servo["kp"], positive=True)),
+                          kv=str(number(servo["kv"], positive=True)),
+                          forcerange=values([-limit, limit]), forcelimited="true")
+            motors[name] = number(servo["setpoint"])
+            continue
         if "per_amp" in joint:
             if "effort" in joint:
                 raise ValueError("Choose only one motor input")
@@ -88,8 +123,23 @@ def mechanism(job, spec):
         ET.SubElement(drives, "motor", name=name, joint=name)
     if not bodies:
         raise ValueError("Declare moving bodies")
-    for name, (a, b) in boxes.items():
-        attrs = dict(name=name, type="box", size=values((b-a)/2000), priority="1",
+    for link in spec.get("transmissions", []):
+        check_keys(link, "input output ratio", "backlash")
+        a, b = link["input"], link["output"]
+        ratio = number(link["ratio"])
+        gap = number(link.get("backlash", 0))
+        if not ratio or a == b or a not in motors or b not in motors or gap < 0:
+            raise ValueError("Transmission requires distinct scalar joints, nonzero ratio and nonnegative backlash")
+        if gap:
+            tendon = ET.SubElement(ET.SubElement(root, "tendon"), "fixed", limited="true",
+                                   range=values([-gap, gap]))
+            ET.SubElement(tendon, "joint", joint=b, coef="1")
+            ET.SubElement(tendon, "joint", joint=a, coef=str(-ratio))
+        else:
+            ET.SubElement(ET.SubElement(root, "equality"), "joint", joint1=b, joint2=a,
+                          polycoef=values([0, ratio, 0, 0, 0]))
+    for name, (_, primitive_attrs) in boxes.items():
+        attrs = dict(name=name, **primitive_attrs, priority="1",
                      friction=f"{friction} 0 0", condim="3")
         if name in bodies:
             attrs["density"] = str(material(job, name)["density_kg_m3"])
@@ -135,6 +185,10 @@ def mechanism(job, spec):
                 motors[feedback.part] = electrical["effort"]
             for name, effort in motors.items():
                 data.actuator(name).ctrl[0] = effort if k < loss else 0
+            if k >= loss:
+                # A position actuator with zero setpoint still produces force.
+                model.actuator_gainprm[:] = 0
+                model.actuator_biasprm[:] = 0
             wrench = np.zeros(6)
             if target is not None:
                 mj.mj_kinematics(model, data)
@@ -169,13 +223,13 @@ def mechanism(job, spec):
                                      normal_N=float(force[0]), friction_N=force[1:3].tolist(),
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
-                                drive=data.ctrl.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+                                command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
             if electrical is not None:
                 history[-1]["electrical"] = electrical
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
             if k < steps:
                 mj.mj_step(model, data)
-    job.gate["limits"].append("MuJoCo SI units, ideal effort motors, rectangular solids only. "
+    job.gate["limits"].append("MuJoCo SI units, ideal actuators, boxes, cylinders and spheres. Transmissions use soft constraints. "
                               "Soft contacts can penetrate. Every dynamic interval requires review. "
                               "No damage model.")
     if not feedback:
