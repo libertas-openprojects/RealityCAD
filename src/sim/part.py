@@ -313,11 +313,14 @@ def transient_field(job, root, spec, mat, model, nodes, volume):
     """CalculiX DC3D10 with SI thermal quantities converted to mm, kg, J and seconds."""
     from .networks import grid
     from .study import check_keys, number
-    check_keys(spec, "steps dt_s initial_C specific_heat_J_kgK watts", "ambient_C film_W_m2K")
+    check_keys(spec, "steps dt_s initial_C specific_heat_J_kgK", "watts flux_W_m2 ambient_C film_W_m2K")
     dt, steps = grid(spec)
     initial = number(spec["initial_C"])
     cp = number(spec["specific_heat_J_kgK"], positive=True)
-    source = number(spec["watts"])/volume
+    flux = spec.get("flux_W_m2", {})
+    if not isinstance(flux, dict) or ("watts" not in spec and not flux):
+        raise ValueError("Provide volumetric watts or a mapping of faces to inward flux_W_m2")
+    source = number(spec.get("watts", 0))/volume
     if initial < -273.15 or ("ambient_C" in spec) != ("film_W_m2K" in spec):
         raise ValueError("Invalid initial temperature or incomplete convection input")
     lines = [*nodes, "*ELEMENT,TYPE=DC3D10,ELSET=ALL"]
@@ -327,6 +330,11 @@ def transient_field(job, root, spec, mat, model, nodes, volume):
                   "*SOLID SECTION,ELSET=ALL,MATERIAL=MAT", "*INITIAL CONDITIONS,TYPE=TEMPERATURE",
                   f"NALL,{initial}", f"*STEP,INC={steps+1}", "*HEAT TRANSFER,DIRECT", f"{dt},{dt*steps}",
                   "*DFLUX", f"ALL,BF,{source:.14g}"])
+    # CalculiX *DFLUX Sn labels follow the same tetrahedral faces as *FILM Fn.
+    for selector, value in flux.items():
+        inward = number(value)*1e-6
+        _, sides = boundary(model, selector)
+        lines.extend(f"{element},S{side},{inward:.14g}" for element, side in sides)
     if "ambient_C" in spec:
         ambient = number(spec["ambient_C"])
         if ambient < -273.15:
@@ -348,6 +356,6 @@ def transient_field(job, root, spec, mat, model, nodes, volume):
         if sample.min() < -273.15:
             raise ValueError("Nonphysical thermal solution")
         samples.append(sample)
-    job.gate["limits"].append("Transient FEM with uniform volumetric heating and optional all-face film cooling. "
+    job.gate["limits"].append("Transient FEM with constant loads (bulk or planar face flux) and optional all-face film cooling. "
                               "Constant properties. Only final temperatures feed static stress.")
     return initial, samples

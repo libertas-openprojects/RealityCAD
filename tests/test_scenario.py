@@ -700,3 +700,22 @@ def test_transient_field(study):
     inputs["part"]["transient_heat"].update(ambient_C=10,film_W_m2K=100)
     cooled = study(**inputs)
     assert cooled["scenario"]["studies"]["part"]["history"][-1]["peak_C"] < 24
+
+
+@requires_ccx
+def test_face_heating(study):
+    # Synthetic 2 mm cube. 4 mm² × 200 kW/m² = 0.8 W, plus 0.2 W bulk.
+    heat = dict(initial_C=20, specific_heat_J_kgK=1000, watts=.2, flux_W_m2={"X+": 200000})
+    inputs = dict(clock=dict(dt_s=.025, steps=16), materials={"solid_1": dict(MATERIAL, conductivity_W_mK=10)},
+                  part=dict(part="solid_1", mesh_mm=.5, fixed="X-", loaded="X+", transient_heat=heat))
+    r = study(**inputs)
+    assert r["gate"]["verdict"] == "FAIL" and "exterior node" in str(r["gate"]["failures"])
+    out = r["scenario"]["studies"]["part"]
+    last = out["history"][-1]["temperature_C"]
+    # Insulated slab has a quadratic temperature profile after the transient decays.
+    # Average rise = Pt/(m cp), end-to-end difference = flux * length / (2 k).
+    avg = 20 + 1*.4/(8e-6*1000)
+    for (x, _, _), temp in zip(out["xyz_mm"], last, strict=True):
+        assert temp == pytest.approx(avg + 20*(((x+1)/2)**2 - 1/3), abs=.05)
+    heat["flux_W_m2"] = {"middle": 1}
+    assert study(**inputs)["gate"]["verdict"] == "ERROR"
