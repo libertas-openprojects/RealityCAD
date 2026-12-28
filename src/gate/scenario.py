@@ -39,6 +39,10 @@ def load(job, path, design, digest):
     if "program" in doc and doc["program"].get("model_sha256", digest) != digest:
         raise ValueError("Motion program belongs to another STEP file")
     job.record["scenario"] = dict(request=doc, studies={})
+    if "circuit" in doc:
+        job.record["assumptions"].append("Supply classification defaults to SELV. HV requires explicit containment.")
+    if "temperatures_C" in doc.get("part", {}):
+        job.record["assumptions"].append("All exterior nodes considered touchable unless explicitly excluded.")
     if "dependencies" in doc:
         job.gate["skipped"]["interfaces and systems"] = "No reference interface inventory supplied. Only declared scenario paths considered."
     if "transport" in doc:
@@ -119,7 +123,10 @@ def execute(job):
                     if result["verdict"] == "REVIEW_REQUIRED":
                         job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
                             message="Clear samples cannot exclude overlap between poses"))
-                elif name != "materials":
+                elif name == "materials":
+                    job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",
+                        message="Nominal mass lacks a verified density and geometry uncertainty envelope."))
+                else:
                     job.record["results"]["uncertainty"][name] = {
                         "status": "Unrated exploratory output. No calibrated error bound."}
                     job.findings.append(dict(check=name, severity="REVIEW_REQUIRED",

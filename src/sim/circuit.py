@@ -6,7 +6,7 @@ from .study import native, number, check_keys
 
 
 def circuit(job, request):
-    check_keys(request, "voltage_V resistors", "limit_A")
+    check_keys(request, "voltage_V resistors", "limit_A supply_class")
     voltage = number(request["voltage_V"])
     lines = ["RealityCAD DC", f"Vsupply 1 0 {voltage}"]
     nodes = {0, 1}

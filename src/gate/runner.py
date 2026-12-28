@@ -150,7 +150,8 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
     record["design_version"] = design.pop("design_version")
     record["inputs"]["parameters"] = design
     with job.stage("check_zero"):
-        decision = check_zero(design, policy)
+        job.policy = policy
+        decision = check_zero(design, policy, record.get("scenario", {}).get("request"))
     gate.update(verdict=decision.verdict, failures=decision.reasons)
     if decision.verdict != "PASS":
         return
@@ -270,11 +271,14 @@ def extra_checks(job, coupled, bom, live_catalogue):
 def aggregate(job, previous):
     gate = job.gate
     statuses = {previous}
-    for item in job.findings:
-        statuses.add(item.get("severity", "ERROR" if item.get("error") else "FAIL"))
+    precedence = ("FAIL", "ERROR", "REVIEW_REQUIRED", "PASS")
+    def severity(item):
+        return item.get("severity", "ERROR" if item.get("error") else "FAIL")
+    for item in sorted(job.findings, key=lambda f: precedence.index(severity(f))):
+        statuses.add(severity(item))
         if item["message"] not in gate["failures"]:
             gate["failures"].append(item["message"])
-    gate["verdict"] = next(s for s in ("FAIL", "ERROR", "REVIEW_REQUIRED", "PASS") if s in statuses)
+    gate["verdict"] = next(s for s in precedence if s in statuses)
 
 
 def attach_note(job):

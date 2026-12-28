@@ -7,6 +7,15 @@ from .calculix.models import Case, Sets
 from src.validate.geometry import check_solid
 
 
+def surface_nodes(model):
+    for element, label, _, _ in faces.boundary(model):
+        corners = faces.FACES[label-1][:3]
+        slots = [*corners, *(4+k for k, (a, b) in enumerate(mesh.EDGES)
+                              if a in corners and b in corners)]
+        ids = model.cells[element-1, slots]
+        yield element, label, ids
+
+
 def boundary(model, selector):
     """Select whole exterior quadratic faces on a Cartesian extremum."""
     if selector not in ("X-", "X+", "Y-", "Y+", "Z-", "Z+"):
@@ -15,11 +24,7 @@ def boundary(model, selector):
     coords = model.xyz[:, axis]
     value = coords.max() if selector.endswith("+") else coords.min()
     nodes, sides = set(), []
-    for element, label, _, _ in faces.boundary(model):
-        corners = faces.FACES[label-1][:3]
-        slots = [*corners, *(4+k for k, (a, b) in enumerate(mesh.EDGES)
-                              if a in corners and b in corners)]
-        ids = model.cells[element-1, slots]
+    for element, label, ids in surface_nodes(model):
         # Only floating-point noise in mesh coordinates is allowed.
         if np.all(np.abs(coords[ids-1]-value) <= np.spacing(max(1., abs(value)))*32):
             nodes.update(map(int, ids))
@@ -66,7 +71,7 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
@@ -112,6 +117,16 @@ def part_study(job, request):
         text = solve(job, root, "heat", "\n".join(lines))
         temps = nodal(text, "temperatures", len(model.xyz), 1).flatten()
         out["temperature_C"] = temps.tolist()
+        if request.get("touchable", True):
+            exterior = {i for _, _, ids in surface_nodes(model) for i in ids}
+            peak = float(temps[np.array(sorted(exterior))-1].max())
+            out["peak_surface_C"] = peak
+            cap = job.policy["maxima"]["touch_C"]
+            if peak > cap:
+                job.findings.append(dict(check="touch temperature", parts=[name],
+                    message=f"{name} exterior node {peak:g} °C exceeds {cap} °C per {job.policy['source']}"))
+        else:
+            job.gate["skipped"]["touch temperature"] = "Selected solid declared inaccessible"
         job.gate["limits"].append("Steady conduction. Prescribed end temperatures, insulated remaining faces.")
     if pressure is None:
         return out

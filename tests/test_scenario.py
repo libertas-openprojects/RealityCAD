@@ -63,6 +63,7 @@ def test_part_fem(study):
                    fixed="X-", loaded="X+", pressure_MPa=1, temperatures_C=[10, 30]))
     assert report["gate"]["verdict"] == "FAIL", report["gate"]["failures"]
     out = report["scenario"]["studies"]["part"]
+    assert out["peak_surface_C"] == pytest.approx(30)
     assert out["max_displacement_mm"] == pytest.approx(.002)
     assert out["peak_von_mises_MPa"] == pytest.approx(1)
     for pt, temp in zip(out["xyz_mm"], out["temperature_C"], strict=True):
@@ -289,3 +290,13 @@ def test_hinge_carries_child(study):
     assert poses["solid_1"][1][0] > 0
     for a, b in zip(poses["solid_1"], poses["solid_2"], strict=True):
         assert a == pytest.approx(b, abs=1e-12)
+
+
+def test_scenario_policy(study):
+    for request in [dict(circuit=dict(voltage_V=v, resistors=[[1, 0, 1]])) for v in (30, -30)] + [
+            dict(circuit=dict(voltage_V=30, supply_class="HV", resistors=[[1, 0, 1]])),
+            dict(part=dict(temperatures_C=[20, 50]))]:
+        report = study(**request)
+        assert report["gate"]["verdict"] == "FAIL"
+        assert report["gate"]["checks_run"] == ["check_zero"]
+    assert study(materials={"solid_1": MATERIAL})["gate"]["verdict"] == "REVIEW_REQUIRED"
