@@ -75,7 +75,7 @@ class ScenarioEditor(QDialog):
                                  "Forced vibration", "Transient coil", "STEP flow channel",
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
-                                 "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Calibration sweep",
+                                 "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
                                  "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact"])
         button(left, "Insert study", self.insert)
         left.addStretch()
@@ -209,6 +209,11 @@ class ScenarioEditor(QDialog):
                 gas["reservoirs"] = [dict(face=face, density_per_m3=1e18, temperature_K=temp,
                     drift_m_s=[10,0,0], source="synthetic") for face,temp in [("X-",300),("X+",350)]]
             return self.add("rarefied", gas)
+        if kind == "Spatial core":
+            core = dict(part=part, cells=[2,2,2], source="synthetic", max_T=.001,
+                        bh=[[0,0],[100,.02],[10000,.04],[100000,.16]])
+            return self.add("magnetic", dict(center_mm=[0,0,-2], diameter_mm=6, current_A=100,
+                                             probes_mm=[[0,0,2]], core=core))
         if kind in ("Saturable core", "Sectioned core"):
             core = dict(nodes=[2,0], turns=100, area_m2=.0001, path_m=.1,
                         bh=[[0,0],[100,.1],[2000,.29]], source="synthetic")
@@ -524,6 +529,10 @@ def fields(record):
         yield "World exits · keV", (np.array([e["xyz_mm"] for e in escapes]),
                                     np.array([e["energy_keV"] for e in escapes]), None)
     if "magnetic" in studies:
+        if "core_xyz_mm" in studies["magnetic"]:
+            source = studies["magnetic"]
+            yield "Core flux density · T", (np.array(source["core_xyz_mm"]),
+                                            np.linalg.norm(source["core_B_T"],axis=1),None)
         yield "Flux density · T", (np.array(spec["magnetic"]["probes_mm"], dtype=float),
                                    np.linalg.norm(studies["magnetic"]["B_T"], axis=1), None)
 
@@ -747,7 +756,7 @@ class ScenarioResults(QDialog):
                 name = choices.currentText()
                 plot.field = datasets[name]
                 is_heat = name.startswith("Nodal temperature")
-                if name.startswith("Flux density"):
+                if name.startswith(("Flux density","Core flux density")):
                     track = "magnetic"
                 elif name.startswith("Flexible displacement"):
                     track = "flex"
@@ -785,7 +794,8 @@ class ScenarioResults(QDialog):
                     elif name.startswith("Turbulent kinetic"):
                         values = np.array(sample["k_m2_s2"])
                     elif track == "magnetic":
-                        values = np.linalg.norm(sample["B_T"],axis=1)
+                        key = "core_B_T" if name.startswith("Core flux") else "B_T"
+                        values = np.linalg.norm(sample[key],axis=1)
                     elif track == "flex" or (is_dynamic and name.startswith("Nodal")):
                         shift = np.array(sample["displacement_mm"])
                         values = np.linalg.norm(shift,axis=1)

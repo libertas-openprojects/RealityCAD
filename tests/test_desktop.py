@@ -732,6 +732,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    assert preset("Spatial core")["magnetic"]["core"]["part"] == "axis"
     assert preset("Plate separation")["fracture"]["separation"]["normal"] == "X"
     assert preset("Surface crack")["fracture"]["geometry"] == "surface"
     assert preset("Edge crack")["fracture"]["part"] == "axis"

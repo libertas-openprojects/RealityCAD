@@ -6,15 +6,52 @@ from scipy.spatial.transform import Rotation
 from .study import block, vector, check_keys, material, number, python_solver
 
 
+def core_response(job, mag, spec, loops):
+    """Solve the fixed core at each excitation using the material-response cell solver."""
+    from .evidence import label
+    check_keys(spec,"part cells bh source","max_T")
+    label(spec["source"])
+    low, high = block(job.parts[spec["part"]])
+    counts = spec["cells"]
+    if len(counts)!=3 or any(type(n) is not int or n<1 for n in counts):
+        raise ValueError("Provide three positive core cell counts")
+    response = python_solver(job,"magpylib-material-response")
+    h,b = zip(*[(number(x),number(y)) for x,y in spec["bh"]])
+    curve = response.BHCurve(H=h,B=b)
+    delta = (high-low)/counts
+    axes = [a+(np.arange(n)+.5)*d for a,n,d in zip(low,counts,delta)]
+    xyz = np.stack(np.meshgrid(*axes,indexing="ij"),axis=-1).reshape(-1,3)
+    cells = [mag.magnet.Cuboid(position=p/1000,dimension=delta/1000,polarization=(0,0,0)) for p in xyz]
+    for cell in cells:
+        cell.susceptibility = curve
+    def solve():
+        # Copies keep the initial polarization zero and prevent cross-sample state.
+        sources = mag.Collection(*(obj.copy() for obj in loops),*(cell.copy() for cell in cells))
+        response.solve_cells(sources,solver="direct",interaction="point",inplace=True)
+        magnets = sources.children[len(loops):]
+        H = np.asarray(sources.getH(xyz/1000)).reshape(-1,3)
+        B = np.asarray(sources.getB(xyz/1000)).reshape(-1,3)
+        if not np.isfinite(H).all() or not np.isfinite(B).all():
+            raise ValueError("Nonfinite core solution")
+        if np.linalg.norm(H,axis=1).max() > h[-1]:
+            raise ValueError("Core cell left supplied B-H domain")
+        return magnets,dict(core_B_T=B.tolist(),core_H_A_m=H.tolist(),
+                            core_peak_T=float(np.linalg.norm(B,axis=1).max()))
+    job.gate["limits"].append("Static rectangular core, uniform polarization per cuboid. "
+        "Nonlinear B-H response to coils and other cells at centers. No target back-reaction, "
+        "circuit feedback, hysteresis, eddy currents, or mesh and time convergence check.")
+    return xyz.tolist(),solve
+
+
 def magnetic(job, spec):
     if "coils" in spec:
-        check_keys(spec,"coils probes_mm","target")
+        check_keys(spec,"coils probes_mm","target core")
         coils = spec["coils"]
         if not coils:
             raise ValueError("Provide at least one coil")
     else:
-        check_keys(spec, "center_mm diameter_mm probes_mm", "current_A target")
-        coils = [{k:v for k,v in spec.items() if k not in ("target","probes_mm")}]
+        check_keys(spec, "center_mm diameter_mm probes_mm", "current_A target core")
+        coils = [{k:v for k,v in spec.items() if k not in ("target","probes_mm","core")}]
     mag = python_solver(job, "magpylib")
     points = np.array([vector(p) for p in spec["probes_mm"]])/1000
     if not len(points):
@@ -43,21 +80,38 @@ def magnetic(job, spec):
     def excite(index):
         for loop, series in zip(loops,currents,strict=True):
             loop.current = series[index if len(series)>1 else 0]
-    def field(index):
-        excite(index)
-        b = sum(np.asarray(loop.getB(points)).reshape(-1,3) for loop in loops)
-        if not np.isfinite(b).all():
-            raise ValueError("Nonfinite magnetic field")
-        return b.tolist()
-    result = dict(B_T=field(0),ampere_turns=[series[0] for series in currents])
+    result = dict(ampere_turns=[series[0] for series in currents])
     if "coils" not in spec:
         result["current_A"] = currents[0][0]
+    core = spec.get("core")
+    solutions = []
+    if "core" in spec:
+        if core["part"] == spec.get("target",{}).get("part"):
+            raise ValueError("The fixed core cannot be the moving target")
+        result["core_xyz_mm"],solve = core_response(job,mag,core,loops)
+    readings = []
+    for i,row in enumerate(trace or [None]):
+        excite(i)
+        magnets, sample = solve() if core else ([],{})
+        solutions.append(magnets)
+        b = sum(np.asarray(source.getB(points)).reshape(-1,3) for source in [*loops,*magnets])
+        if not np.isfinite(b).all():
+            raise ValueError("Nonfinite magnetic field")
+        sample.update(B_T=b.tolist(),peak_T=float(np.linalg.norm(b,axis=1).max()))
+        if i==0:
+            result.update(sample)
+        if row is not None:
+            sample["time_s"] = row["time_s"]
+        readings.append(sample)
     if trace:
-        result["history"] = []
-        for i,row in enumerate(trace):
-            b = field(i)
-            result["history"].append(dict(time_s=row["time_s"],B_T=b,
-                peak_T=float(np.linalg.norm(b,axis=1).max())))
+        result["history"] = readings
+    if core:
+        worst = max(readings,key=lambda r:r["core_peak_T"])
+        if "max_T" in core and worst["core_peak_T"]>number(core["max_T"],positive=True):
+            index = int(np.linalg.norm(worst["core_B_T"],axis=1).argmax())
+            job.findings.append(dict(check="spatial core flux",parts=[core["part"]],
+                message=f"{core['part']} at {result['core_xyz_mm'][index]} mm reached "
+                        f"{worst['core_peak_T']:g} T above limit at {worst.get('time_s',0):g} s"))
     target = spec.get("target")
     if target is not None:
         check_keys(target, "part polarization_T mesh epsilon_m")
@@ -83,12 +137,15 @@ def magnetic(job, spec):
                 if loop.current:
                     f, t = mag.getFT(loop, magnet, eps=epsilon, meshing=target["mesh"])
                     result += np.r_[f,t]
+            for cell in solutions[index if trace else 0]:
+                f,t = mag.getFT(cell,magnet,eps=epsilon,meshing=target["mesh"])
+                result += np.r_[f,t]
             if not np.isfinite(result).all():
                 raise ValueError("Invalid magnetic wrench")
             return result
         job.magnet = (target["part"], wrench)
     job.gate["limits"].append("Superposed ideal circular filaments in free space. Coincident turns. Aligned currents drive quasi-static source fields. Drive shutdown disables the applied wrench only. "
-                              "Prescribed polarization. No core, saturation, induction or return feedback.")
+                              "Prescribed target polarization. No induction or return feedback.")
     return result
 
 

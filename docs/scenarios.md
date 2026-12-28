@@ -83,7 +83,7 @@ Dynamics accepts boxes, full cylinders, spheres and convex polyhedra with planar
 - Set `power_loss_step` to cut drive input from that step onward. Set `trip_on_overcurrent` to true with a circuit limit to cut input on overload.
 - To drive a moving block magnetically, add a `target` to `magnetic` with its part ID, `polarization_T` vector, `mesh` count and `epsilon_m` for force evaluation. The force and torque update with the body pose.
 
-Without a motor interface, electrical input flows one way. A [sectioned core](high-priority-studies.md#saturable-core) can change the current driving a loop through `transient_A`. The loop field still assumes free space. Moving the target does not feed voltage back into the transient circuit.
+Without a motor interface, electrical input flows one way. A [sectioned core](high-priority-studies.md#saturable-core) can change the current driving a loop through `transient_A`. Use a [spatial core](high-priority-studies.md#spatial-core) to include the field of a fixed magnetizable block. Moving the target does not feed voltage back into the transient circuit.
 
 Use [breakable bonds or elastic links](high-priority-studies.md#breakable-bond) to simulate loss of a connection between parts. Soft contact can produce small penetrations. The STEP check reports every detected positive overlap. Motion between dynamic samples remains unresolved.
 

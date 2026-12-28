@@ -28,7 +28,7 @@ Set `max_exposure_Pa_s` to integrate pressure over time and compare against a su
 
 **Transient coil** connects ngspice current samples to Magpylib and applies the resulting force and torque to a moving cuboid magnet in MuJoCo. Assign its density and check `polarization_T`. Coil centers and diameters use millimetres. Each circular filament starts in the XY plane. Optional `rotation_deg` gives extrinsic X, Y, Z rotations in degrees. `turns` represents coincident turns. Choose a constant `current_A` or name a transient current such as `supply_A` or `L0_A` in `transient_A`.
 
-The model samples quasi-static source fields in free space. It omits core saturation, eddy currents and motion-induced voltage. Disconnecting the mechanical drive disables its applied wrench. The independent circuit and field histories continue.
+The default model samples quasi-static source fields in free space. For a saturating block, add a spatial core. Both omit eddy currents and motion-induced voltage. Disconnecting the mechanical drive disables its applied wrench. The independent circuit and field histories continue.
 
 **Joint wear** maps cumulative sampled travel to a supplied `curve_m_um` of [travel in metres, wear in micrometres]. Start at zero travel and cover the full run. For a hinge, also set the sliding radius in `radius_m`. Use measurements for the same materials, lubrication, loading and environment. The study flags the first sample reaching `limit_um`. It cannot see reversals between samples or change contact geometry.
 
@@ -92,6 +92,14 @@ Select a rectangular solid representing the **fluid volume**. Scrub **Fields** t
 Enter the winding turns, magnetic path length, cross section and a B–H curve under `transient.cores`. Each pair gives H in A/m followed by B in tesla. Start at the origin and increase both values strictly. The [ngspice circuit](../src/sim/networks.py) mirrors the curve for negative excitation. Compare winding current and flux density in **Timeline**. A run outside the curve is incomplete. Set `max_T` to check a design limit. The lumped model omits hysteresis and eddy currents and does not change the separate free-space field calculation.
 
 **Sectioned core** puts several materials or cross sections in series on one closed flux path. Each section supplies its own area, length, B–H curve, source and optional `max_T`. Compare `core0_section0_T` and `core0_section1_T` in **Timeline**. The [example](../tests/test_scenario.py) deliberately exceeds the narrower section’s limit. The circuit uses the sum of magnetomotive drops at each common flux, retaining every curve breakpoint up to the first section’s data limit. It assumes uniform flux density within each section and excludes branches, leakage, fringing and a three-dimensional field solution.
+
+### Spatial core
+
+Update the physics packages with `./realitycad-desktop --setup-physics`. The [pinned solver](../requirements-physics.txt) uses [Magpylib Material Response](https://pypi.org/project/magpylib-material-response/0.16.0/) with Magpylib 6.
+
+Choose a fixed rectangular STEP core. In **Spatial core**, check the coil location, diameter, current, probes and the grid in `magnetic.core.cells`. Replace the synthetic B–H curve and source. H is in A/m and B in tesla. Use a curve covering all cell centers. **Fields** shows the magnitude of the local B vector. An optional `max_T` checks the highest cell-center magnitude over the computed samples. Repeat with finer grids to check resolution.
+
+The solver computes each cuboid’s polarization in response to the coils and other cells. The resulting field contributes to probe readings and to the force on a separate moving target. With a transient coil, the solver repeats this calculation at each time sample. The target does not magnetize the core in return. The field solution does not update the circuit. A sectioned circuit core and a spatial core are separate inputs. See the [static and transient tests](../tests/test_scenario.py).
 
 ### Edge crack and surface crack
 

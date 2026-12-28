@@ -1660,3 +1660,50 @@ def test_through_crack_separation(study):
     assert "plate separation" in intact["gate"]["skipped"]
     cut["normal"] = "Y"
     assert study(fracture=spec)["gate"]["verdict"]=="ERROR"
+
+
+def test_spatial_core(study):
+    pytest.importorskip("magpylib_material_response")
+    import numpy as np
+    core = dict(part="solid_1",cells=[2,2,2],source="synthetic",max_T=.001,
+                bh=[[0,0],[100,.02],[10000,.04],[100000,.16]])
+    spec = dict(center_mm=[0,0,-2],diameter_mm=6,current_A=100,probes_mm=[[0,0,2]],core=core)
+    def submit():
+        r = study(magnetic=spec)
+        assert "magnetic" in r["scenario"]["studies"], r["gate"]["failures"]
+        assert any(f["check"]=="spatial core flux" for f in r["findings"])
+        return r["scenario"]["studies"]["magnetic"]
+    low = submit()
+    assert len(low["core_xyz_mm"])==8 and np.ptp(np.linalg.norm(low["core_B_T"],axis=1))>0
+    spec["current_A"] = 200
+    high = submit()
+    assert low["core_peak_T"] < high["core_peak_T"] < 2*low["core_peak_T"]
+    spec.pop("core")
+    bare = study(magnetic=spec)["scenario"]["studies"]["magnetic"]
+    assert high["B_T"][0][2] > bare["B_T"][0][2]
+    core["bh"] = [[0,0],[100,.02]]
+    assert study(magnetic=dict(spec,core=core))["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_spatial_core_motor(study):
+    pytest.importorskip("magpylib_material_response")
+    pytest.importorskip("mujoco")
+    core = dict(part="solid_1",cells=[2,2,2],source="synthetic",
+                bh=[[0,0],[100,.02],[10000,.04],[100000,.16]])
+    coil = dict(center_mm=[0,0,-2],diameter_mm=6,transient_A="supply_A",turns=100)
+    spec = dict(coils=[coil],probes_mm=[[0,0,2]],core=core,
+                target=dict(part="solid_2",polarization_T=[0,0,1],mesh=64,epsilon_m=1e-8))
+    def run_drive():
+        r = study(materials={"solid_2":MATERIAL},clock=dict(dt_s=.00001,steps=4),
+            transient=dict(voltage_V=1,resistors=[[1,0,1]],waveform=[[0,0],[.00004,1]]),
+            magnetic=spec, mechanism=dict(gravity_m_s2=[0,0,0],friction=0,
+                joints=[dict(part="solid_2",kind="slide",axis="Z")]))
+        assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+        return r["scenario"]["studies"]
+    out = run_drive()
+    rows = out["magnetic"]["history"]
+    assert rows[0]["core_peak_T"] == 0 < rows[-1]["core_peak_T"]
+    spec.pop("core")
+    bare = run_drive()
+    assert out["mechanism"]["history"][-1]["q"] != bare["mechanism"]["history"][-1]["q"]
