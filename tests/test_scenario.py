@@ -595,3 +595,21 @@ def test_multi_transport(study):
     a, b = out["by_part_keV"].values()
     assert sum(a) > 0 and sum(b) > 0 and out["escaped"]
     assert out["deposits_keV"] == pytest.approx([x+y for x,y in zip(a,b)])
+
+
+@requires_ccx
+def test_electric_field(study):
+    r = study(materials={"solid_1": MATERIAL}, part=dict(part="solid_1", mesh_mm=1,
+              fixed="X-", loaded="X+", potential_V=4))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["part"]
+    for field in out["field_V_mm"]:
+        assert field == pytest.approx([-2, 0, 0], abs=1e-8)
+
+
+def test_progressive_damage(study):
+    pytest.importorskip("py_fatigue")
+    r = study(fatigue=dict(part="solid_1", slope=3, intercept=6, damage_limit=1,
+              source="synthetic", blocks=[[10, 500], [10, 600], [10, 100]]))
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert r["scenario"]["studies"]["fatigue"]["cumulative_damage"] == pytest.approx([.5, 1.1, 1.2])

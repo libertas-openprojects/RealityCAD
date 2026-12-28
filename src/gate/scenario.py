@@ -8,7 +8,7 @@ from src.sim.clock import bind, timeline
 from src.sim.part import part_study
 from src.sim.circuit import circuit
 from src.sim.fields import magnetic, transmission
-from src.sim.evidence import fracture, recipe
+from src.sim.evidence import fracture, recipe, fatigue
 from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
@@ -125,7 +125,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
-            "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
+            "transmission": transmission, "flow": cavity, "fracture": fracture, "fatigue": fatigue, "recipe": recipe, "transport": transport,
             "transient": transient, "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False), "dependencies": triggered}
 

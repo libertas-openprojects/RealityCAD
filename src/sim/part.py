@@ -71,7 +71,7 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
@@ -101,7 +101,7 @@ def part_study(job, request):
         raise ValueError("Frequency bands require a mode count")
     if ("nonlinear" in request or "plastic" in request) and pressure is None:
         raise ValueError("Nonlinear loading requires pressure")
-    if thermal is None and pressure is None and modes is None:
+    if thermal is None and pressure is None and modes is None and "potential_V" not in request:
         raise ValueError("Supply pressure_MPa or temperatures_C")
     job.record["solvers"].append(runner.verify())
     root = Path(job.output)/job.record["run_id"]/"part"
@@ -121,6 +121,26 @@ def part_study(job, request):
     # Use the same numbered nodes and tetrahedra for both solves.
     nodes = ["*NODE,NSET=NALL"] + [f"{i}," + ",".join(format(x, ".14g") for x in xyz)
                                    for i, xyz in enumerate(model.xyz, 1)]
+    if "potential_V" in request:
+        # Charge-free, homogeneous dielectric: same Laplace operator as unit conductivity.
+        voltage = number(request["potential_V"])
+        lines = [*nodes, "*ELEMENT,TYPE=DC3D10,ELSET=ALL"]
+        lines.extend(f"{i}," + ",".join(map(str, row)) for i, row in enumerate(model.cells, 1))
+        lines.extend(["*MATERIAL,NAME=DIELECTRIC", "*CONDUCTIVITY", "1.",
+                      "*SOLID SECTION,ELSET=ALL,MATERIAL=DIELECTRIC", "*STEP",
+                      "*HEAT TRANSFER,STEADY STATE", "*BOUNDARY"])
+        lines.extend(f"{i},11,11,{v}" for ids, v in ((fixed, 0), (end, voltage)) for i in ids)
+        lines.extend(["*NODE PRINT,NSET=NALL", "NT", "*EL PRINT,ELSET=ALL", "HFL", "*END STEP", ""])
+        text = solve(job, root, "potential", "\n".join(lines))
+        out["potential_V"] = nodal(text, "temperatures", len(model.xyz), 1).flatten().tolist()
+        flux = rows(text, "heat flux", 5)
+        if not np.array_equal(flux[:,0], np.repeat(np.arange(1, len(model.cells)+1),4)):
+            raise ValueError("Incomplete potential gradient")
+        out["field_V_mm"] = flux[:,2:].tolist()
+        out["element_field_peak_V_mm"] = np.linalg.norm(flux[:,2:], axis=1).reshape(-1,4).max(1).tolist()
+        out["element_center_mm"] = model.xyz[model.cells[:, :4]-1].mean(axis=1).tolist()
+        job.gate["limits"].append("Charge-free Laplace field in one homogeneous dielectric. "
+                                  "Insulated sides. No external fringing, discharge or breakdown model.")
     if modes is not None:
         if type(modes) is not int or modes < 1:
             raise ValueError("Positive integer mode count required")

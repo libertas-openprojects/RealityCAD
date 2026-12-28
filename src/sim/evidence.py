@@ -77,3 +77,39 @@ def fracture(job, spec):
         raise RuntimeError(f"Unresolved crack growth: {result.termination}")
     return dict(termination=result.termination, width_mm=width, controls=controls,
                 history=[asdict(p) for p in result.history])
+
+
+def fatigue(job, spec):
+    """Cumulative stress-life damage at a supplied location or a proportional FEM hot spot."""
+    import numpy as np
+    check_keys(spec, "part slope intercept source blocks damage_limit", "scale_fem")
+    label(spec["source"])
+    part = spec["part"]
+    if part not in job.parts or type(spec.get("scale_fem", False)) is not bool:
+        raise ValueError("Expected known fatigue part and boolean scale_fem")
+    scale = 1
+    if spec.get("scale_fem"):
+        scenario = job.record["scenario"]
+        request = scenario["request"]["part"]
+        if request["part"] != part or request.get("nonlinear") or "plastic" in request or "temperatures_C" in request:
+            raise ValueError("Scaling requires the same solid and proportional linear pressure loading")
+        scale = scenario["studies"]["part"]["peak_von_mises_MPa"]
+    loads = [(number(v, positive=True)*scale, number(n, positive=True)) for v,n in spec["blocks"]]
+    if not loads:
+        raise ValueError("Expected stress range and cycles")
+    lib = python_solver(job, "py-fatigue")
+    curve = lib.SNCurve(slope=number(spec["slope"], positive=True), intercept=number(spec["intercept"]))
+    stress, counts = np.asarray(loads).T
+    increments = lib.damage.calc_pm(stress, counts, curve)
+    cumulative = np.cumsum(increments)
+    if not np.isfinite(cumulative).all():
+        raise ValueError("Unresolved fatigue calculation")
+    limit = number(spec["damage_limit"], positive=True)
+    reached = np.flatnonzero(cumulative >= limit)
+    if reached.size:
+        job.findings.append(dict(check="fatigue", parts=[part],
+            message=f"{part} reaches declared fatigue damage limit in block {int(reached[0])+1}"))
+    job.gate["limits"].append("Palmgren-Miner linear accumulation. User stress-life curve and stress ranges. "
+        "No mean stress correction, sequence effects, changing geometry or wear model.")
+    return dict(cumulative_damage=cumulative.tolist(), stress_ranges_MPa=stress.tolist(),
+                cumulative_cycles=np.cumsum(counts).tolist())
