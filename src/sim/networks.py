@@ -47,7 +47,7 @@ def solve(job, name, spec, lines, signals, initial=False):
 
 
 def transient(job, spec):
-    check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A")
+    check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A cores")
     dt, steps = grid(spec)
     voltage = number(spec["voltage_V"])
     lines = ["RealityCAD transient"]
@@ -76,6 +76,29 @@ def transient(job, spec):
             lines.append(f"{prefix}{i} {pair(a,b)} {number(value, positive=True)}")
             if prefix == "L":
                 signals[f"L{i}_A"] = f"i(l{i})"
+    for i, core in enumerate(spec.get("cores", [])):
+        check_keys(core,"nodes turns area_m2 path_m bh source","max_T")
+        label(core["source"])
+        a,b = core["nodes"]
+        pair(a,b)
+        turns = core["turns"]
+        if type(turns) is not int or turns < 1:
+            raise ValueError("Positive integer turns required")
+        scale = number(core["area_m2"],positive=True)*turns
+        gain = turns/number(core["path_m"],positive=True)
+        curve = [(number(h),number(bfield)) for h,bfield in core["bh"]]
+        if (len(curve)<2 or curve[0] != (0,0) or
+                any(h1>=h2 or b1>=b2 for (h1,b1),(h2,b2) in zip(curve,curve[1:]))):
+            raise ValueError("Supply increasing H and B from the origin")
+        signed = [(-h,-v) for h,v in reversed(curve[1:])] + curve
+        table = ",".join(f"{h},{v}" for h,v in signed)
+        # Numerical voltage represents B. The measuring branch gives N*A*dB/dt
+        # through ngspice's capacitive companion and current-controlled source.
+        lines.extend([f"Vsense{i} {a} pole{i} 0",f"Hcoil{i} pole{i} {b} Vmeter{i} 1",
+                      f"Bfield{i} induction{i} 0 V=pwl(i(Vsense{i})*{gain},{table})",
+                      f"Vmeter{i} induction{i} flux{i} 0",f"Cflux{i} flux{i} 0 {scale}"])
+        signals[f"core{i}_A"] = f"i(vsense{i})"
+        signals[f"core{i}_T"] = f"v(induction{i})"
     for i, (a, b, k) in enumerate(spec.get("mutual", [])):
         if a == b or any(type(x) is not int or not 0 <= x < len(spec["inductors"]) for x in (a, b)):
             raise ValueError("Invalid inductor indices")
@@ -92,6 +115,15 @@ def transient(job, spec):
     for row in out["history"]:
         row["supply_A"] *= -1
     out["raw"]["supply_A"] = [-v for v in out["raw"]["supply_A"]]
+    for i,core in enumerate(spec.get("cores",[])):
+        hmax = max(map(abs,out["raw"][f"core{i}_A"]))*core["turns"]/core["path_m"]
+        if hmax > core["bh"][-1][0]:
+            raise ValueError(f"Core {i} left supplied B-H curve")
+        bmax = max(map(abs,out["raw"][f"core{i}_T"]))
+        if "max_T" in core and bmax > number(core["max_T"],positive=True):
+            job.findings.append(dict(check="core flux",message=f"Core {i} reached {bmax:g} T above supplied limit"))
+        job.gate["limits"].append("Closed uniform magnetic path. Odd, piecewise-linear B-H relation. "
+            "No hysteresis, eddy losses, leakage field or return coupling to Magpylib.")
     peak = max(map(abs, out["raw"]["supply_A"]))
     if "limit_A" in spec and peak > number(spec["limit_A"], positive=True):
         job.findings.append(dict(check="overcurrent", message=f"Transient supply peak {peak:g} A exceeds limit"))

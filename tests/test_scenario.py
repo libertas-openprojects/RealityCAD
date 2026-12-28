@@ -1370,3 +1370,22 @@ def test_sealed_argon(study):
     for row in history:
         assert row["molecules"] == pytest.approx(result["initial_parcels"]*1e7)
         assert len(row["number_density_m3"]) == 8
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_saturable_core(study):
+    core = dict(nodes=[2,0],turns=100,area_m2=.0001,path_m=.1,
+                bh=[[0,0],[100,.1],[2000,2]],source="synthetic")
+    spec = dict(voltage_V=1,resistors=[[1,2,1]],waveform=[[0,0],[.0001,1]],
+                steps=50,dt_s=.0001)
+    linear = study(transient=dict(spec,inductors=[[2,0,.01]]))["scenario"]["studies"]["transient"]
+    r = study(transient=dict(spec,cores=[core]))
+    assert "transient" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transient"]
+    assert out["history"][-1]["core0_A"] == pytest.approx(linear["history"][-1]["L0_A"],rel=.001)
+    core.update(bh=[[0,0],[100,.1],[2000,.29]],max_T=.15)
+    hot = study(transient=dict(spec,cores=[core]))
+    assert hot["scenario"]["studies"]["transient"]["peak_A"] > out["peak_A"]
+    assert any(f["check"]=="core flux" for f in hot["findings"])
+    core["bh"] = [[0,0],[100,.1]]
+    assert study(transient=dict(spec,cores=[core]))["gate"]["verdict"]=="ERROR"
