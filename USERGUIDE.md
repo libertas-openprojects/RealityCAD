@@ -131,7 +131,10 @@ it as is for stationary overlap, or assign materials and add a study.
 Edit the example values on the right before running. **Save as…** keeps
 the settings for that exact STEP file.
 
-Choose **Driven joint** to see how far a motor moves a part under load.
+Choose **Driven joint** to apply a specified effort. Use
+[Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
+see current change as a slide or hinge moves. **Time-step comparison**
+shows how much the result changes when the calculation step is halved.
 Choose **Include current motion program** to check a path you specified.
 Open **Scenario results** for a summary, field plots and motion replay.
 

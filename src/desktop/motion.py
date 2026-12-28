@@ -440,6 +440,10 @@ class MotionPanel(QFrame):
         if self.history:
             sample = self.history[index]
             report.append(f"Joint coordinates (SI) {sample['q']}\nDrive effort {sample['drive']}")
+            if "electrical" in sample:
+                e = sample["electrical"]
+                state = (f"Back EMF {e['back_emf_V']:.5g} V" if e["powered"] else "Drive disconnected")
+                report.append(f"Motor current {e['current_A']:.5g} A · {state}")
             for contact in sample["contacts"]:
                 report.append(f"{' + '.join(contact['parts'])} · normal force {contact['normal_N']:.5g} N")
         for move in (() if self.replaying else self.source.moves):

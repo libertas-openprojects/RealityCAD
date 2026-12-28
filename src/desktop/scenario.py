@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QPointF, QIODevice, QSaveFile
 from PySide6.QtGui import QColor, QPainter, QLinearGradient
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
-                               QSlider, QTabWidget, QVBoxLayout, QWidget)
+                               QSlider, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .theme import COLORS
 
@@ -66,7 +66,7 @@ class ScenarioEditor(QDialog):
         left.addWidget(QLabel("Add a study with editable example values"))
         self.kind = combo(left, ["Pressure and heat", "DC circuit", "Driven joint", "Magnetic loop",
                                  "Lid-driven flow", "Photon transmission", "Crack growth", "Recipe evidence", "Photon transport",
-                                 "Failure paths"])
+                                 "Failure paths", "Assembly interfaces", "Motor with feedback"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -146,6 +146,30 @@ class ScenarioEditor(QDialog):
         part = self.part.currentText()
         other = next((self.part.itemText(i) for i in range(self.part.count())
                       if self.part.itemText(i) != part), "")
+        edge = [other, part, "electrical"]
+        inventory = dict(source="Synthetic example only", physical={"feed": edge},
+                         agent={"feed": edge}, simulation={"feed": edge})
+        if self.kind.currentText() in ("Assembly interfaces", "Motor with feedback"):
+            if not other:
+                self.error.setText("Choose a model with at least two solids.")
+                return
+            if self.kind.currentText() == "Assembly interfaces":
+                self.add("interfaces", inventory)
+                return
+            try:
+                doc = self.read()
+                if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
+                    raise ValueError("This template needs an empty circuit, motion and interface setup.")
+                doc.update(interfaces=inventory,
+                    circuit=dict(voltage_V=4, supply_class="SELV", resistors=[[1, 0, 4]]),
+                    mechanism=dict(steps=12, dt_s=.0001, gravity_m_s2=[0, 0, 0], friction=.3,
+                                   motor_interface="feed", refine=True,
+                                   joints=[dict(part=part, kind="slide", axis="Y", per_amp=.2)]))
+                self.write(doc)
+                self.error.setText("Check the supply and driven part IDs, assign density and replace example values.")
+            except ValueError as exc:
+                self.error.setText(str(exc))
+            return
         choices = [
             ("part", dict(part=part, mesh_mm=2, fixed="X-", loaded="X+", pressure_MPa=1,
                           temperatures_C=[20, 40])),
@@ -277,6 +301,15 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    if "interfaces" in studies:
+        inventory = studies["interfaces"]
+        yield f"Interfaces · {len(inventory['matched'])} matched · {len(inventory['observed'])} STEP contacts"
+    refined = record["scenario"].get("refinement", {})
+    if refined.get("samples"):
+        end = refined["samples"][-1]
+        low, high = end["position"]
+        yield (f"Final position on two time grids · {low:.6g} to {high:.6g} {refined['position_unit']} "
+               "· numerical spread only")
     for part, item in studies.get("materials", {}).items():
         yield f"{part} · {item['name']} · {item['mass_kg']:.6g} kg"
     for name in ("program", "mechanism"):
@@ -295,7 +328,7 @@ def highlights(record):
                 yield f"  Peak normal force at one contact · {max(forces):.6g} N"
     if "circuit" in studies:
         c = studies["circuit"]
-        yield f"DC supply · {c['current_A']:.6g} A · {c['supply_W']:.6g} W"
+        yield f"Initial DC supply · {c['current_A']:.6g} A · {c['supply_W']:.6g} W"
     if "part" in studies:
         part = studies["part"]
         if "temperature_C" in part:
@@ -386,6 +419,30 @@ class ScenarioResults(QDialog):
         summary.setReadOnly(True)
         summary.setPlainText("\n\n".join(highlights(record)) or "Static checks completed. See Checks and limits.")
         self.tabs.addTab(summary, "Summary")
+        comparison = record["scenario"].get("refinement", {})
+        if comparison.get("samples"):
+            panel = QWidget()
+            group = QVBoxLayout(panel)
+            note = QLabel("Ranges show the two time grids at the same instant. "
+                          "They exclude input and model error.")
+            note.setWordWrap(True)
+            group.addWidget(note)
+            table = QTableWidget(len(comparison["samples"]), 4)
+            table.setEditTriggers(QTableWidget.NoEditTriggers)
+            table.setHorizontalHeaderLabels(["Time (s)", "Current (A)",
+                f"Position ({comparison['position_unit']})", "Power agrees"])
+            for index, row in enumerate(comparison["samples"]):
+                readings = [f"{row['time_s']:.6g}"]
+                for key in ("current_A", "position"):
+                    lo, hi = row[key]
+                    readings.append(f"{lo:.7g} – {hi:.7g}")
+                readings.append("Yes" if row["power_agrees"] else "No")
+                for col, value in enumerate(readings):
+                    table.setItem(index, col, QTableWidgetItem(value))
+            table.resizeColumnsToContents()
+            table.horizontalHeader().setStretchLastSection(True)
+            group.addWidget(table)
+            self.tabs.addTab(panel, "Time-step comparison")
         for title, data in (("Raw data", record["scenario"]["studies"]),
                             ("Checks and limits", record["gate"]), ("Inputs", record["scenario"]["request"])):
             text = QPlainTextEdit()

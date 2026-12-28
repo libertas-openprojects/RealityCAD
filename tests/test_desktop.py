@@ -569,3 +569,25 @@ def test_flow_timeline():
     dialog.findChild(QSlider).setValue(0)
     assert plot.field[1][0] == 1
     dialog.close()
+
+
+def test_feedback_example(tmp_path):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+    from src.desktop.scenario import ScenarioResults, highlights
+    pytest.importorskip("mujoco")
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional ngspice")
+    app = QApplication.instance() or QApplication([])
+    manifest, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
+                         scenario="docs/examples/feedback.json")
+    record = json.loads(manifest.read_text())
+    validate(record)
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    assert any("two time grids" in line for line in highlights(record))
+    dialog = ScenarioResults(None, record)
+    assert "Time-step comparison" in [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
+    dialog.close()

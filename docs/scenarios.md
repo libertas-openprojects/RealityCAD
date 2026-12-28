@@ -17,6 +17,32 @@ After [desktop setup](installation.md), run these commands from the project fold
 
 The [STEP model](examples/slide.step) and all numbers in this example are synthetic. Editing a limit here demonstrates a fault path. A real limit needs an independent engineering basis.
 
+## Try a motor with feedback
+
+Open the same [slide](examples/slide.step), then load [feedback.json](examples/feedback.json) in **Validate → Simulation scenario…**. Run the study and choose **Replay motion**. Step through the frames to see how current and back EMF change as the slide accelerates. All example values are synthetic.
+
+For your own model, select the moving solid, assign its material and choose **Motor with feedback → Insert study**. Check the supply and driven part IDs in the example wiring. The template assumes the first other solid represents the supply. Replace the placeholder wiring, source and physical values before interpreting a result.
+
+- The circuit has one winding resistor between nodes 1 and 0. The `motor_interface` identifies an electrical link from the supply to the single joint using `per_amp`.
+- At each motion sample, ngspice uses the joint velocity and reciprocal SI motor constant to calculate back EMF and current. MuJoCo uses that current to drive the next step. The constant is in N/A for a slide or N·m/A for a hinge. Opening the drive cuts current. A trip remains latched.
+- With `refine` enabled, **Time-step comparison** shows the range of positions and currents observed at matching times on the original and half-step grids. Target times and scheduled power loss stay fixed. A failure on either grid counts. These ranges measure sensitivity to the step size. They do not bound physical error.
+
+This model uses a resistive winding and an ideal DC source. It omits inductance, switching, servo control, heating and saturation. A separate magnetic study cannot run alongside this feedback loop.
+
+## Check assembly interfaces
+
+Choose **Assembly interfaces** to compare the physical inventory, design intent (`agent`) and solver mapping (`simulation`). Give each interface a unique ID and the same ordered triple of source, destination and domain in each applicable layer. Use mechanical, electrical, fluidic, thermal, optical or vacuum. Include a reference for the physical inventory in `source`.
+
+RealityCAD adds static STEP contacts to the physical inventory. For a contact between solid_1 and solid_2, include `"contact/solid_1/solid_2": ["solid_1", "solid_2", "mechanical"]` only in the agent and simulation maps. Contact names use the part IDs in alphabetical order. A mismatch fails the check. Hidden wiring, seals and other connections still require independent evidence.
+
+On the command line, put the `interfaces` object in its own file with the STEP file's `model_sha256` and pass it with `--contract generic --systems path/to/interfaces.json`. Use either this file or the inline inventory. If you also define failure paths, their IDs, directions and domains must match. Every listed consequence needs an incoming path.
+
+## Policy and confidence
+
+The gate treats a circuit as SELV unless you explicitly set `supply_class` to `HV`. An HV request requires the containment declarations in a separate `--declarations` file. An explicit SELV voltage must agree with the supply magnitude. Thermal studies default to all exterior surfaces being touchable. Use `touchable: false` only for an inaccessible solid. The report records this exclusion.
+
+The [project policy](../src/gate/constraints.json) screens declared supplies and prescribed touch temperatures before loading geometry. Heat studies also check the calculated exterior node temperatures. Material-only runs require review because mass uses nominal volume and user-supplied density.
+
 ## Use your own STEP file
 
 Open the model and choose **Validate → Simulation scenario…**. Click **Run scenario** immediately to check stationary overlap alone. This works even if the preset assembly profiles are unavailable.
@@ -50,10 +76,10 @@ Every solid in a dynamic assembly must be an axis-aligned rectangular block. Und
 - Use X, Y or Z for the axis. Give hinges a `pivot_mm` in the original model coordinates.
 - Enter `range` and target `bounds` in metres for slides or radians for hinges, relative to the starting pose. A target checks the joint coordinate at the specified step.
 - Use `effort` in N or N·m, or set `per_amp` to scale the DC supply current. Optional `damping` opposes velocity.
-- Set `power_loss_step` to cut drive input from that step onward. Set `trip_on_overcurrent` to true with a circuit limit to cut input from the start on overload.
+- Set `power_loss_step` to cut drive input from that step onward. Set `trip_on_overcurrent` to true with a circuit limit to cut input on overload.
 - To drive a moving block magnetically, add a `target` to `magnetic` with its part ID, `polarization_T` vector, `mesh` count and `epsilon_m` for force evaluation. The force and torque update with the body pose.
 
-Electrical input flows one way. The model omits back EMF, winding transients, magnetic saturation and controller feedback. Soft contact can produce small penetrations. The STEP check reports every detected positive overlap. Motion between dynamic samples remains unresolved.
+Without a motor interface, electrical input flows one way. The model omits back EMF, winding transients, magnetic saturation and controller feedback. Soft contact can produce small penetrations. The STEP check reports every detected positive overlap. Motion between dynamic samples remains unresolved.
 
 ### Heat and pressure
 
