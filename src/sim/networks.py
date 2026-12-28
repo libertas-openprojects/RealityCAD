@@ -134,6 +134,32 @@ def valve_sources(job, spec, ids, lines):
     return series
 
 
+def resistor_losses(job, spec, indices, destination, assigned, lines):
+    scenario = job.record["scenario"]
+    circuit = scenario["request"]["transient"]
+    if grid(circuit) != grid(spec):
+        raise ValueError("Transient circuit and heat clocks must match")
+    trace = scenario["studies"]["transient"]
+    times = trace["raw_time_s"]
+    if not isinstance(indices, list) or not indices:
+        raise ValueError("List the transient resistor indices for this node")
+    for index in indices:
+        if type(index) is not int or not 0 <= index < len(circuit["resistors"]) or index in assigned:
+            raise ValueError("Use each valid transient resistor index at most once")
+        assigned.add(index)
+        a, b, resistance = circuit["resistors"][index]
+        def voltage(n):
+            return np.asarray(trace["raw"][f"node_{n}_V"]) if n else 0.
+        drop = voltage(a) - voltage(b)
+        samples = zip(times, drop, strict=True)
+        lines.append(f"Vdrop{index} drop{index} 0 PWL(")
+        lines.extend(f"+ {time} {value}" for time, value in samples)
+        lines.append("+ )")
+        lines.append(f"Bloss{index} 0 {destination} I=v(drop{index})^2/{resistance}")
+    job.gate["limits"].append("Resistor heating uses linearly interpolated adaptive voltage drops squared "
+        "over constant resistance. No return temperature dependence or switch losses.")
+
+
 def network(job, spec, thermal):
     kind = "heat" if thermal else "vacuum"
     check_keys(spec, "steps dt_s nodes links source", "ambient_C radiation_links" if thermal else "valves")
@@ -141,6 +167,7 @@ def network(job, spec, thermal):
     dt, steps = grid(spec)
     lines = ["RealityCAD "+kind]
     signals, ids, initial = {}, {}, {}
+    assigned = set()
     if thermal:
         ambient = number(spec["ambient_C"])
         if ambient < -273.15:
@@ -152,7 +179,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat transient_resistors")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -162,6 +189,8 @@ def network(job, spec, thermal):
             studies = job.record["scenario"]["studies"]
             if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat")):
                 raise ValueError("Expected boolean heat options")
+            if "transient_resistors" in node:
+                resistor_losses(job, spec, node["transient_resistors"], i, assigned, lines)
             if node.get("damping_heat"):
                 trace = joint_samples(job, spec, part)
                 points = " ".join(f"{k*dt} {s['damping_W']}" for k,s in enumerate(trace))
@@ -201,6 +230,10 @@ def network(job, spec, thermal):
             lines.append(f"Bpump{i} {i} 0 I=(time < {off*dt})*{sink}*v({i})")
         elif sink:
             lines.append(f"R{i} {i} "+("ambient" if thermal else "0")+f" {1/sink}")
+    if assigned:
+        # Resolve sub-frame Joule energy against test_transient_loss_between_frames.
+        job.gate["limits"].append("Resistor heat solve uses ngspice reltol=1e-7, abstol=1e-12, vntol=1e-9. No error bound.")
+        lines.append(".options reltol=1e-7 abstol=1e-12 vntol=1e-9")
     if not ids:
         raise ValueError("No network nodes")
     for j, (a, b, conductance) in enumerate(spec["links"]):

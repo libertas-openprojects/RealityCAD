@@ -805,3 +805,23 @@ def test_moving_valve(tmp_path):
     assert closed["history"][-1]["solid_3"] == pytest.approx(20)
     joint["effort"] = -.0001
     assert submit()["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_transient_loss_between_frames(study):
+    # Synthetic triangular 4 V pulse across two series 2-ohm resistors.
+    # Per resistor, integral(V²/R) = (2 V)² / (2 ohm) * pulse duration / 3.
+    node = dict(initial_C=20, capacity_J_K=.001, loss_W_K=0)
+    spec = dict(clock=dict(dt_s=.01, steps=2),
+        transient=dict(voltage_V=4, resistors=[[1,2,2],[2,0,2]],
+            waveform=[[0,0],[.001,0],[.004,4],[.007,0],[.02,0]]),
+        heat=dict(source="synthetic", ambient_C=20, links=[], nodes={
+            "solid_1":dict(node, transient_resistors=[0]), "solid_2":dict(node, transient_resistors=[1])}))
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    assert all(abs(row["supply_A"]) < 1e-10 for row in out["transient"]["history"])
+    for part in spec["heat"]["nodes"]:
+        assert out["heat"]["history"][-1][part] == pytest.approx(24, abs=.01)
+    spec["heat"]["nodes"]["solid_2"]["transient_resistors"] = [0]
+    assert study(**spec)["gate"]["verdict"] == "ERROR"
