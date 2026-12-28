@@ -370,9 +370,12 @@ def fields(record):
                                                  np.array(data["element_peak_MPa"]), None)
     if "flow" in studies:
         f = studies["flow"]
-        axes = [a+(np.arange(n)+.5)*(b-a)/n for a,b,n in zip(
-            f["min_mm"], f["max_mm"], spec["flow"]["cells"])]
-        points = np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
+        if "centers_mm" in f:
+            points = np.array(f["centers_mm"])
+        else:
+            axes = [a+(np.arange(n)+.5)*(b-a)/n for a,b,n in zip(
+                f["min_mm"], f["max_mm"], spec["flow"]["cells"])]
+            points = np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
         yield "Flow speed · m/s", (points, np.linalg.norm(f["velocity_m_s"], axis=1), None)
         yield "Kinematic pressure · m²/s²", (points, np.array(f["pressure_m2_s2"]), None)
     escapes = studies.get("transport", {}).get("escaped", [])

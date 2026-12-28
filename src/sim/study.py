@@ -51,6 +51,9 @@ def native(job, directory, name, args=()):
     import subprocess
     from src.sim.calculix.runner import digest
     pins = {
+        "postProcess": ("1912", "d216ca807c24dd1e01789e05038e6d8a022e93d457a0eccca206bc3d420be9a9"),
+        "checkMesh": ("1912", "f3d0e1b316c665170981d18bca99d8517dec1e6a3920f126a51957c836ec0b6b"),
+        "gmshToFoam": ("1912", "628d08434635e9575e74c2e0d2ab5d08cea9e5a1182e8fdaf96fcf246c8eb74a"),
         "ngspice": ("39.3", "9a3a7c79eb4b839f2ca69aa5c1d2c7499b584dc671c69213eb15203aab979bc8"),
         "blockMesh": ("1912.200626", "1ee588717e2f471f169f1842fc4cb98299c989f73156cc2c323312e83c5cded8"),
         "icoFoam": ("1912.200626", "28f88d3a5c871274fdc4514147f2c9447f7d6869153c93662f9a2efc24df4396"),

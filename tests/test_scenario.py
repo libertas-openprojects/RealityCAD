@@ -1164,3 +1164,24 @@ def test_forced_vibration(study):
     doubled = study(**spec)["scenario"]["studies"]["part"]
     assert doubled["max_displacement_mm"] == pytest.approx(2*out["max_displacement_mm"],rel=1e-5)
     assert doubled["peak_von_mises_MPa"] == pytest.approx(2*out["peak_von_mises_MPa"],rel=1e-5)
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/gmshToFoam").exists(),reason="Optional OpenFOAM")
+def test_step_pipe(tmp_path):
+    from build123d import Cylinder, Rot
+    import numpy as np
+    path = tmp_path/"pipe.step"
+    save_step(Rot(0,90,0)*Cylinder(1,4),path)
+    request = tmp_path/"pipe.json"
+    request.write_text(json.dumps(dict(version=1,model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        flow=dict(part="solid_1",mesh_mm=.5,steps=3,dt_s=1e-5,viscosity_m2_s=1e-6,
+                  pressure_drop_Pa=1,density_kg_m3=1000))))
+    manifest, gate = run(path,tmp_path,contract="generic",scenario=request)
+    r = json.loads(manifest.read_text())
+    validate(r)
+    assert "flow" in r["scenario"]["studies"],gate["failures"]
+    out = r["scenario"]["studies"]["flow"]
+    xyz = np.asarray(out["centers_mm"])
+    assert len(xyz) == len(out["velocity_m_s"])
+    assert np.max(abs(xyz[:,0])) > 1 and np.max(np.linalg.norm(xyz[:,1:],axis=1)) < 1
+    assert np.mean(np.asarray(out["velocity_m_s"])[:,0]) > 0
