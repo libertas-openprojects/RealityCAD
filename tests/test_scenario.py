@@ -613,3 +613,22 @@ def test_progressive_damage(study):
               source="synthetic", blocks=[[10, 500], [10, 600], [10, 100]]))
     assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
     assert r["scenario"]["studies"]["fatigue"]["cumulative_damage"] == pytest.approx([.5, 1.1, 1.2])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_pump_campaign(study):
+    r = study(clock=dict(dt_s=.001, steps=10),
+        vacuum=dict(source="synthetic", links=[], nodes={"solid_1": dict(initial_Pa=100, pump_m3_s=8e-7,
+            pump_off_step=10, max_final_Pa=60)}),
+        campaign=dict(source="synthetic sweep", axes=[
+            dict(path=["vacuum","nodes","solid_1","pump_off_step"], values=[0, 10]),
+            dict(path=["vacuum","nodes","solid_1","initial_Pa"], values=[100, 110])],
+            observe=["vacuum","history",10,"solid_1"],
+            measurement=dict(value=100, uncertainty=1, source="synthetic")))
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["campaign"]
+    assert out["complete"] and len(out["cases"]) == 4 and out["closest_case"] == 0
+    assert out["effects"][0]["largest_observed_change"] > 50
+    for case in out["cases"]:
+        validate(json.loads(Path(case["manifest"]).read_text()))
+    assert out["cases"][-1]["verdict"] == "REVIEW_REQUIRED"

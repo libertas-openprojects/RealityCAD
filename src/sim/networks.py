@@ -141,7 +141,7 @@ def network(job, spec, thermal):
                 factor = number(node["radiation_W_K4"], positive=True)
                 lines.append(f"Brad{i} {i} 0 I={factor}*((v({i})+273.15)^4-(v(ambient)+273.15)^4)")
         else:
-            check_keys(node, "initial_Pa pump_m3_s", "leak_Pa_m3_s outgas_Pa_m3_s max_final_Pa")
+            check_keys(node, "initial_Pa pump_m3_s", "leak_Pa_m3_s outgas_Pa_m3_s max_final_Pa pump_off_step")
             capacity = job.parts[part].volume*1e-9
             initial[part] = number(node["initial_Pa"])
             sink = number(node["pump_m3_s"])
@@ -152,7 +152,12 @@ def network(job, spec, thermal):
         if sink < 0:
             raise ValueError("Negative conductance")
         lines.extend([f"C{i} {i} 0 {capacity} IC={initial[part]}", f"I{i} 0 {i} {power}"])
-        if sink:
+        if not thermal and "pump_off_step" in node:
+            off = node["pump_off_step"]
+            if type(off) is not int or not 0 <= off <= steps:
+                raise ValueError("Pump shutdown must be on the requested time grid")
+            lines.append(f"Bpump{i} {i} 0 I=(time < {off*dt})*{sink}*v({i})")
+        elif sink:
             lines.append(f"R{i} {i} "+("ambient" if thermal else "0")+f" {1/sink}")
     if not ids:
         raise ValueError("No network nodes")

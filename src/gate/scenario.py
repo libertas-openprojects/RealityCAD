@@ -4,6 +4,7 @@ from math import isfinite
 
 from src.provenance.manifest import read_input
 from src.sim.networks import network, transient
+from src.sim.campaign import campaign
 from src.sim.clock import bind, timeline
 from src.sim.part import part_study
 from src.sim.circuit import circuit
@@ -127,7 +128,7 @@ ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescri
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "fatigue": fatigue, "recipe": recipe, "transport": transport,
             "transient": transient, "heat": lambda job, spec: network(job, spec, True),
-            "vacuum": lambda job, spec: network(job, spec, False), "dependencies": triggered}
+            "vacuum": lambda job, spec: network(job, spec, False), "dependencies": triggered, "campaign": campaign}
 
 
 def execute(job):
