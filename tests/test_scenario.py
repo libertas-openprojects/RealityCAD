@@ -940,3 +940,21 @@ def test_placement_deviations(study):
     child = json.loads(Path(sweep["cases"][0]["manifest"]).read_text())
     validate(child)
     assert child["results"]["frames"][0]["hits"][0]["volume_mm3"] == pytest.approx(.4)
+
+
+def test_axial_preload_and_contact(study):
+    pytest.importorskip("mujoco")
+    bolt = dict(source="synthetic", stiffness_N_m=100, preload_N=.01, minimum_N=.009, maximum_N=.02)
+    joint = dict(part="solid_1", kind="slide", axis="X", fastener=bolt)
+    mech = dict(steps=8, dt_s=.0001, gravity_m_s2=[0,0,0], friction=0, joints=[joint])
+    r = study(materials={"solid_1": MATERIAL}, mechanism=mech)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert any(f["check"] == "fastener tension" for f in r["findings"])
+    for row in r["scenario"]["studies"]["mechanism"]["history"]:
+        assert row["joints"]["solid_1"]["tension_N"] == pytest.approx(.01+100*row["q"][0])
+    joint["effort"] = .1
+    mech.update(placement_mm={"solid_2":[-2,0,0]}, contact_limits=[
+        dict(parts=["solid_1","solid_2"], max_N=.00001, source="synthetic")])
+    r = study(materials={"solid_1": MATERIAL}, mechanism=mech)
+    assert any(f["check"] == "contact load" for f in r["findings"]), r["gate"]["failures"]
+    assert len(r["scenario"]["studies"]["mechanism"]["history"]) == 9

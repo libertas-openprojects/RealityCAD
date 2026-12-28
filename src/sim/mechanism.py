@@ -82,7 +82,7 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -129,11 +129,20 @@ def mechanism(job, spec):
         job.gate["limits"].append("Placement deviations translate individual bodies in world mm at "
             "assembly. Hinge pivots remain at their declared world positions. Static checks use nominal STEP.")
     bodies, motors = {}, {}
+    bolts, limits = {}, {}
+    from .evidence import label
+    for limit in spec.get("contact_limits", []):
+        check_keys(limit, "parts max_N source")
+        label(limit["source"])
+        pair = tuple(sorted(limit["parts"]))
+        if len(pair) != 2 or pair[0] == pair[1] or not set(pair) <= boxes.keys() or pair in limits:
+            raise ValueError("Contact limit needs a unique pair of distinct parts")
+        limits[pair] = number(limit["max_N"], positive=True)
     friction = number(spec["friction"])
     if friction < 0:
         raise ValueError("Negative friction")
     for joint in spec["joints"]:
-        check_keys(joint, "part kind", "parent axis pivot_mm range damping effort per_amp stiffness frictionloss servo")
+        check_keys(joint, "part kind", "parent axis pivot_mm range damping effort per_amp stiffness frictionloss servo fastener")
         name, kind = joint["part"], joint["kind"]
         parent = joint.get("parent")
         if name in bodies or name not in boxes or kind not in ("slide", "hinge", "fixed", "free"):
@@ -164,6 +173,21 @@ def mechanism(job, spec):
         for key in ("stiffness", "frictionloss"):
             if key in joint:
                 attrs[key] = str(number(joint[key], positive=True))
+        if "fastener" in joint:
+            bolt = joint["fastener"]
+            check_keys(bolt, "source stiffness_N_m preload_N minimum_N maximum_N")
+            label(bolt["source"])
+            if kind != "slide" or "stiffness" in joint:
+                raise ValueError("Axial fastener requires a slide without another joint spring")
+            stiffness = number(bolt["stiffness_N_m"], positive=True)
+            preload = number(bolt["preload_N"], positive=True)
+            lo, hi = number(bolt["minimum_N"]), number(bolt["maximum_N"])
+            if not 0 <= lo < hi:
+                raise ValueError("Invalid fastener tension interval")
+            attrs.update(stiffness=str(stiffness), springref=str(-preload/stiffness))
+            bolts[name] = (lo, hi)
+            job.gate["limits"].append(f"{name} axial fastener uses a bilateral linear joint spring. "
+                "Positive displacement opens the joint. No thread, shear or separation model.")
         ET.SubElement(body, "joint", **attrs)
         if "servo" in joint:
             if "effort" in joint or "per_amp" in joint:
@@ -186,6 +210,11 @@ def mechanism(job, spec):
             effort = number(joint.get("effort", 0))
         motors[name] = effort
         ET.SubElement(drives, "motor", name=name, joint=name)
+    if any(not set(pair).intersection(bodies) for pair in limits):
+        raise ValueError("Contact limit requires a dynamic pair")
+    if limits:
+        job.gate["limits"].append("Contact checks sum sampled compressive normals per pair. "
+            "Unobserved impacts between samples and static reactions are excluded.")
     if not bodies:
         raise ValueError("Declare moving bodies")
     for link in spec.get("transmissions", []):
@@ -297,6 +326,9 @@ def mechanism(job, spec):
                 name: dict(position=float(data.joint(name).qpos[0]),
                            damping_W=float(model.dof_damping[model.joint(name).dofadr[0]]*data.joint(name).qvel[0]**2))
                 for name in motors}
+            for name in bolts:
+                dof = model.joint(name).dofadr[0]
+                history[-1]["joints"][name]["tension_N"] = -float(data.qfrc_spring[dof])
             if electrical is not None:
                 history[-1]["electrical"] = electrical
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
@@ -308,6 +340,23 @@ def mechanism(job, spec):
     if not feedback:
         job.gate["limits"].append("Prescribed drive. Motion does not change supply current.")
     result = trajectories(job, samples())
+    for name, (low, high) in bolts.items():
+        loads = [s["joints"][name]["tension_N"] for s in history]
+        for k in sorted({loads.index(min(loads)), loads.index(max(loads))}):
+            if not low <= loads[k] <= high:
+                job.findings.append(dict(check="fastener tension", parts=[name],
+                    message=f"{name} at step {k}: {loads[k]:g} N outside [{low:g}, {high:g}] N"))
+    peaks = []
+    for pair, maximum in limits.items():
+        loads = [sum(c["normal_N"] for c in row["contacts"] if tuple(sorted(c["parts"])) == pair)
+                 for row in history]
+        peak = max(loads)
+        peaks.append(dict(parts=list(pair), step=loads.index(peak), peak_N=peak))
+        if peak > maximum:
+            job.findings.append(dict(check="contact load", parts=list(pair),
+                message=f"{pair} at step {loads.index(peak)}: normal load {peak:g} N exceeds {maximum:g} N"))
+    if peaks:
+        result["contact_peaks"] = peaks
     if feedback and feedback.bearing:
         worst = min(history, key=lambda row: row["electrical"]["clearance_um"])
         result["minimum_clearance_um"] = worst["electrical"]["clearance_um"]
