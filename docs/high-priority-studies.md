@@ -45,3 +45,38 @@ In a campaign, use `joint_weights` to keep measured inputs paired. Each axis sup
 To test a fitted case, add `holdout` with its own `observe` path, `value`, `uncertainty` and `source`. The ordinary `measurement` selects the closest case. Only then does the gate compare the separate output against the held-out measurement. A mismatch fails the check. Confirm the independence and units of both measurements. Agreement at one point cannot validate other operating conditions.
 
 The [scenario tests](../tests/test_scenario.py) include a cylindrical channel, analytical pump-down, load scaling, field reversal, beam obstruction and paired measurements. Solver versions come from the [physics pins](../requirements-physics.txt), [native runtime](../src/sim/study.py) and [CalculiX inventory](../src/sim/calculix/toolchain.json).
+
+## Additional desktop studies
+
+Run `./realitycad-desktop --setup-physics` to update the [optional dependencies](../requirements-physics.txt), including LightPipes, ROSS and a compatible Plotly version. Open **Validate → Simulation scenario…**, choose a preset and click **Insert study**. The inputs come from [synthetic regression cases](../tests/test_scenario.py). Replace them with data for your design and record its source. Results still require independent review.
+
+### Flexible rotor
+
+Select a solid cylindrical shaft parallel to Z and assign density, Young’s modulus and Poisson’s ratio. Set the speed, disk properties and unbalance. Station zero is the low Z end. The final station equals the number of segments.
+
+Enter the journal clearance, eccentricity, attitude and lubricant properties. [ROSS](../src/sim/rotor.py) calculates pressure and uses the resulting stiffness and damping at both ends of the flexible shaft. **Summary** reports the largest synchronous orbit and a lower bound on film thickness. The bound subtracts the larger bearing orbit from the static minimum gap. A bound at or below `journal.minimum_film_um` triggers a finding. This screen assumes identical journals and a prescribed operating point. It cannot establish equilibrium, stability, heating or transient rubbing.
+
+### Turbulent channel and sealed argon
+
+Select a rectangular solid representing the **fluid volume**. Scrub **Fields** to inspect individual cells. A blank frame means the solver has no sample at that time.
+
+- **Turbulent channel** uses [OpenFOAM k–ε](../src/sim/flow.py) with wall functions. Supply initial and inlet turbulent kinetic energy and dissipation. Inspect the energy field alongside speed and pressure. Check near-wall resolution and time-step convergence separately. The turbulence option also works in a rectangular lid-driven cavity. Arbitrary meshed channels remain laminar.
+- **Sealed argon** uses [direct simulation Monte Carlo](../src/sim/rarefied.py). Set gas and wall temperatures, initial drift and number density. Estimate parcel count by multiplying density by volume in cubic metres and dividing by molecules per parcel. Large volumes can require substantial memory. Initialization is stochastic. The gate checks conservation against the actual starting count. Inspect number density and repeat with finer cells, shorter steps and more parcels before interpreting variations. This closed box excludes pumping, chemistry and open boundaries. Argon parameters follow the [OpenFOAM v1912 examples](https://deb.debian.org/debian/pool/main/o/openfoam/openfoam-examples_1912.200626-1_all.deb), file `discreteMethods/dsmcFoam/supersonicCorner/constant/dsmcProperties`.
+
+### Saturable core
+
+Enter the winding turns, magnetic path length, cross section and a B–H curve under `transient.cores`. Each pair gives H in A/m followed by B in tesla. Start at the origin and increase both values strictly. The [ngspice circuit](../src/sim/networks.py) mirrors the curve for negative excitation. Compare winding current and flux density in **Timeline**. A run outside the curve is incomplete. Set `max_T` to check a design limit. The lumped model omits hysteresis and eddy currents and does not change the separate free-space field calculation.
+
+### Edge crack and surface crack
+
+Select a rectangular specimen and set the width direction. For **Edge crack**, enter crack length. For **Surface crack**, choose a separate thickness direction and enter depth and half-length. Replace the load blocks and material growth constants. **Summary** reports the last dimensions and why [growth stopped](../src/sim/evidence.py). This study tracks dimensions under tensile loading. It leaves the STEP shape and load path unchanged.
+
+### Aperture diffraction
+
+Set the wavelength, aperture diameter and propagation distance. **Fields** shows relative intensity in the local detector plane. Add a centered detector radius and `min_fraction` to check captured power. Repeat with a larger window and finer sampling to check for periodic wraparound and resolution errors. [LightPipes](../src/sim/optics.py) propagates a monochromatic plane wave through an ideal circular aperture. STEP obstructions, polarization and absolute power are outside this calculation.
+
+### Calibration sweep
+
+Open [slide.step](examples/slide.step) and load [calibration.json](examples/calibration.json). The example compares candidate resistance values against synthetic current samples. **Summary** identifies the best case. In the manifest, inspect each case’s `fit` residuals and the selected cases’ `validation` residuals.
+
+Replace the readings with sourced values and positive uncertainties in matching units. Use distinct observation paths for fitting and validation. The [campaign](../src/sim/campaign.py) minimizes the root mean square of residuals divided by their uncertainties using only the fit readings. It checks every tied winner against the held-out readings. A selected case outside any supplied interval fails. Selection is limited to the sampled cases. Verify measurement independence and units separately. The example provides no experimental validation.
