@@ -60,7 +60,9 @@ def native(job, directory, name, args=()):
     exe = root/"bin"/name
     if not exe.exists() or digest(exe) != pin:
         raise ValueError(f"Missing or mismatched {name}. Run scripts/stage_physics.py")
-    job.record["solvers"].append(dict(name=name, version=version, pin=pin))
+    entry = dict(name=name, version=version, pin=pin)
+    if entry not in job.record["solvers"]:
+        job.record["solvers"].append(entry)
     env = dict(os.environ, HOME=str(directory.resolve()), WM_PROJECT_DIR=str(root/"share/openfoam"),
                FOAM_ETC=str(root/"share/openfoam/etc"), LD_LIBRARY_PATH=":".join(
                    [str(root/"lib"), str(root/"lib/x86_64-linux-gnu"), os.environ.get("LD_LIBRARY_PATH", "")]))

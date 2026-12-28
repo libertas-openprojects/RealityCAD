@@ -12,7 +12,7 @@ def values(v):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -31,6 +31,10 @@ def mechanism(job, spec):
         if abs(current) > limit:
             loss = 0
             cause = f"overcurrent trip ({current:g} A, limit {limit:g} A)"
+    feedback = None
+    if "motor_interface" in spec:
+        from .exchange import MotorExchange
+        feedback = MotorExchange(job, spec)
     root = ET.Element("mujoco")
     ET.SubElement(root, "compiler", angle="radian")
     option = ET.SubElement(root, "option", timestep=str(dt), gravity=values(vector(spec["gravity_m_s2"])))
@@ -114,7 +118,18 @@ def mechanism(job, spec):
         events.append(dict(step=loss, time_s=loss*dt, cause=cause,
                            effect="zero actuator input", affected=affected))
     def samples():
+        nonlocal loss, cause
         for k in range(steps+1):
+            electrical = None
+            if feedback:
+                velocity = float(data.joint(feedback.part).qvel[0])
+                electrical = feedback.exchange(k, velocity, k < loss)
+                if electrical["trip"]:
+                    loss = k
+                    cause = "overcurrent trip"
+                    events.append(dict(step=k, time_s=k*dt, cause=cause,
+                                       effect="zero actuator input", affected=list(motors)))
+                motors[feedback.part] = electrical["effort"]
             for name, effort in motors.items():
                 data.actuator(name).ctrl[0] = effort if k < loss else 0
             wrench = np.zeros(6)
@@ -152,12 +167,16 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 drive=data.ctrl.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            if electrical is not None:
+                history[-1]["electrical"] = electrical
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())
             if k < steps:
                 mj.mj_step(model, data)
     job.gate["limits"].append("MuJoCo SI units, ideal effort motors, rectangular solids only. "
                               "Soft contacts can penetrate. Every dynamic interval requires review. "
-                              "DC drive is one-way. No damage model.")
+                              "No damage model.")
+    if not feedback:
+        job.gate["limits"].append("Prescribed drive. Motion does not change supply current.")
     result = trajectories(job, samples())
     result.update(history=history, model_xml=xml, events=events, targets=measurements)
     return result

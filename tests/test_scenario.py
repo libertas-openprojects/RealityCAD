@@ -343,3 +343,48 @@ def test_generic_systems_sidecar(tmp_path):
         validate(record)
         assert record["interfaces"]["observed"] == ["contact/solid_1/solid_2"]
         assert gate["verdict"] == ("REVIEW_REQUIRED" if declared else "FAIL")
+
+
+def motor_inputs():
+    return dict(interfaces=interface_spec(), materials={"solid_1": MATERIAL},
+                circuit=dict(voltage_V=4, resistors=[[1, 0, 4]]),
+                mechanism=dict(dt_s=.0001, steps=6, gravity_m_s2=[0, 0, 0], friction=0,
+                    joints=[dict(part="solid_1", kind="slide", axis="Y", per_amp=.2)],
+                    motor_interface="feed"))
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_velocity_feedback(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["mechanism"]["power_loss_step"] = 4
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    history = r["scenario"]["studies"]["mechanism"]["history"]
+    assert len(history) == 7
+    for sample in history[:4]:
+        electrical = sample["electrical"]
+        emf = .2*sample["velocity"][0]
+        assert electrical["back_emf_V"] == pytest.approx(emf)
+        assert electrical["current_A"] == pytest.approx((4-emf)/4)
+        assert sample["drive"][0] == pytest.approx(.2*electrical["current_A"])
+    assert history[0]["drive"][0] > history[3]["drive"][0] > 0
+    assert all(not row["electrical"]["powered"] and row["drive"] == [0] for row in history[4:])
+    spec["interfaces"]["simulation"] = {}
+    bad = study(**spec)
+    assert bad["gate"]["verdict"] == "FAIL"
+    assert "mechanism" not in bad["scenario"]["studies"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_velocity_overload(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["circuit"]["limit_A"] = 1.01
+    spec["mechanism"].update(gravity_m_s2=[0, -30000, 0], trip_on_overcurrent=True)
+    report = study(**spec)
+    assert report["gate"]["verdict"] == "FAIL", report["gate"]["failures"]
+    study_out = report["scenario"]["studies"]["mechanism"]
+    assert study_out["events"][0]["step"] == 1
+    assert study_out["history"][1]["electrical"]["pre_trip_A"] > 1.01
+    assert all(row["drive"] == [0] for row in study_out["history"][1:])
