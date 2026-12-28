@@ -25,6 +25,22 @@ class MotorExchange:
         resistors = self.spec["resistors"]
         if len(resistors) != 1 or set(resistors[0][:2]) != {0, 1}:
             raise ValueError("Feedback requires one winding resistor across nodes 1 and 0")
+        self.winding = spec.get("winding")
+        if "winding" in spec:
+            from .study import check_keys
+            from .evidence import label
+            check_keys(self.winding, "initial_C ambient_C capacity_J_K loss_W_K alpha_per_K source", "trip_C")
+            label(self.winding["source"])
+            self.temperature = number(self.winding["initial_C"])
+            self.power = 0.
+            self.dt = spec["dt_s"]
+            if min(self.temperature, number(self.winding["ambient_C"])) < -273.15:
+                raise ValueError("Physical temperatures required")
+            number(self.winding["capacity_J_K"], positive=True)
+            number(self.winding["loss_W_K"], positive=True)
+            number(self.winding["alpha_per_K"])
+            job.gate["limits"].append("Uniform winding temperature. Power held over each step. "
+                "Linear resistance referenced to initial temperature. No enclosure temperature model.")
         self.limit = self.spec.get("limit_A")
         self.protect = spec.get("trip_on_overcurrent", False)
         job.gate["limits"].append(
@@ -36,9 +52,34 @@ class MotorExchange:
                                     dt_s=spec["dt_s"], order=["velocity", "ngspice", "effort", "MuJoCo"])
 
     def exchange(self, step, velocity, powered):
+        if self.winding is None:
+            return self.electrical(step, velocity, powered, self.spec)
+        from .networks import solve
+        w = self.winding
+        if step:
+            lines = ["Winding heat balance", f"Vamb 1 0 {w['ambient_C']}",
+                     f"Rloss 1 2 {1/w['loss_W_K']}", f"Cth 2 0 {w['capacity_J_K']} IC={self.temperature}",
+                     f"Iheat 0 2 {self.power}"]
+            sample = solve(self.job, f"winding-{step}", dict(dt_s=self.dt, steps=1), lines,
+                           {"temperature_C":"v(2)"}, initial=True)
+            self.temperature = sample["history"][-1]["temperature_C"]
+        resistance = number(self.spec["resistors"][0][2]*(1+w["alpha_per_K"]*(
+            self.temperature-w["initial_C"])), positive=True)
+        thermal_trip = powered and "trip_C" in w and self.temperature >= number(w["trip_C"])
+        result = self.electrical(step, velocity, powered and not thermal_trip,
+                                 dict(self.spec, resistors=[[1,0,resistance]]))
+        if thermal_trip:
+            result.update(trip=True, cause="winding temperature trip")
+            self.job.findings.append(dict(check="winding", parts=[self.part], interface=self.key,
+                message=f"{self.part} winding reaches {self.temperature:g} °C at step {step}, drive disconnected"))
+        self.power = number(result["current_A"]**2*resistance)
+        result.update(winding_C=self.temperature, resistance_ohm=resistance, loss_W=self.power)
+        return result
+
+    def electrical(self, step, velocity, powered, spec):
         if not powered:
             return dict(powered=False, current_A=0, effort=0, trip=False, back_emf_V=None)
-        result = circuit(self.job, self.spec, motor=(step, velocity, self.gain))
+        result = circuit(self.job, spec, motor=(step, velocity, self.gain))
         current = result["current_A"]
         overload = self.limit is not None and abs(current) > self.limit
         if overload and step:

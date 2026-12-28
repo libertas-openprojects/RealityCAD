@@ -40,7 +40,8 @@ def solve(job, name, spec, lines, signals, initial=False):
     # With UIC the first raw sample follows t=0. Never display extrapolated initial values.
     history = [dict(time_s=i*dt, **dict(zip(signals, row[1:].tolist(), strict=True)))
                for i, row in enumerate(aligned) if i or not initial]
-    job.gate["limits"].append(f"{name} uses ngspice linearize for display. Raw adaptive samples retained for checks.")
+    if not name.startswith("winding-"):
+        job.gate["limits"].append(f"{name} uses ngspice linearize for display. Raw adaptive samples retained for checks.")
     return dict(history=history, raw_time_s=raw[:, 0].tolist(),
                 raw={key: raw[:, i+1].tolist() for i, key in enumerate(signals)})
 
@@ -129,7 +130,7 @@ def network(job, spec, thermal):
             if node.get("circuit"):
                 power += studies["circuit"]["supply_W"]
             if node.get("motor"):
-                if node.get("circuit") or job.record["scenario"]["exchange"]["motor"] != part:
+                if "winding" in job.record["scenario"]["request"]["mechanism"] or node.get("circuit") or job.record["scenario"]["exchange"]["motor"] != part:
                     raise ValueError("Use motor losses only on the driven part")
                 trace = studies["mechanism"]["history"]
                 if len(trace) != steps+1 or trace[1]["time_s"] != dt:

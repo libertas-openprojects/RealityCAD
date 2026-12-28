@@ -32,7 +32,7 @@ def primitive(part):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -53,6 +53,8 @@ def mechanism(job, spec):
             cause = f"overcurrent trip ({current:g} A, limit {limit:g} A)"
     if type(spec.get("refine", False)) is not bool or (spec.get("refine") and "motor_interface" not in spec):
         raise ValueError("refine requires a motor interface and a boolean")
+    if "winding" in spec and "motor_interface" not in spec:
+        raise ValueError("A thermal winding requires a feedback motor")
     feedback = None
     if "motor_interface" in spec:
         from .exchange import MotorExchange
@@ -179,7 +181,7 @@ def mechanism(job, spec):
                 electrical["position"] = float(data.joint(feedback.part).qpos[0])
                 if electrical["trip"]:
                     loss = k
-                    cause = "overcurrent trip"
+                    cause = electrical.get("cause", "overcurrent trip")
                     events.append(dict(step=k, time_s=k*dt, cause=cause,
                                        effect="zero actuator input", affected=list(motors)))
                 motors[feedback.part] = electrical["effort"]

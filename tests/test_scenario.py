@@ -632,3 +632,18 @@ def test_pump_campaign(study):
     for case in out["cases"]:
         validate(json.loads(Path(case["manifest"]).read_text()))
     assert out["cases"][-1]["verdict"] == "REVIEW_REQUIRED"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_winding_feedback(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["mechanism"]["winding"] = dict(initial_C=20, ambient_C=20, capacity_J_K=.0001,
+        loss_W_K=.01, alpha_per_K=.01, trip_C=26, source="synthetic test")
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["mechanism"]
+    trace = [s["electrical"] for s in out["history"]]
+    assert trace[1]["resistance_ohm"] > 4 and trace[1]["winding_C"] > 20
+    assert out["events"][0]["cause"] == "winding temperature trip"
+    assert trace[-1]["loss_W"] == 0 and trace[-1]["winding_C"] < max(x["winding_C"] for x in trace)
