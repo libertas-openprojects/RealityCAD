@@ -46,6 +46,42 @@ def solve(job, name, spec, lines, signals, initial=False):
                 raw={key: raw[:, i+1].tolist() for i, key in enumerate(signals)})
 
 
+def core_curve(core):
+    """Tabulate NI versus common flux at every material breakpoint.
+
+    With no leakage, flux is identical in series sections. Ampere's law
+    gives NI = sum(length * H(flux / area)). The union of knots preserves
+    every linear segment within the intersection of the supplied domains.
+    """
+    if "sections" in core:
+        check_keys(core,"nodes turns sections")
+        sections = core["sections"]
+        if not isinstance(sections,list) or not sections:
+            raise ValueError("Supply at least one core section")
+        for section in sections:
+            check_keys(section,"area_m2 path_m bh source","max_T")
+    else:
+        check_keys(core,"nodes turns area_m2 path_m bh source","max_T")
+        sections = [core]
+    curves = []
+    for section in sections:
+        label(section["source"])
+        area = number(section["area_m2"],positive=True)
+        length = number(section["path_m"],positive=True)
+        curve = [(number(h),number(b)) for h,b in section["bh"]]
+        if (len(curve)<2 or curve[0] != (0,0) or
+                any(h1>=h2 or b1>=b2 for (h1,b1),(h2,b2) in zip(curve,curve[1:]))):
+            raise ValueError("Supply increasing H and B from the origin")
+        h,b = np.array(curve).T
+        curves.append((b*area,h*length))
+    bound = min(x[-1] for x,_ in curves)
+    flux = np.unique(np.concatenate([x[x<=bound] for x,_ in curves]))
+    mmf = sum(np.interp(flux,x,y) for x,y in curves)
+    if not np.all(np.isfinite(mmf)) or not np.all(np.diff(mmf)>0) or len(flux)<2:
+        raise ValueError("Invalid magnetic path")
+    return sections, list(zip(mmf.tolist(),(flux/sections[0]["area_m2"]).tolist()))
+
+
 def transient(job, spec):
     check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A cores")
     dt, steps = grid(spec)
@@ -76,29 +112,32 @@ def transient(job, spec):
             lines.append(f"{prefix}{i} {pair(a,b)} {number(value, positive=True)}")
             if prefix == "L":
                 signals[f"L{i}_A"] = f"i(l{i})"
+    paths = []
     for i, core in enumerate(spec.get("cores", [])):
-        check_keys(core,"nodes turns area_m2 path_m bh source","max_T")
-        label(core["source"])
+        sections, curve = core_curve(core)
+        paths.append((sections,curve[-1][0]))
         a,b = core["nodes"]
         pair(a,b)
         turns = core["turns"]
         if type(turns) is not int or turns < 1:
             raise ValueError("Positive integer turns required")
-        scale = number(core["area_m2"],positive=True)*turns
-        gain = turns/number(core["path_m"],positive=True)
-        curve = [(number(h),number(bfield)) for h,bfield in core["bh"]]
-        if (len(curve)<2 or curve[0] != (0,0) or
-                any(h1>=h2 or b1>=b2 for (h1,b1),(h2,b2) in zip(curve,curve[1:]))):
-            raise ValueError("Supply increasing H and B from the origin")
+        area = sections[0]["area_m2"]
+        scale = area*turns
         signed = [(-h,-v) for h,v in reversed(curve[1:])] + curve
         table = ",".join(f"{h},{v}" for h,v in signed)
         # Numerical voltage represents B. The measuring branch gives N*A*dB/dt
         # through ngspice's capacitive companion and current-controlled source.
         lines.extend([f"Vsense{i} {a} pole{i} 0",f"Hcoil{i} pole{i} {b} Vmeter{i} 1",
-                      f"Bfield{i} induction{i} 0 V=pwl(i(Vsense{i})*{gain},{table})",
+                      f"Bfield{i} induction{i} 0 V=pwl(i(Vsense{i})*{turns},{table})",
                       f"Vmeter{i} induction{i} flux{i} 0",f"Cflux{i} flux{i} 0 {scale}"])
         signals[f"core{i}_A"] = f"i(vsense{i})"
-        signals[f"core{i}_T"] = f"v(induction{i})"
+        if "sections" in core:
+            for j,section in enumerate(sections):
+                ratio = area/section["area_m2"]
+                lines.append(f"Esection{i}_{j} section{i}_{j} 0 induction{i} 0 {ratio}")
+                signals[f"core{i}_section{j}_T"] = f"v(section{i}_{j})"
+        else:
+            signals[f"core{i}_T"] = f"v(induction{i})"
     for i, (a, b, k) in enumerate(spec.get("mutual", [])):
         if a == b or any(type(x) is not int or not 0 <= x < len(spec["inductors"]) for x in (a, b)):
             raise ValueError("Invalid inductor indices")
@@ -116,14 +155,17 @@ def transient(job, spec):
         row["supply_A"] *= -1
     out["raw"]["supply_A"] = [-v for v in out["raw"]["supply_A"]]
     for i,core in enumerate(spec.get("cores",[])):
-        hmax = max(map(abs,out["raw"][f"core{i}_A"]))*core["turns"]/core["path_m"]
-        if hmax > core["bh"][-1][0]:
+        sections, max_mmf = paths[i]
+        if max(map(abs,out["raw"][f"core{i}_A"]))*core["turns"] > max_mmf:
             raise ValueError(f"Core {i} left supplied B-H curve")
-        bmax = max(map(abs,out["raw"][f"core{i}_T"]))
-        if "max_T" in core and bmax > number(core["max_T"],positive=True):
-            job.findings.append(dict(check="core flux",message=f"Core {i} reached {bmax:g} T above supplied limit"))
-        job.gate["limits"].append("Closed uniform magnetic path. Odd, piecewise-linear B-H relation. "
-            "No hysteresis, eddy losses, leakage field or return coupling to Magpylib.")
+        for j, section in enumerate(sections):
+            key = f"core{i}_section{j}_T" if "sections" in core else f"core{i}_T"
+            bmax = max(map(abs,out["raw"][key]))
+            if "max_T" in section and bmax > number(section["max_T"],positive=True):
+                job.findings.append(dict(check="core flux",message=f"{key} reached {bmax:g} T above supplied limit"))
+        job.gate["limits"].append("Closed magnetic path, common flux through uniform series sections. "
+            "Odd, piecewise-linear B-H relation. No fringing, hysteresis, eddy losses, "
+            "leakage field or return coupling to Magpylib.")
     peak = max(map(abs, out["raw"]["supply_A"]))
     if "limit_A" in spec and peak > number(spec["limit_A"], positive=True):
         job.findings.append(dict(check="overcurrent", message=f"Transient supply peak {peak:g} A exceeds limit"))

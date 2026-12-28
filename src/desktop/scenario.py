@@ -74,7 +74,7 @@ class ScenarioEditor(QDialog):
                                  "Forced vibration", "Transient coil", "STEP flow channel",
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
-                                 "Sealed argon", "Open argon", "Saturable core", "Calibration sweep",
+                                 "Sealed argon", "Open argon", "Saturable core", "Sectioned core", "Calibration sweep",
                                  "Surface crack", "Edge crack", "Breakable link"])
         button(left, "Insert study", self.insert)
         left.addStretch()
@@ -191,9 +191,13 @@ class ScenarioEditor(QDialog):
                 gas["reservoir"] = dict(face="X+", density_per_m3=0, temperature_K=300,
                                         drift_m_s=[0,0,0], source="synthetic")
             return self.add("rarefied", gas)
-        if kind == "Saturable core":
+        if kind in ("Saturable core", "Sectioned core"):
             core = dict(nodes=[2,0], turns=100, area_m2=.0001, path_m=.1,
                         bh=[[0,0],[100,.1],[2000,.29]], source="synthetic")
+            if kind == "Sectioned core":
+                wide = dict(area_m2=.0001, path_m=.05, bh=[[0,0],[100,.1],[2000,2]], source="synthetic")
+                narrow = dict(wide, area_m2=.00005, bh=core["bh"], max_T=.15)
+                core = dict(nodes=[2,0], turns=100, sections=[wide,narrow])
             return self.add("transient", dict(voltage_V=1, resistors=[[1,2,1]],
                 waveform=[[0,0],[.0001,1]], steps=50, dt_s=.0001, cores=[core]))
         if kind in ("Surface crack", "Edge crack"):

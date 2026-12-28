@@ -1472,3 +1472,27 @@ def test_breakable_tension_links(study):
     link["rest_mm"] = 5
     slack,_ = simulate()
     assert not slack["events"] and slack["history"][-1]["q"][1] == 0
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_sectioned_core(study):
+    wide = dict(area_m2=.0001,path_m=.05,bh=[[0,0],[100,.1],[2000,2]],source="synthetic")
+    narrow = dict(wide,area_m2=.00005,max_T=.15)
+    core = dict(nodes=[2,0],turns=100,sections=[wide,narrow])
+    spec = dict(voltage_V=1,resistors=[[1,2,1]],waveform=[[0,0],[.0001,1]],
+                steps=50,dt_s=.0001,cores=[core])
+    def submit():
+        r = study(transient=spec)
+        assert "transient" in r["scenario"]["studies"], r["gate"]["failures"]
+        return r["scenario"]["studies"]["transient"],r
+    linear,_ = submit()
+    assert linear["history"][-1]["core0_A"] == pytest.approx(
+        study(transient=dict(spec,cores=[],inductors=[[2,0,.01/1.5]]))["scenario"]["studies"]["transient"]["history"][-1]["L0_A"],rel=.001)
+    narrow["bh"] = [[0,0],[100,.1],[2000,.29]]
+    saturated,r = submit()
+    assert saturated["peak_A"] > linear["peak_A"]
+    assert any("core0_section1" in f["message"] for f in r["findings"])
+    for row in saturated["history"]:
+        assert row["core0_section1_T"] == pytest.approx(2*row["core0_section0_T"])
+    narrow["bh"] = [[0,0],[100,.1]]
+    assert study(transient=spec)["gate"]["verdict"]=="ERROR"

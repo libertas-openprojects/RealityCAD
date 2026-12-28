@@ -75,6 +75,8 @@ Select a rectangular solid representing the **fluid volume**. Scrub **Fields** t
 
 Enter the winding turns, magnetic path length, cross section and a B–H curve under `transient.cores`. Each pair gives H in A/m followed by B in tesla. Start at the origin and increase both values strictly. The [ngspice circuit](../src/sim/networks.py) mirrors the curve for negative excitation. Compare winding current and flux density in **Timeline**. A run outside the curve is incomplete. Set `max_T` to check a design limit. The lumped model omits hysteresis and eddy currents and does not change the separate free-space field calculation.
 
+**Sectioned core** puts several materials or cross sections in series on one closed flux path. Each section supplies its own area, length, B–H curve, source and optional `max_T`. Compare `core0_section0_T` and `core0_section1_T` in **Timeline**. The [example](../tests/test_scenario.py) deliberately exceeds the narrower section’s limit. The circuit uses the sum of magnetomotive drops at each common flux, retaining every curve breakpoint up to the first section’s data limit. It assumes uniform flux density within each section and excludes branches, leakage, fringing and a three-dimensional field solution.
+
 ### Edge crack and surface crack
 
 Select a rectangular specimen and set the width direction. For **Edge crack**, enter crack length. For **Surface crack**, choose a separate thickness direction and enter depth and half-length. Replace the load blocks and material growth constants. **Summary** reports the last dimensions and why [growth stopped](../src/sim/evidence.py). This study tracks dimensions under tensile loading. It leaves the STEP shape and load path unchanged.
