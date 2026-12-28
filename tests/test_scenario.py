@@ -719,3 +719,27 @@ def test_face_heating(study):
         assert temp == pytest.approx(avg + 20*(((x+1)/2)**2 - 1/3), abs=.05)
     heat["flux_W_m2"] = {"middle": 1}
     assert study(**inputs)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_weighted_fault_combinations(study):
+    axes = [dict(path=["vacuum", "nodes", "solid_1", "pump_off_step"], values=[10, 5], weights=[3, 1]),
+            dict(path=["vacuum", "nodes", "solid_1", "initial_Pa"], values=[80, 110], weights=[1, 1])]
+    spec = dict(clock=dict(dt_s=.001, steps=10),
+        vacuum=dict(source="synthetic", links=[], nodes={"solid_1": dict(initial_Pa=80, pump_m3_s=8e-7,
+            pump_off_step=10, max_final_Pa=60)}),
+        campaign=dict(source="synthetic", axes=axes, observe=["vacuum","history",10,"solid_1"]))
+    report = study(**spec)
+    sweep = report["scenario"]["studies"]["campaign"]
+    assert sweep["baseline_case"] == 0
+    assert [row["case"] for row in sweep["minimal_failures"]] == [3]
+    assert len(sweep["minimal_failures"][0]["changes"]) == 2
+    stats = sweep["distribution"]
+    assert stats["verdict_probability"] == {"FAIL": .125, "REVIEW_REQUIRED": .875, "PASS": 0}
+    samples = [case["value"] for case in sweep["cases"]]
+    import statistics
+    repeated = samples[:2]*3 + samples[2:]
+    assert stats["mean"] == pytest.approx(statistics.mean(repeated))
+    assert stats["standard_deviation"] == pytest.approx(statistics.pstdev(repeated))
+    del axes[0]["weights"]
+    assert study(**spec)["gate"]["verdict"] == "ERROR"

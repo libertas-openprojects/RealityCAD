@@ -63,6 +63,14 @@ A `campaign` lists `axes` with paths to existing numeric inputs and candidate `v
 
 Supply `measurement` with value, positive uncertainty and source in the observation's units. The report compares residuals, flags absence of a match and identifies the closest sampled case. Sensitivity is the largest observed change while other inputs stay fixed. These are finite samples. The closest case requires independent validation before calibration claims.
 
+### Which changes triggered a failure?
+
+Include the original value on every axis. If that baseline passes or requires review, **Summary** lists the failed combinations for which restoring any subset of changes removes the failure. A baseline under review still needs investigation. The list compares gate outcomes across the sampled inputs and cannot establish the root cause of a physical fault.
+
+### How often does the model fail?
+
+Add a list of positive relative `weights` alongside `values` on every axis, as in [the synthetic pump example](examples/pump-faults.json). RealityCAD normalizes each list and multiplies probabilities across independent axes. **Summary** shows the weighted mean and population standard deviation of the observation, plus separate probabilities for each gate verdict. Leave weights out for correlated inputs or unknown frequencies. All cases still count toward the gate, including rare failures. Missing observations or solver errors suppress both summaries.
+
 ## Roadmap coverage
 
 Each row describes what you can test today and where the result stops applying. The examples exercise synthetic cases. A passing software test alone cannot validate a physical design.
@@ -78,8 +86,8 @@ Each row describes what you can test today and where the result stops applying. 
 | S7 · Fields | [Charge-free electric potential](../src/sim/part.py) and lumped inductive coupling | Magnetic saturation, eddy currents and radiated interference |
 | S8 · Particle transport | [Geant4 block assemblies](../src/sim/transport.py), energy deposition and particle exits | Arbitrary CAD geometry, source spectra and independently validated dose estimates |
 | S9 · Damage | [Cumulative fatigue](../src/sim/evidence.py) with optional proportional stress input from FEM | Wear, evolving fracture surfaces and physical separation |
-| S10 · Faults | [Fault sweeps](../src/sim/campaign.py), individual run manifests and trip behavior | Automatic fault discovery and general cascading state changes |
-| S11 · Validation | [Sampled sensitivities and measurement residuals](../src/sim/campaign.py) | Probabilistic uncertainty bounds and independent experimental calibration |
+| S10 · Faults | [Fault sweeps](../src/sim/campaign.py), minimal failing combinations and trip behavior | Automatic fault discovery and general cascading state changes |
+| S11 · Validation | [Weighted discrete outcomes, sensitivities and residuals](../src/sim/campaign.py) | Correlated inputs, model uncertainty and experimental calibration |
 | S12 · Inspection | [Desktop timeline](../src/desktop/timeline.py), motion replay, field scrubbing and campaign summaries | Live streaming across all solvers while a run is in progress |
 
 Implementation references are the [pinned solver packages](../requirements-physics.txt), [native runtime inventory](../scripts/physics-amd64.sha256), [CalculiX toolchain](../src/sim/calculix/toolchain.json), [transport binding](../requirements-transport.txt) and [scenario regression cases](../tests/test_scenario.py).

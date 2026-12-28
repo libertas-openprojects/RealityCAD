@@ -405,6 +405,16 @@ def highlights(record):
     if "campaign" in studies:
         sweep = studies["campaign"]
         yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
+        if "distribution" in sweep:
+            stats = sweep["distribution"]
+            yield f"Weighted mean · {stats['mean']:.6g} · standard deviation {stats['standard_deviation']:.6g}"
+            for verdict, probability in stats["verdict_probability"].items():
+                yield f"Model verdict · {verdict} · {probability:.3%}"
+        for failure in sweep.get("minimal_failures", []):
+            yield f"Minimal failure · case {failure['case']} compared with case {sweep['baseline_case']}"
+            for change in failure["changes"]:
+                field = ".".join(map(str, change["path"]))
+                yield f"  {field} · {change['before']} → {change['after']}"
         for case in sweep["cases"]:
             yield f"Case {case['index']} · {case['inputs']} → {case.get('value','unavailable')} · {case['verdict']}"
     yield from record["gate"].get("failures", [])

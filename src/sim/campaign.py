@@ -2,6 +2,7 @@
 from copy import deepcopy
 from itertools import product
 import json
+from math import fsum, prod, sqrt
 from pathlib import Path
 
 from .study import check_keys, number
@@ -21,6 +22,36 @@ def lookup(data, path):
     return data
 
 
+def summarize_cases(out, nominal, paths, weighted):
+    cases = out["cases"]
+    baseline = next((row for row in cases if row["inputs"] == nominal), None)
+    if baseline:
+        out["baseline_case"] = baseline["index"]
+    if not out["complete"] or any(row["verdict"] == "ERROR" for row in cases):
+        return
+    if baseline and baseline["verdict"] in ("PASS", "REVIEW_REQUIRED"):
+        failures = []
+        for row in cases:
+            if row["verdict"] == "FAIL":
+                changes = frozenset((i, value) for i, value in enumerate(row["inputs"])
+                                    if value != nominal[i])
+                failures.append((changes, row["index"]))
+        minimal = []
+        for changes, index in sorted(failures, key=lambda pair: len(pair[0])):
+            if not any(previous < changes for previous, _ in minimal):
+                minimal.append((changes, index))
+        out["minimal_failures"] = [
+            dict(case=index, changes=[dict(path=paths[i], before=nominal[i], after=value)
+                                      for i, value in sorted(changes)])
+            for changes, index in minimal]
+    if weighted:
+        mean = fsum(row["probability"]*row["value"] for row in cases)
+        variance = fsum(row["probability"]*(row["value"]-mean)**2 for row in cases)
+        out["distribution"] = dict(mean=mean, standard_deviation=sqrt(variance),
+            verdict_probability={v: fsum(row["probability"] for row in cases if row["verdict"] == v)
+                                 for v in ("PASS", "FAIL", "REVIEW_REQUIRED")})
+
+
 def campaign(job, options):
     from src.gate.runner import run
     check_keys(options, "axes observe source", "measurement")
@@ -29,9 +60,9 @@ def campaign(job, options):
     base = deepcopy(record["scenario"]["request"])
     del base["campaign"]
     axes = options["axes"]
-    paths, choices = [], []
+    paths, choices, nominal, weights = [], [], [], []
     for axis in axes:
-        check_keys(axis, "path values")
+        check_keys(axis, "path values", "weights")
         path = axis["path"]
         old = lookup(base, path)
         if path[0] in ("version", "model_sha256", "interfaces", "static", "clock") or path in paths:
@@ -40,10 +71,26 @@ def campaign(job, options):
         values = [number(value) for value in axis["values"]]
         if not values:
             raise ValueError("Empty sweep axis")
+        if len(set(values)) != len(values):
+            raise ValueError("Repeated sweep value")
+        if "weights" in axis:
+            raw = [number(w, positive=True) for w in axis["weights"]]
+            if len(raw) != len(values):
+                raise ValueError("Provide one positive weight per value")
+            total = fsum(raw)
+            weights.append(dict(zip(values, (w/total for w in raw), strict=True)))
+        nominal.append(old)
         paths.append(path)
         choices.append(values)
     if not paths:
         raise ValueError("Specify at least one sweep axis")
+    if weights and len(weights) != len(paths):
+        raise ValueError("Supply weights for every axis or none")
+    if weights:
+        job.gate["limits"].append("Independent discrete inputs with normalized user weights. "
+            "Probabilities describe model verdicts only. No allowance for model error or unlisted inputs.")
+    job.gate["limits"].append("Minimal failures compare tested input substitutions to the original case. "
+        "Review is unresolved. A change set does not establish physical causality.")
     observed = options["observe"]
     measurement = options.get("measurement")
     if measurement is not None:
@@ -73,6 +120,10 @@ def campaign(job, options):
         child = json.loads(manifest.read_text())
         case = dict(index=i, inputs=list(values), verdict=gate["verdict"], manifest=str(manifest),
                     sha256=job.fingerprint(manifest), run_id=child["run_id"])
+        if weights:
+            case["probability"] = prod(w[v] for w, v in zip(weights, values, strict=True))
+            if not case["probability"]:
+                raise ValueError("Case probability underflow")
         cases.append(case)
         for finding in child["findings"]:
             if finding.get("severity") != "REVIEW_REQUIRED":
@@ -93,6 +144,9 @@ def campaign(job, options):
             case["within_measurement"] = abs(case["residual"]) <= uncertainty
     valid = [case for case in cases if "value" in case]
     out = dict(cases=cases, observed=observed, complete=len(valid)==len(cases))
+    summarize_cases(out, nominal, paths, bool(weights))
+    if weights and "distribution" not in out:
+        job.gate["skipped"]["campaign distribution"] = "At least one child errored or lacks an observation"
     if valid:
         out["observed_range"] = [func(row["value"] for row in valid) for func in (min,max)]
         if measurement is not None:
