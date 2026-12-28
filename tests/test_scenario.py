@@ -1389,3 +1389,18 @@ def test_saturable_core(study):
     assert any(f["check"]=="core flux" for f in hot["findings"])
     core["bh"] = [[0,0],[100,.1]]
     assert study(transient=dict(spec,cores=[core]))["gate"]["verdict"]=="ERROR"
+
+
+def test_edge_and_surface_growth(study):
+    pytest.importorskip("py_fatigue")
+    base = dict(part="solid_1",width_axis="X",C=1e-10,m=3,critical_MPa_sqrt_mm=1000,
+                loads=[[0,10,100]],source="synthetic")
+    edge = study(fracture=dict(base,geometry="edge",length_mm=.1))
+    assert edge["scenario"]["studies"]["fracture"]["history"][-1]["sizes"][0] > .1
+    surface = dict(base,geometry="surface",thickness_axis="Z",depth_mm=.1,half_crack_mm=.2)
+    r = study(fracture=surface)
+    assert "fracture" in r["scenario"]["studies"], r["gate"]["failures"]
+    depth, half = r["scenario"]["studies"]["fracture"]["history"][-1]["sizes"]
+    assert depth > .1 and half > .2
+    surface["thickness_axis"] = "X"
+    assert study(fracture=surface)["gate"]["verdict"]=="ERROR"

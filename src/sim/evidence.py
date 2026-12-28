@@ -48,14 +48,27 @@ def recipe(job, spec):
 
 
 def fracture(job, spec):
-    check_keys(spec, "part width_axis half_crack_mm C m critical_MPa_sqrt_mm loads source")
+    kind = spec.get("geometry","center")
+    sizes = {"center":"half_crack_mm","edge":"length_mm","surface":"depth_mm half_crack_mm thickness_axis"}
+    if kind not in sizes:
+        raise ValueError("Select center, edge or surface crack")
+    check_keys(spec, "part width_axis C m critical_MPa_sqrt_mm loads source "+sizes[kind], "geometry")
     label(spec["source"])
     start, end = block(job.parts[spec["part"]])
     width = float((end-start)[["X", "Y", "Z"].index(spec["width_axis"])])
     fatigue = python_solver(job, "py-fatigue")
-    from py_fatigue.geometry.plate import CenterThroughCrack
+    from py_fatigue.geometry.plate import CenterThroughCrack, EdgeThroughCrack, SemiEllipticalSurfaceCrack
     from py_fatigue.crack_growth import LoadBlock, calc_crack_growth
-    geometry = CenterThroughCrack(width/2, number(spec["half_crack_mm"], positive=True))
+    if kind == "edge":
+        geometry = EdgeThroughCrack(width,number(spec["length_mm"],positive=True))
+    elif kind == "surface":
+        if spec["thickness_axis"] == spec["width_axis"]:
+            raise ValueError("Crack width and thickness axes must differ")
+        thickness = float((end-start)[["X","Y","Z"].index(spec["thickness_axis"])])
+        geometry = SemiEllipticalSurfaceCrack(width/2,thickness,number(spec["depth_mm"],positive=True),
+                                               number(spec["half_crack_mm"],positive=True))
+    else:
+        geometry = CenterThroughCrack(width/2, number(spec["half_crack_mm"], positive=True))
     curve = fatigue.ParisCurve(slope=number(spec["m"], positive=True),
                                intercept=number(spec["C"], positive=True),
                                critical=number(spec["critical_MPa_sqrt_mm"], positive=True))
@@ -67,7 +80,7 @@ def fracture(job, spec):
     if not loads:
         raise ValueError("Provide at least one load block")
     controls = dict(max_cycle_step=100, length_tolerance=1e-8, cycle_tolerance=1e-5, max_trials=100000)
-    job.gate["limits"].append("Ideal center through-crack in a plate. User tensile history and Paris law. "
+    job.gate["limits"].append(f"Ideal plate crack ({kind}). User tensile history and Paris law. "
                               "No crack initiation, branching or geometric separation.")
     result = calc_crack_growth(geometry, curve, loads, **controls)
     if result.termination in ("geometry", "geometry_limit", "toughness"):
@@ -75,7 +88,7 @@ def fracture(job, spec):
             f"{spec['part']} reached the {result.termination} limit during the load spectrum")))
     elif result.termination != "spectrum_exhausted":
         raise RuntimeError(f"Unresolved crack growth: {result.termination}")
-    return dict(termination=result.termination, width_mm=width, controls=controls,
+    return dict(geometry=kind, termination=result.termination, width_mm=width, controls=controls,
                 history=[asdict(p) for p in result.history])
 
 
