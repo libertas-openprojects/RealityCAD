@@ -9,7 +9,7 @@ from .evidence import label
 
 
 def rarefied(job, spec):
-    check_keys(spec,"part cells dt_s steps temperature_K wall_K drift_m_s density_per_m3 molecules_per_parcel source","reservoir")
+    check_keys(spec,"part cells dt_s steps temperature_K wall_K drift_m_s density_per_m3 molecules_per_parcel source","reservoir reservoirs")
     label(spec["source"])
     low, high = block(job.parts[spec["part"]])
     nx,ny,nz = spec["cells"]
@@ -34,24 +34,36 @@ def rarefied(job, spec):
                 for code in ("000","100","110","010","001","101","111","011")]
     faces = {"Z+":"(4 5 6 7)", "Z-":"(0 3 2 1)", "Y-":"(0 1 5 4)",
              "X+":"(1 2 6 5)", "Y+":"(2 3 7 6)", "X-":"(3 0 4 7)"}
-    port = ""
-    ambient = 0
-    boundary = ""
+    if "reservoir" in spec and "reservoirs" in spec:
+        raise ValueError("Choose reservoir or reservoirs")
+    gases = spec.get("reservoirs", [])
+    if "reservoirs" in spec and (not isinstance(gases,list) or not gases):
+        raise ValueError("Provide a nonempty reservoir list")
     if "reservoir" in spec:
-        gas = spec["reservoir"]
+        gases = [spec["reservoir"]]
+    ambient = 0
+    patches = []
+    fields = {}
+    for i,gas in enumerate(gases):
         check_keys(gas, "face density_per_m3 temperature_K drift_m_s source")
         label(gas["source"])
-        ambient = number(gas["density_per_m3"])
-        if ambient < 0 or gas["face"] not in faces:
-            raise ValueError("Select one box face and a nonnegative reservoir density")
-        port = f"port {{ type patch; faces ({faces.pop(gas['face'])}); }}"
-        reservoir_T = number(gas["temperature_K"], positive=True)
-        reservoir_U = "("+" ".join(map(str, vector(gas["drift_m_s"])))+")"
+        density_in = number(gas["density_per_m3"])
+        if density_in < 0 or gas["face"] not in faces:
+            raise ValueError("Each reservoir needs a distinct box face and nonnegative density")
+        if i and density_in != ambient:
+            raise ValueError("OpenFOAM FreeStream requires a shared number density across patches")
+        ambient = density_in
+        key = f"port{i}"
+        patches.append(f"{key} {{ type patch; faces ({faces.pop(gas['face'])}); }}")
+        fields[key] = dict(boundaryT=number(gas["temperature_K"], positive=True),
+                           boundaryU="("+" ".join(map(str, vector(gas["drift_m_s"])))+")")
+    if faces:
+        patches.append(f"walls {{ type wall; faces ({' '.join(faces.values())}); }}")
     write("system/blockMeshDict",f"""
 scale 0.001;
 vertices ({" ".join(vertices)});
 blocks (hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1));
-boundary ( walls {{ type wall; faces ({" ".join(faces.values())}); }} {port} );
+boundary ( {" ".join(patches)} );
 """)
     write("system/controlDict",f"""
 application dsmcFoam;
@@ -86,16 +98,17 @@ moleculeProperties {{
         vec = name in ("boundaryU","momentum","fD")
         zero = "(0 0 0)" if vec else "0"
         kind = "fixedValue" if name.startswith("boundary") else "calculated"
-        if port:
-            value = {"boundaryT":reservoir_T, "boundaryU":reservoir_U}.get(name, zero)
-            boundary = f"port {{ type {kind}; value uniform {value}; }}"
+        boundary = [f"{key} {{ type {kind}; value uniform {values.get(name,zero)}; }}"
+                    for key,values in fields.items()]
+        if faces:
+            boundary.append(f"walls {{ type {kind}; value uniform {wall if name=='boundaryT' else zero}; }}")
         write("0/"+name,f"""
 dimensions [{dims} 0 0 0];
 internalField uniform {zero};
-boundaryField {{ walls {{ type {kind}; value uniform {wall if name=="boundaryT" else zero}; }} {boundary} }}
+boundaryField {{ {" ".join(boundary)} }}
 ""","volVectorField" if vec else "volScalarField")
     job.gate["limits"].append("OpenFOAM v1912 supersonicCorner argon variable-hard-sphere properties. "
-        + ("Single free-stream reservoir, outgoing parcels escape. " if port else "Sealed volume. ")
+        + (f"{len(gases)} free-stream patches with common argon density. Counts aggregate all faces. " if gases else "Sealed volume. ")
         + "Rectangular box, stationary thermal walls. Instantaneous stochastic samples only. "
         "No pump, surface chemistry, mean-free-path, time-step or statistical convergence check.")
     native(job,root,"blockMesh")
@@ -113,7 +126,7 @@ boundaryField {{ walls {{ type {kind}; value uniform {wall if name=="boundaryT" 
     incoming = [int(n) for n in re.findall(r"Particles inserted\s*=\s*(\d+)",log)]
     if len(counts) != steps or len(incoming) != steps:
         raise ValueError("Incomplete DSMC population accounting")
-    if not port and (counts != [initial]*steps or any(incoming)):
+    if not gases and (counts != [initial]*steps or any(incoming)):
         raise ValueError("Closed DSMC parcel population changed or was not reported")
     history = []
     previous = initial

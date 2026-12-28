@@ -79,6 +79,8 @@ Select a rectangular solid representing the **fluid volume**. Scrub **Fields** t
 
 - **Open argon** replaces one wall with a free-stream boundary. Set `reservoir.face` to an axis and sign such as `X+`. Zero reservoir density lets molecules escape into vacuum. For incoming gas, supply a positive number density, temperature and drift vector in world coordinates. **Timeline** reports incoming and escaped molecule counts per step. Escapes are inferred from the change in parcel count and logged insertions. The reservoir stays constant and has no pump dynamics. See the [synthetic exchange test](../tests/test_scenario.py).
 
+**Argon reservoirs** opens several distinct box faces. Each entry in `rarefied.reservoirs` sets its own face, temperature and drift. The installed OpenFOAM FreeStream model uses a common number density. Different supplied densities are rejected. Use zero for vacuum on every open face. Counts in **Timeline** combine all openings. The [exchange test](../tests/test_scenario.py) checks the inventory at each step. This preset replaces the single `reservoir` field.
+
 ### Saturable core
 
 Enter the winding turns, magnetic path length, cross section and a B–H curve under `transient.cores`. Each pair gives H in A/m followed by B in tesla. Start at the origin and increase both values strictly. The [ngspice circuit](../src/sim/networks.py) mirrors the curve for negative excitation. Compare winding current and flux density in **Timeline**. A run outside the curve is incomplete. Set `max_T` to check a design limit. The lumped model omits hysteresis and eddy currents and does not change the separate free-space field calculation.

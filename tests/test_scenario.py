@@ -1590,3 +1590,24 @@ def test_section_saturation_changes_magnetic_drive(study):
     narrow["bh"] = [[0,0],[100,.1],[2000,.29]]
     saturated = run_drive()
     assert all(0 < a < b for a,b in zip(linear,saturated))
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/dsmcFoam").exists(),reason="Optional OpenFOAM")
+def test_multiple_argon_reservoirs(study):
+    gas = dict(face="X-", density_per_m3=1e18, temperature_K=300, drift_m_s=[10,0,0], source="synthetic")
+    second = dict(gas,face="X+",temperature_K=350)
+    spec = dict(part="solid_1", cells=[2,2,2], dt_s=1e-7, steps=6, density_per_m3=1e18,
+                molecules_per_parcel=1e7, drift_m_s=[10,0,0], temperature_K=300, wall_K=300,
+                source="synthetic", reservoirs=[gas,second])
+    report = study(rarefied=spec)
+    assert "rarefied" in report["scenario"]["studies"], report["gate"]["failures"]
+    out = report["scenario"]["studies"]["rarefied"]
+    total = out["initial_parcels"]*1e7
+    for row in out["history"]:
+        total += row["incoming_molecules"] - row["escaped_molecules"]
+        assert total == row["molecules"]
+    assert sum(row["incoming_molecules"] for row in out["history"]) > 0
+    second["density_per_m3"] = 0
+    assert study(rarefied=spec)["gate"]["verdict"]=="ERROR"
+    spec["reservoirs"] = [gas,gas]
+    assert study(rarefied=spec)["gate"]["verdict"]=="ERROR"

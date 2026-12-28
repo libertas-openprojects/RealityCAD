@@ -75,7 +75,7 @@ class ScenarioEditor(QDialog):
                                  "Forced vibration", "Transient coil", "STEP flow channel",
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
-                                 "Sealed argon", "Open argon", "Saturable core", "Sectioned core", "Calibration sweep",
+                                 "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Calibration sweep",
                                  "Surface crack", "Edge crack", "Breakable link", "Breakable bond"])
         button(left, "Insert study", self.insert)
         left.addStretch()
@@ -190,13 +190,16 @@ class ScenarioEditor(QDialog):
             return self.add("flow", dict(part=part, cells=[6,6,6], dt_s=1e-6, steps=4,
                 viscosity_m2_s=1e-6, pressure_drop_Pa=100, density_kg_m3=1000,
                 turbulence=dict(k_m2_s2=.01, epsilon_m2_s3=.1, source="synthetic")))
-        if kind in ("Sealed argon", "Open argon"):
+        if kind in ("Sealed argon", "Open argon", "Argon reservoirs"):
             gas = dict(part=part, cells=[2,2,2], dt_s=1e-7, steps=4,
                 density_per_m3=1e18, molecules_per_parcel=1e7, drift_m_s=[10,0,0],
                 temperature_K=300, wall_K=300, source="synthetic")
             if kind == "Open argon":
                 gas["reservoir"] = dict(face="X+", density_per_m3=0, temperature_K=300,
                                         drift_m_s=[0,0,0], source="synthetic")
+            elif kind == "Argon reservoirs":
+                gas["reservoirs"] = [dict(face=face, density_per_m3=1e18, temperature_K=temp,
+                    drift_m_s=[10,0,0], source="synthetic") for face,temp in [("X-",300),("X+",350)]]
             return self.add("rarefied", gas)
         if kind in ("Saturable core", "Sectioned core"):
             core = dict(nodes=[2,0], turns=100, area_m2=.0001, path_m=.1,
