@@ -1522,3 +1522,46 @@ def test_csv_calibration(study):
     readings["sha256"] = sha256(readings["csv"].encode()).hexdigest()
     with pytest.raises(ValueError,match="units"):
         parse(readings)
+
+
+def test_bond_release_and_separation(study):
+    pytest.importorskip("mujoco")
+    bond = dict(parts=["solid_1","solid_2"], break_N=1, source="synthetic")
+    spec = dict(dt_s=.0001,steps=10,gravity_m_s2=[0,0,0], friction=0, bonds=[bond],
+                placement_mm={"solid_2":[-2,0,0]},
+                joints=[dict(part="solid_1",kind="slide",axis="X",effort=-.01)])
+    def simulate():
+        r = study(mechanism=spec,materials={"solid_1":MATERIAL})
+        assert "mechanism" in r["scenario"]["studies"], r["gate"]["failures"]
+        return r["scenario"]["studies"]["mechanism"],r
+    joined,_ = simulate()
+    assert not joined["events"]
+    bond["break_N"] = .001
+    split,r = simulate()
+    assert r["gate"]["verdict"]=="FAIL"
+    assert [f["parts"] for f in r["findings"] if f["check"]=="bond break"] == [bond["parts"]]
+    event, = split["events"]
+    assert event["effect"]=="bond released"
+    assert all(row["bonds"]["bond0"]["broken"] for row in split["history"][event["step"]:])
+    assert split["history"][-1]["q"][0] < joined["history"][-1]["q"][0] < 0
+    assert len(split["history"])==spec["steps"]+1
+
+
+def test_bond_load_redistribution(tmp_path):
+    pytest.importorskip("mujoco")
+    path = tmp_path/"supports.step"
+    save_step(Compound(children=[Pos(x,0,0)*Box(2,2,2) for x in (0,-2,2)]),path)
+    request = tmp_path/"bonds.json"
+    bonds = [dict(parts=["solid_1", f"solid_{i}"], break_N=limit, source="synthetic")
+             for i,limit in [(2,.001),(3,.007)]]
+    spec = dict(dt_s=.0001,steps=2,gravity_m_s2=[0,0,0], friction=0, bonds=bonds,
+                joints=[dict(part="solid_1",kind="slide",axis="Y",effort=.01)])
+    request.write_text(json.dumps(dict(version=1,model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                                      materials={"solid_1":MATERIAL},mechanism=spec)))
+    manifest, gate = run(path,tmp_path,contract="generic",scenario=request)
+    record = json.loads(manifest.read_text())
+    validate(record)
+    assert gate["verdict"]=="FAIL",gate["failures"]
+    first = record["scenario"]["studies"]["mechanism"]["history"][0]["bonds"]
+    assert first["bond0"]["trial_N"] < .007 <= first["bond1"]["trial_N"]
+    assert all(state["broken"] for state in first.values())

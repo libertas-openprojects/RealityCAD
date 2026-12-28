@@ -68,3 +68,59 @@ def sample_links(job, links, model, data, events, step, time):
         readings[link.name] = dict(length_mm=length*1000, trial_N=tension,
                                    tension_N=0. if link.broken else tension, broken=link.broken)
     return readings
+
+
+def install_bonds(job, specs, root, bodies):
+    """Retain the initial relative pose until a supplied resultant load is reached."""
+    bonds = {}
+    seen = set()
+    for i, spec in enumerate(specs):
+        check_keys(spec, "parts break_N source")
+        label(spec["source"])
+        parts = spec["parts"]
+        if (not isinstance(parts,list) or len(parts)!=2 or len(set(parts))!=2
+                or not set(parts)<=job.parts.keys() or not set(parts)&bodies.keys()
+                or frozenset(parts) in seen):
+            raise ValueError("A bond needs a unique pair of distinct parts including a moving body")
+        seen.add(frozenset(parts))
+        a,b = parts if parts[0] in bodies else reversed(parts)
+        name = f"bond{i}"
+        attrs = dict(name=name, body1=a)
+        if b in bodies:
+            attrs["body2"] = b
+        ET.SubElement(ET.SubElement(root,"equality"),"weld",**attrs)
+        bonds[name] = (parts,number(spec["break_N"],positive=True))
+    if bonds:
+        job.gate["limits"].append("MuJoCo soft pose constraints between pre-separated bodies. "
+            "User-defined resultant force threshold, including compression. No moment criterion, "
+            "fracture energy, crack path prediction or inferred bond area. Check time step and constraint compliance.")
+    return bonds
+
+
+def sample_bonds(job, mj, model, data, bonds, events, step, time):
+    """Release overloaded welds together, then recheck load redistribution."""
+    readings = {}
+    while True:
+        released = False
+        for name,(parts,threshold) in bonds.items():
+            idx = model.equality(name).id
+            if not data.eq_active[idx]:
+                readings.setdefault(name,dict(broken=True,trial_N=0.,reaction_N=0.))
+                continue
+            rows = ((data.efc_type == mj.mjtConstraint.mjCNSTR_EQUALITY) & (data.efc_id == idx))
+            wrench = data.efc_force[rows]
+            if len(wrench)!=6 or not np.isfinite(wrench).all():
+                raise ValueError("Missing or invalid weld reactions")
+            force = float(np.linalg.norm(wrench[:3]))
+            broken = force >= threshold
+            readings[name] = dict(broken=broken,trial_N=force,reaction_N=0. if broken else force)
+            if broken:
+                data.eq_active[idx] = False
+                released = True
+                cause = f"{name} reached {force:g} N (break limit {threshold:g} N)"
+                events.append(dict(step=step,time_s=time,cause=cause,effect="bond released",affected=parts))
+                job.findings.append(dict(check="bond break",parts=parts,
+                    message=f"{cause} at {time:g} s between {parts[0]} and {parts[1]}"))
+        if not released:
+            return readings
+        mj.mj_forward(model,data)

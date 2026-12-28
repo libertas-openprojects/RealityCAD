@@ -82,7 +82,7 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -238,14 +238,14 @@ def mechanism(job, spec):
         else:
             attrs["pos"] = values(centers[name])
         ET.SubElement(bodies.get(name, world), "geom", **attrs)
-    from .links import install, sample_links
+    from .links import install, sample_links, install_bonds, sample_bonds
+    bonds = install_bonds(job, spec.get("bonds", []), root, bodies)
     links = install(job, spec.get("links", []), root, bodies, world, centers)
     xml = ET.tostring(root, encoding="unicode")
     model = mj.MjModel.from_xml_string(xml)
-    for link in links:
-        a, b = link.parts
+    for a,b in [link.parts for link in links] + [pair for pair,_ in bonds.values()]:
         if model.body_weldid[model.geom(a).bodyid[0]] == model.body_weldid[model.geom(b).bodyid[0]]:
-            raise ValueError("Link endpoints must move independently")
+            raise ValueError("Link and bond endpoints must move independently")
     for a,b in limits:
         welds = [model.body_weldid[model.geom(name).bodyid[0]] for name in (a,b)]
         if welds[0] == welds[1]:
@@ -328,6 +328,8 @@ def mechanism(job, spec):
                 link_values = sample_links(job, links, model, data, events, k, k*dt)
                 if len(events) != before:
                     mj.mj_forward(model, data)
+            if bonds:
+                bond_values = sample_bonds(job, mj, model, data, bonds, events, k, k*dt)
             if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():
                 raise RuntimeError("MuJoCo stability warning")
             for part, lo, hi in targets.get(k, []):
@@ -355,6 +357,8 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            if bonds:
+                history[-1]["bonds"] = bond_values
             if links:
                 history[-1]["links"] = link_values
             history[-1]["joints"] = {

@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Saturable core", "Sectioned core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Breakable link"])
+                                 "Surface crack", "Edge crack", "Breakable link", "Breakable bond"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -166,6 +166,12 @@ class ScenarioEditor(QDialog):
         if kind == "Aperture diffraction":
             return self.add("diffraction", dict(source="synthetic", wavelength_nm=500, diameter_mm=.2,
                 distance_mm=50, window_mm=2, samples=128, detector_radius_mm=.1))
+        if kind == "Breakable bond":
+            if not other:
+                return self.error.setText("Select a model with two parts for the bond.")
+            return self.add("mechanism", dict(dt_s=.0001, steps=10, gravity_m_s2=[0,0,0], friction=0,
+                joints=[dict(part=part, kind="slide", axis="X", effort=-.01)],
+                bonds=[dict(parts=[part,other], break_N=.001, source="synthetic")]))
         if kind == "Breakable link":
             if not other:
                 return self.error.setText("Select a model with two parts for the link.")

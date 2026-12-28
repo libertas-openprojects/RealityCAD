@@ -50,6 +50,14 @@ The [scenario tests](../tests/test_scenario.py) include a cylindrical channel, a
 
 Run `./realitycad-desktop --setup-physics` to update the [optional dependencies](../requirements-physics.txt), including LightPipes, ROSS and a compatible Plotly version. Open **Validate → Simulation scenario…**, choose a preset and click **Insert study**. The inputs come from [synthetic regression cases](../tests/test_scenario.py). Replace them with data for your design and record its source. Results still require independent review.
 
+### Breakable bond
+
+Use **Breakable bond** to see how an assembly moves after a connection fails. Model the pieces as separate STEP solids first. Verify both part IDs, the initial placement and the allowed motion. The example drives the selected part along X and holds the second part stationary. Assign density to each moving part. Set `break_N` from evidence for the connection.
+
+A soft MuJoCo weld resists changes in relative pose. The check uses the magnitude of the translational reaction, including compression. A threshold crossing releases the weld permanently and rechecks the remaining bonds for overload at the same sample. **Timeline** shows the trial force, remaining reaction and broken state. Inspect the subsequent motion in replay.
+
+The [separation test](../tests/test_scenario.py) uses a synthetic load. This model assumes the initial attachment even across a gap. It omits failure due to moments and cannot split a single solid, predict a fracture surface or infer strength from a crack study. Check sensitivity to time step and weld compliance.
+
 ### Breakable link
 
 Choose two parts and assign their densities. In **Breakable link**, check both part IDs, the slide directions and the drive force. Each entry in `mechanism.links` attaches a straight elastic link between two part centers. Use `offsets_mm` for two body-local attachment offsets. Set the relaxed length, stiffness and a sourced tensile breaking force. Omit `break_N` for an unbreakable link.
