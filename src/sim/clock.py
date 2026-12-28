@@ -10,7 +10,7 @@ def bind(request):
     number(clock["dt_s"], positive=True)
     if type(clock["steps"]) is not int or clock["steps"] < 1:
         raise ValueError("Positive integer clock steps required")
-    participants = request.keys() & {"mechanism", "flow", "transient", "vacuum"}
+    participants = request.keys() & {"mechanism", "flow", "transient", "vacuum", "heat"}
     if not participants:
         raise ValueError("Clock needs a timed study")
     for name in sorted(participants):

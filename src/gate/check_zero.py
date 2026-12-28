@@ -34,8 +34,10 @@ def check_zero(design, policy, scenario=None):
                 verdict = "FAIL"
                 reasons.append(f"{field} must be finite and at most {cap} per {policy['source']}")
     scenario = scenario or {}
-    if "circuit" in scenario:
-        circuit = scenario["circuit"]
+    for key in ("circuit", "transient"):
+        if key not in scenario:
+            continue
+        circuit = scenario[key]
         supply = circuit.get("supply_class", "SELV")
         voltage = circuit.get("voltage_V")
         if supply not in ("SELV", "HV"):
@@ -52,6 +54,10 @@ def check_zero(design, policy, scenario=None):
             if supply == "SELV" and type(declared) in (int, float) and voltage != abs(declared):
                 verdict = "FAIL"
                 reasons.append("SELV supply disagrees with declared voltage")
+    for name, node in scenario.get("heat", {}).get("nodes", {}).items():
+        if node.get("touchable", True) and number(node["initial_C"]) > policy["maxima"]["touch_C"]:
+            verdict = "FAIL"
+            reasons.append(f"{name} initial temperature exceeds touch limit per {policy['source']}")
     part = scenario.get("part", {})
     if type(part.get("touchable", True)) is not bool:
         raise ValueError("touchable must be boolean")

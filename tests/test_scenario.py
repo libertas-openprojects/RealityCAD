@@ -530,3 +530,44 @@ def test_perfect_bond(tmp_path):
     validate(record)
     assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
     assert record["scenario"]["studies"]["part"]["max_displacement_mm"] == pytest.approx(.004)
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_timed_networks(study):
+    import numpy as np
+    r = study(clock=dict(dt_s=.001, steps=10),
+        transient=dict(voltage_V=4, resistors=[[1, 2, 1000]], capacitors=[[2, 0, .000001]],
+                       waveform=[[0, 0], [.001, 4]]),
+        heat=dict(source="synthetic", ambient_C=20, links=[["solid_1", "solid_2", 1]],
+            nodes={"solid_1": dict(initial_C=20, capacity_J_K=.01, loss_W_K=.1, watts=100, radiation_W_K4=1e-10),
+                   "solid_2": dict(initial_C=20, capacity_J_K=.01, loss_W_K=.1)}),
+        vacuum=dict(source="synthetic", links=[], nodes={"solid_1": dict(initial_Pa=100, pump_m3_s=8e-7,
+            max_final_Pa=30)}))
+    out = r["scenario"]["studies"]
+    assert len(out) == 3, r["gate"]["failures"]
+    assert 0 < out["transient"]["history"][1]["node_2_V"] < 4
+    assert out["heat"]["history"][-1]["solid_2"] > 20
+    assert out["vacuum"]["history"][-1]["solid_1"] == pytest.approx(100*np.exp(-1), rel=.01)
+    assert {"touch temperature", "vacuum"} <= {f["check"] for f in r["findings"]}
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_induction_and_switch(study):
+    r = study(transient=dict(dt_s=.0001, steps=20, voltage_V=4, waveform=[[0,0],[.001,4]],
+        resistors=[[1,2,10],[3,0,10],[4,0,10]], inductors=[[2,0,.001],[3,0,.001]],
+        switches=[[1,4,1,0,2,.1,1e6]], mutual=[[0,1,.5]]))
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transient"]["history"]
+    assert out[-1]["node_4_V"] > 3 and any(abs(row["L1_A"]) > 0 for row in out)
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_motor_heat(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    spec["heat"] = dict(ambient_C=20, source="synthetic", links=[], steps=6, dt_s=.0001,
+        nodes={"solid_1": dict(initial_C=20, capacity_J_K=.001, loss_W_K=.1, motor=True)})
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    assert r["scenario"]["studies"]["heat"]["history"][-1]["solid_1"] > 20
+    assert len(r["scenario"]["timeline"][-1]["samples"]) == 2

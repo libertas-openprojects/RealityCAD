@@ -3,6 +3,7 @@ import json
 from math import isfinite
 
 from src.provenance.manifest import read_input
+from src.sim.networks import network, transient
 from src.sim.clock import bind, timeline
 from src.sim.part import part_study
 from src.sim.circuit import circuit
@@ -123,7 +124,8 @@ def prescribed(job, program):
 ADAPTERS = {"interfaces": inventory, "materials": properties, "program": prescribed, "part": part_study,
             "circuit": circuit, "magnetic": magnetic, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
-            "dependencies": triggered}
+            "transient": transient, "heat": lambda job, spec: network(job, spec, True),
+            "vacuum": lambda job, spec: network(job, spec, False), "dependencies": triggered}
 
 
 def execute(job):
