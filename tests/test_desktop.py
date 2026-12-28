@@ -732,6 +732,14 @@ def test_contact_and_exchange_presets():
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    assert preset("Surface crack")["fracture"]["geometry"] == "surface"
+    assert preset("Edge crack")["fracture"]["part"] == "axis"
+    assert preset("Flexible rotor")["rotor"]["part"] == "axis"
+    assert preset("Turbulent channel")["flow"]["turbulence"]["k_m2_s2"] > 0
+    assert preset("Sealed argon")["rarefied"]["part"] == "axis"
+    assert preset("Saturable core")["transient"]["cores"][0]["bh"][0] == [0,0]
+    assert preset("Calibration sweep")["campaign"]["calibration"]["validation"]
+    assert preset("Aperture diffraction")["diffraction"]["samples"] > 0
     scan = preset("Combined fault scan")
     assert scan["campaign"]["fault_scan"]["max_faults"] == 2
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
@@ -774,4 +782,26 @@ def test_high_priority_fields(tmp_path,name):
         start = np.max(plot.field[1])
         traces.slider.setValue(2)
         assert np.max(plot.field[1]) < start
+    dialog.close()
+
+
+def test_argon_and_optical_fields():
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, FieldView, fields, highlights
+    from src.desktop.timeline import Timeline
+    app = QApplication.instance() or QApplication([])
+    gas = dict(min_mm=[0]*3, max_mm=[2]*3, cells=[2]*3, initial_parcels=40,
+               history=[dict(time_s=t, number_density_m3=[t]*8, molecules=40) for t in (1,2)])
+    light = dict(axis_mm=[-1,0], relative_intensity=[[0,1],[2,3]], captured_fraction=.75)
+    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
+        scenario=dict(request={}, studies=dict(rarefied=gas, diffraction=light),
+                      timeline=[dict(time_s=i+1, samples=dict(rarefied=i)) for i in range(2)]))
+    assert "75.000%" in " ".join(highlights(record))
+    points, values, _ = list(fields(record))[1][1]
+    assert points[1].tolist() == [0,-1,0] and values[1] == 1
+    dialog = ScenarioResults(None, record)
+    plot = dialog.findChild(FieldView)
+    assert plot.field[1][0] == 2
+    dialog.findChild(Timeline).slider.setValue(0)
+    assert plot.field[1][0] == 1
     dialog.close()

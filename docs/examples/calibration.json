@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "transient": {
+    "dt_s": 0.001,
+    "steps": 4,
+    "voltage_V": 4,
+    "resistors": [
+      [
+        1,
+        0,
+        1
+      ]
+    ],
+    "waveform": [
+      [
+        0,
+        0
+      ],
+      [
+        0.004,
+        4
+      ]
+    ]
+  },
+  "campaign": {
+    "axes": [
+      {
+        "path": [
+          "transient",
+          "resistors",
+          0,
+          2
+        ],
+        "values": [
+          1,
+          2,
+          4
+        ]
+      }
+    ],
+    "observe": [
+      "transient",
+      "peak_A"
+    ],
+    "source": "synthetic",
+    "calibration": {
+      "fit": [
+        {
+          "observe": [
+            "transient",
+            "history",
+            1,
+            "supply_A"
+          ],
+          "source": "synthetic",
+          "unit": "A",
+          "value": 0.5,
+          "uncertainty": 0.01
+        },
+        {
+          "observe": [
+            "transient",
+            "history",
+            2,
+            "supply_A"
+          ],
+          "source": "synthetic",
+          "unit": "A",
+          "value": 1.0,
+          "uncertainty": 0.01
+        }
+      ],
+      "validation": [
+        {
+          "observe": [
+            "transient",
+            "history",
+            3,
+            "supply_A"
+          ],
+          "source": "synthetic",
+          "unit": "A",
+          "value": 1.5,
+          "uncertainty": 0.01
+        },
+        {
+          "observe": [
+            "transient",
+            "history",
+            4,
+            "supply_A"
+          ],
+          "source": "synthetic",
+          "unit": "A",
+          "value": 2.0,
+          "uncertainty": 0.01
+        }
+      ]
+    }
+  }
+}

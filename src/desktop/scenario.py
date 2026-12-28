@@ -72,7 +72,10 @@ class ScenarioEditor(QDialog):
                                  "Bearing tolerance sweep", "Encoder fault scan", "Combined fault scan",
                                  "FMI slide", "Separable contact", "Axial tension",
                                  "Forced vibration", "Transient coil", "STEP flow channel",
-                                 "Gas exposure", "Beam clearance", "Joint wear"])
+                                 "Gas exposure", "Beam clearance", "Joint wear",
+                                 "Aperture diffraction", "Flexible rotor", "Turbulent channel",
+                                 "Sealed argon", "Saturable core", "Calibration sweep",
+                                 "Surface crack", "Edge crack"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -159,10 +162,38 @@ class ScenarioEditor(QDialog):
         inventory = dict(source="Synthetic example only", physical={"feed": edge},
                          agent={"feed": edge}, simulation={"feed": edge})
         kind = self.kind.currentText()
-        if kind in ("Forced vibration", "Transient coil", "Gas exposure"):
+        if kind == "Aperture diffraction":
+            return self.add("diffraction", dict(source="synthetic", wavelength_nm=500, diameter_mm=.2,
+                distance_mm=50, window_mm=2, samples=128, detector_radius_mm=.1))
+        if kind == "Flexible rotor":
+            return self.add("rotor", dict(part=part, source="synthetic", segments=4, speed_rad_s=100,
+                unbalance=dict(station=2, kg_m=.001, phase_rad=0),
+                disks=[dict(station=2, mass_kg=1, Id_kg_m2=.01, Ip_kg_m2=.02)],
+                journal=dict(length_mm=30, clearance_um=100, eccentricity_um=40, angle_rad=.5,
+                    viscosity_Pa_s=.01, density_kg_m3=860, nz=8, ntheta=32)))
+        if kind == "Turbulent channel":
+            return self.add("flow", dict(part=part, cells=[6,6,6], dt_s=1e-6, steps=4,
+                viscosity_m2_s=1e-6, pressure_drop_Pa=100, density_kg_m3=1000,
+                turbulence=dict(k_m2_s2=.01, epsilon_m2_s3=.1, source="synthetic")))
+        if kind == "Sealed argon":
+            return self.add("rarefied", dict(part=part, cells=[2,2,2], dt_s=1e-7, steps=4,
+                density_per_m3=1e18, molecules_per_parcel=1e7, drift_m_s=[10,0,0],
+                temperature_K=300, wall_K=300, source="synthetic"))
+        if kind == "Saturable core":
+            core = dict(nodes=[2,0], turns=100, area_m2=.0001, path_m=.1,
+                        bh=[[0,0],[100,.1],[2000,.29]], source="synthetic")
+            return self.add("transient", dict(voltage_V=1, resistors=[[1,2,1]],
+                waveform=[[0,0],[.0001,1]], steps=50, dt_s=.0001, cores=[core]))
+        if kind in ("Surface crack", "Edge crack"):
+            shape = (dict(geometry="edge", length_mm=.1) if kind == "Edge crack" else
+                     dict(geometry="surface", thickness_axis="Z", depth_mm=.1, half_crack_mm=.2))
+            return self.add("fracture", dict(part=part, width_axis="X", C=1e-10, m=3,
+                critical_MPa_sqrt_mm=1000, loads=[[0,10,100]], source="synthetic", **shape))
+        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure"):
             try:
                 doc = self.read()
                 filename, keys = {
+                    "Calibration sweep": ("calibration", ("transient","campaign")),
                     "Forced vibration": ("vibration", ("clock","part","fatigue")),
                     "Transient coil": ("coil", ("clock","transient","magnetic","mechanism")),
                     "Gas exposure": ("gas-exposure", ("vacuum",)),
@@ -177,7 +208,7 @@ class ScenarioEditor(QDialog):
                     doc["part"]["part"] = doc["fatigue"]["part"] = part
                 elif kind == "Transient coil":
                     doc["mechanism"]["joints"][0]["part"] = doc["magnetic"]["target"]["part"] = part
-                else:
+                elif kind == "Gas exposure":
                     nodes = doc["vacuum"]["nodes"]
                     nodes[part] = nodes.pop("solid_1")
                 self.write(doc)
@@ -386,6 +417,11 @@ class FieldView(QWidget):
         p.end()
 
 
+def cell_centers(data, counts):
+    axes = [a+(np.arange(n)+.5)*(b-a)/n for a,b,n in zip(data["min_mm"], data["max_mm"], counts)]
+    return np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
+
+
 def fields(record):
     spec = record["scenario"]["request"]
     studies = record["scenario"]["studies"]
@@ -411,11 +447,20 @@ def fields(record):
         if "centers_mm" in f:
             points = np.array(f["centers_mm"])
         else:
-            axes = [a+(np.arange(n)+.5)*(b-a)/n for a,b,n in zip(
-                f["min_mm"], f["max_mm"], spec["flow"]["cells"])]
-            points = np.array(np.meshgrid(*axes, indexing="ij")).reshape(3, -1, order="F").T
+            points = cell_centers(f, spec["flow"]["cells"])
+        if "k_m2_s2" in f:
+            yield "Turbulent kinetic energy · m²/s²", (points, np.array(f["k_m2_s2"]), None)
         yield "Flow speed · m/s", (points, np.linalg.norm(f["velocity_m_s"], axis=1), None)
         yield "Kinematic pressure · m²/s²", (points, np.array(f["pressure_m2_s2"]), None)
+    if "rarefied" in studies:
+        gas = studies["rarefied"]
+        points = cell_centers(gas, gas["cells"])
+        yield "Argon number density · m⁻³", (points, np.array(gas["history"][-1]["number_density_m3"]), None)
+    if "diffraction" in studies:
+        light = studies["diffraction"]
+        x, y = np.meshgrid(light["axis_mm"], light["axis_mm"])
+        points = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size)))
+        yield "Diffraction · relative intensity", (points, np.array(light["relative_intensity"]).ravel(), None)
     escapes = studies.get("transport", {}).get("escaped", [])
     if escapes:
         yield "World exits · keV", (np.array([e["xyz_mm"] for e in escapes]),
@@ -428,6 +473,16 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    if "rotor" in studies:
+        rotor = studies["rotor"]
+        yield f"Peak orbit · {rotor['peak_orbit_um']:.6g} µm · minimum film bound {rotor['minimum_film_bound_um']:.6g} µm"
+    if "rarefied" in studies:
+        yield f"Argon · {studies['rarefied']['initial_parcels']} initial parcels"
+    if "captured_fraction" in studies.get("diffraction", {}):
+        yield f"Detector capture · {studies['diffraction']['captured_fraction']:.3%}"
+    if "calibration" in studies.get("campaign", {}):
+        fit = studies["campaign"]["calibration"]
+        yield f"Best cases · {fit['best_cases']} · normalized fit RMS {fit['normalized_rms']:.6g}"
     if "fmi" in studies:
         yield f"FMI exchange converged in {studies['fmi']['iterations']} passes"
     if "interfaces" in studies:
@@ -497,7 +552,9 @@ def highlights(record):
         yield "Crack growth · "+crack["termination"].replace("_", " ")
         if crack["history"]:
             last = crack["history"][-1]
-            yield f"  Last half-length · {last['sizes'][0]:.6g} mm at {last['cycles']:g} cycles"
+            labels = {"edge": ["length"], "surface": ["depth", "half-length"]}.get(crack.get("geometry"), ["half-length"])
+            sizes = ", ".join(f"{key} {size:.6g} mm" for key, size in zip(labels, last["sizes"]))
+            yield f"  Last {sizes} at {last['cycles']:g} cycles"
     if "recipe" in studies:
         rows = studies["recipe"]["matched"]
         yield f"Recipe · {len(rows)} matching samples · {sum(r['outside'] for r in rows)} outside limits"
@@ -615,11 +672,9 @@ class ScenarioResults(QDialog):
             stamp = QLabel()
             timeline.addWidget(slider)
             timeline.addWidget(stamp)
-            flow = record["scenario"]["studies"].get("flow", {}).get("history", [])
-            thermal = record["scenario"]["studies"].get("part", {}).get("history", [])
-            magnetic = record["scenario"]["studies"].get("magnetic", {}).get("history", [])
-            samples = record["scenario"].get("timeline", []) if flow or thermal or magnetic else []
-            slider.setRange(0, max(0, len(samples or flow)-1))
+            studies = record["scenario"]["studies"]
+            samples = record["scenario"].get("timeline", [])
+            slider.setRange(0, max(0, len(samples)-1))
             slider.setValue(slider.maximum())
             plot = FieldView()
             group.addWidget(plot)
@@ -628,15 +683,27 @@ class ScenarioResults(QDialog):
                 name = choices.currentText()
                 plot.field = datasets[name]
                 is_heat = name.startswith("Nodal temperature")
-                is_dynamic = bool(thermal) and "displacement_mm" in thermal[0] and name.startswith(
-                    ("Nodal displacement", "Element peak stress"))
-                is_part = is_heat or is_dynamic
-                is_magnetic = bool(magnetic) and name.startswith("Flux density")
-                timed = is_magnetic or (bool(thermal) and is_part) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
+                if name.startswith("Flux density"):
+                    track = "magnetic"
+                elif name.startswith("Argon"):
+                    track = "rarefied"
+                elif name.startswith(("Flow speed", "Kinematic pressure", "Turbulent kinetic")):
+                    track = "flow"
+                elif name.startswith(("Nodal", "Element peak stress")):
+                    track = "part"
+                else:
+                    track = None
+                history = studies.get(track, {}).get("history", [])
+                is_dynamic = track == "part" and not is_heat
+                timed = bool(history) and (not is_dynamic or "displacement_mm" in history[0])
                 slider.setVisible(timed)
                 stamp.setVisible(timed)
                 if timed:
-                    track = "magnetic" if is_magnetic else "part" if is_part else "flow"
+                    if not samples:
+                        reset = slider.maximum() != len(history)-1
+                        slider.setMaximum(len(history)-1)
+                        if reset:
+                            slider.setValue(slider.maximum())
                     pos = samples[slider.value()]["samples"].get(track) if samples else slider.value()
                     if pos is None:
                         plot.field = None
@@ -644,10 +711,14 @@ class ScenarioResults(QDialog):
                         scale.setEnabled(False)
                         stamp.setText("No field sample")
                         return
-                    sample = (magnetic if is_magnetic else thermal if is_part else flow)[pos]
+                    sample = history[pos]
                     stamp.setText(f"{sample['time_s']:.6g} s")
                     shift = None
-                    if is_magnetic:
+                    if track == "rarefied":
+                        values = np.array(sample["number_density_m3"])
+                    elif name.startswith("Turbulent kinetic"):
+                        values = np.array(sample["k_m2_s2"])
+                    elif track == "magnetic":
                         values = np.linalg.norm(sample["B_T"],axis=1)
                     elif is_dynamic and name.startswith("Nodal"):
                         shift = np.array(sample["displacement_mm"])
@@ -673,7 +744,7 @@ class ScenarioResults(QDialog):
             from .timeline import Timeline
             traces = Timeline(record["scenario"])
             self.tabs.addTab(traces, "Timeline")
-            if datasets and (flow or thermal or magnetic):
+            if datasets and samples:
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())

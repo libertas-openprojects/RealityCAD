@@ -40,6 +40,8 @@ def channels(scenario):
                 for key, unit in study["port_units"].items():
                     values[f"FMI · {key} ({unit})"] = sample[key]
             elif name == "flow":
+                if "peak_k_m2_s2" in sample:
+                    values["Peak turbulent kinetic energy (m²/s²)"] = sample["peak_k_m2_s2"]
                 values["Peak speed (m/s)"] = float(np.linalg.norm(sample["velocity_m_s"], axis=1).max())
             else:
                 for valve, series in enumerate(study.get("valves_m3_s", []), 1):
