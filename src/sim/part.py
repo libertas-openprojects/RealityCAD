@@ -1,6 +1,7 @@
 """Exploratory CalculiX studies of a selected solid, using model coordinates."""
 from pathlib import Path
 import numpy as np
+import re
 
 from .calculix import runner, mesh, faces, deck
 from .calculix.models import Case, Sets
@@ -61,7 +62,9 @@ def rows(text, heading, columns):
             if data:
                 break
             continue
-        row = list(map(float, line.split()))
+        # Fortran E output omits the exponent letter for three-digit exponents.
+        row = [float(re.sub(r"^([+-]?\d+\.\d+)([+-]\d{3})$", r"\1E\2", field))
+               for field in line.split()]
         if len(row) != columns or not np.isfinite(row).all():
             raise ValueError("Invalid CalculiX field")
         data.append(row)
@@ -88,12 +91,15 @@ def solve(job, root, name, text):
 def part_study(job, request):
     from build123d import export_step
     from .study import check_keys, number, material
-    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa tension_N temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat")
+    check_keys(request, "part mesh_mm fixed loaded", "pressure_MPa tension_N temperatures_C touchable modes avoid_Hz nonlinear plastic bonded potential_V transient_heat contact")
     name = request["part"]
     mat = material(job, name)
     from src.gui import bookworm
     if bookworm.needs_worker():
         return isolated_part(job, request, mat)
+    if "contact" in request:
+        from .contact import contact_pair
+        return contact_pair(job, request)
     part = job.parts[name]
     members = [name]
     for other in request.get("bonded", []):
@@ -293,8 +299,11 @@ def isolated_part(job, request, mat):
     root = Path(job.output).resolve()/uid
     root.mkdir()
     source = job.record["scenario"]["request"]
+    members = [request["part"], *request.get("bonded", [])]
+    if "contact" in request:
+        members.append(request["contact"]["other"])
     spec = dict(version=1, model_sha256=source["model_sha256"], part=request,
-                materials={key: source["materials"][key] for key in [request["part"], *request.get("bonded", [])]})
+                materials={key: source["materials"][key] for key in members})
     copyfile(job.record["inputs"]["model_files"][0], root/"model.step")
     (root/"scenario.json").write_text(json.dumps(spec, allow_nan=False))
     link = job.record["scenario"]["part_worker"] = dict(image=bookworm.image(), directory=str(root))
@@ -312,7 +321,8 @@ def isolated_part(job, request, mat):
         raise RuntimeError("Bookworm part study failed: "+" ".join(report["gate"]["failures"]))
     job.record["solvers"].extend(report["solvers"])
     job.gate["limits"].extend(report["gate"]["limits"])
-    for key in ("material failure", "measurement correlation", "touch temperature"):
+    for key in ("material failure", "measurement correlation", "touch temperature",
+                *("strength "+n for n in members)):
         if key in report["gate"]["skipped"]:
             job.gate["skipped"][key] = report["gate"]["skipped"][key]
     for finding in report["findings"]:

@@ -395,6 +395,12 @@ def highlights(record):
         if "temperature_C" in part:
             t = part["temperature_C"]
             yield f"Temperature · {min(t):.6g} to {max(t):.6g} °C"
+        if "reaction_N" in part:
+            yield f"Contact reaction · {part['reaction_N']:.6g} N"
+            for name, value in part["peak_by_part_MPa"].items():
+                yield f"{name} peak stress · {value:.6g} MPa"
+        if "tension_N" in part:
+            yield f"Axial tension · {part['tension_N']:.6g} N"
         if "peak_von_mises_MPa" in part:
             yield f"Peak stress · {part['peak_von_mises_MPa']:.6g} MPa"
             yield f"Maximum displacement · {part['max_displacement_mm']:.6g} mm"

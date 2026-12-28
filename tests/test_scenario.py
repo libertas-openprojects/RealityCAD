@@ -1060,3 +1060,30 @@ def test_axial_force_transfer(study):
     assert any(f["check"] == "strength" for f in r["findings"])
     request["part"].update(fixed="Y-",loaded="Y+")
     assert study(**request)["gate"]["verdict"] == "ERROR"
+
+
+@requires_ccx
+def test_separable_contact(tmp_path):
+    path = tmp_path/"pair.step"
+    save_step(Compound(children=[Box(2,2,2),Pos(2,0,0)*Box(2,2,2)]),path)
+    request = tmp_path/"contact.json"
+    mat = dict(MATERIAL,E_MPa=1000,nu=0,allowable_MPa=5)
+    pair = dict(other="solid_2",closure_mm=.004,penalty_MPa_mm=100000,
+                max_reaction_N=3,source="synthetic compression fixture")
+    def submit():
+        request.write_text(json.dumps(dict(version=1,model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            materials={"solid_1":mat,"solid_2":mat},
+            part=dict(part="solid_1",fixed="X-",loaded="X+",mesh_mm=1,contact=pair))))
+        manifest, gate = run(path,tmp_path,contract="generic",scenario=request)
+        r = json.loads(manifest.read_text())
+        validate(r)
+        assert "part" in r["scenario"]["studies"], gate["failures"]
+        return r["scenario"]["studies"]["part"],gate
+    out, gate = submit()
+    assert gate["verdict"] == "FAIL" and "reaction" in str(gate["failures"])
+    assert out["reaction_N"] == pytest.approx(4,rel=.01)
+    assert sum(out["axial_reactions_N"]) == pytest.approx(0,abs=.00001)
+    pair["closure_mm"] = -.004
+    separated,gate = submit()
+    assert gate["verdict"] == "REVIEW_REQUIRED",gate["failures"]
+    assert separated["reaction_N"] == pytest.approx(0,abs=1e-8)
