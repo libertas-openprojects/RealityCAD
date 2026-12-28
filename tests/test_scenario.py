@@ -1707,3 +1707,19 @@ def test_spatial_core_motor(study):
     spec.pop("core")
     bare = run_drive()
     assert out["mechanism"]["history"][-1]["q"] != bare["mechanism"]["history"][-1]["q"]
+
+
+def test_published_coil_comparison(tmp_path):
+    pytest.importorskip("magpylib")
+    folder = Path("docs/examples")
+    path,gate = run(folder/"slide.step",tmp_path,contract="generic",scenario=folder/"coil-measurements.json")
+    record = json.loads(path.read_text())
+    validate(record)
+    assert gate["verdict"]=="FAIL"
+    sweep = record["scenario"]["studies"]["campaign"]
+    assert sweep["calibration"]["best_cases"] == [0]
+    best = sweep["cases"][0]
+    assert best["inputs"] == [202]
+    assert len(best["validation"])==4
+    assert all(v["residual"] < -v["uncertainty"] for v in best["validation"])
+    assert any(f["check"]=="calibration validation" for f in record["findings"])

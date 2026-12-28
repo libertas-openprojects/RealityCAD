@@ -158,6 +158,8 @@ For a working example, [watch a motor overheat or compare pump shutdown times](d
 Open **Timeline** to compare signals at the same instant. **Fields** shows
 spatial results, including natural modes and electric potential.
 
+- [Replay a flexible impact](docs/high-priority-studies.md#flexible-impact) to compare deformation and contact load. [Plate separation](docs/high-priority-studies.md#plate-separation) exports a possible two-piece failure geometry.
+- [Inspect a saturating core](docs/high-priority-studies.md#spatial-core) or [compare a coil with published measurements](docs/high-priority-studies.md#compare-a-coil-with-a-published-experiment).
 - [Watch a connection fail](docs/high-priority-studies.md#breakable-bond). Use **Breakable bond** for joined parts or **Breakable link** for an elastic connection that can go slack.
 - [Compare a circuit with measured data](docs/high-priority-studies.md#import-circuit-measurements). Import a CSV and reserve some readings for validation.
 - [Explore additional studies](docs/high-priority-studies.md), including vibration, bearings, turbulent flow, argon exchange, core saturation, crack growth and diffraction.

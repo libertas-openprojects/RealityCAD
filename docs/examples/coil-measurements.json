@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "magnetic": {
+    "coils": [
+      {
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "diameter_mm": 206,
+        "current_A": 1.83,
+        "turns": 200
+      }
+    ],
+    "probes_mm": [
+      [
+        0,
+        0,
+        -46
+      ],
+      [
+        0,
+        0,
+        -26
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        48
+      ],
+      [
+        0,
+        0,
+        97
+      ],
+      [
+        0,
+        0,
+        148
+      ],
+      [
+        0,
+        0,
+        200
+      ]
+    ]
+  },
+  "campaign": {
+    "observe": [
+      "magnetic",
+      "B_T",
+      2,
+      2
+    ],
+    "source": "arXiv:1704.01686 experimental setup and Fig. 2. Axis rotated from y to Z. No STEP field interactions.",
+    "axes": [
+      {
+        "path": [
+          "magnetic",
+          "coils",
+          0,
+          "diameter_mm"
+        ],
+        "values": [
+          202,
+          206,
+          210
+        ]
+      }
+    ],
+    "calibration": {
+      "fit": [
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            0,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0016807,
+          "uncertainty": 2.81e-05
+        },
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            1,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0020646,
+          "uncertainty": 2.81e-05
+        },
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            2,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0022893,
+          "uncertainty": 2.81e-05
+        }
+      ],
+      "validation": [
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            3,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0017837,
+          "uncertainty": 2.81e-05
+        },
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            4,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0010253,
+          "uncertainty": 2.81e-05
+        },
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            5,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0005665,
+          "uncertainty": 2.81e-05
+        },
+        {
+          "observe": [
+            "magnetic",
+            "B_T",
+            6,
+            2
+          ],
+          "unit": "T",
+          "source": "arXiv:1704.01686, Fig. 2 experimental markers, approximate digitization. Comparison half-width is a graphical screen only (see docs/high-priority-studies.md).",
+          "value": 0.0003699,
+          "uncertainty": 2.81e-05
+        }
+      ]
+    }
+  }
+}

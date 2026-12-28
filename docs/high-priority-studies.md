@@ -129,3 +129,11 @@ Replace the readings with sourced values and positive uncertainties in matching 
 4. Run the study and inspect the winning cases in **Summary**. Each case’s fit data includes predictions and residuals. The selected cases also include the held-out comparisons.
 
 Use the transient history’s zero-based sample index and grid time in seconds. Every case must use matching times. The import accepts ampere, volt and tesla channels ending in `_A`, `_V` and `_T`. It performs no unit conversion or time interpolation. The digest checks content consistency. It cannot verify instrument accuracy or independence of the readings.
+
+### Compare a coil with a published experiment
+
+Open [slide.step](examples/slide.step) and load [coil-measurements.json](examples/coil-measurements.json). The STEP file identifies the example project. Only the circular coil and probe coordinates enter the field calculation. The [experiment and Figure 2](https://arxiv.org/pdf/1704.01686) supply the winding count, current, mean radius and measured axial field markers. The example rotates the experimental axis from y to Z.
+
+**Expect a failed comparison.** The [regression test](../tests/test_scenario.py) checks that the fitted diameter is 202 mm among the three candidates derived from the reported radius of 10.3(2) cm. All four held-out positive-axis readings exceed predictions by more than the graphical comparison interval. These are points from the same experiment. They do not establish independent instrument calibration or validate a magnetic core.
+
+The readings are approximate. To reproduce them, render the last page at 1.5 pixels per PDF point. In the main plot, the origin is approximately (505, 806.5) pixels from the top left. The horizontal axis spans 600 pixels over 600 mm and the vertical axis spans 267 pixels over 2.5 mT. The selected experimental marker centers in pixels are (459, 627), (479, 586), (505, 562) for fitting and (553, 616), (602, 697), (653, 746), (705, 767) for validation. The campaign uses a three-pixel vertical half-width as an explicit graphical screening choice based on the marker size. This is not a statistical uncertainty estimate. It excludes position uncertainty, correlated measurement errors and model bias.
