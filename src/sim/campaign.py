@@ -53,14 +53,37 @@ def summarize_cases(out, nominal, paths, weighted):
                                  for v in ("PASS", "FAIL", "REVIEW_REQUIRED")})
 
 
+def freeze_cases(base):
+    """Baseline followed by every single sensor freeze before the last motion interval."""
+    motion = base["mechanism"]
+    steps = motion["steps"]
+    blocks = motion["signals"]["blocks"]
+    if any("freeze_step" in b for b in blocks.values()):
+        raise ValueError("Start a freeze scan with healthy sensors")
+    names = [name for name, b in blocks.items() if b["kind"] == "sensor"]
+    if not names or type(steps) is not int or steps < 1:
+        raise ValueError("Freeze scan needs sensors and a valid time grid")
+    paths = [["mechanism","signals","blocks",name,"freeze_step"] for name in names]
+    nominal = [None]*len(names)
+    def cases():
+        yield tuple(nominal)
+        for i in range(len(names)):
+            for step in range(steps):
+                yield tuple(step if j == i else None for j in range(len(names)))
+    return paths, nominal, cases()
+
+
 def campaign(job, options):
     from src.gate.runner import run
-    check_keys(options, "axes observe source", "measurement")
+    check_keys(options, "observe source", "measurement axes scan_sensor_freezes")
+    scanning = options.get("scan_sensor_freezes", False)
+    if type(scanning) is not bool or scanning == ("axes" in options):
+        raise ValueError("Choose axes or scan_sensor_freezes")
     label(options["source"])
     record = job.record
     base = deepcopy(record["scenario"]["request"])
     del base["campaign"]
-    axes = options["axes"]
+    axes = options.get("axes", [])
     paths, choices, nominal, weights = [], [], [], []
     for axis in axes:
         check_keys(axis, "path", "values deviations weights")
@@ -94,8 +117,14 @@ def campaign(job, options):
         nominal.append(old)
         paths.append(path)
         choices.append(values)
-    if not paths:
+    if scanning:
+        paths, nominal, combinations = freeze_cases(base)
+        job.gate["limits"].append("Single-sensor freezes only. Each holds its reading from the selected "
+            "sample onward. Healthy sensors are shown as null. No simultaneous or between-step injections.")
+    elif not paths:
         raise ValueError("Specify at least one sweep axis")
+    else:
+        combinations = product(*choices)
     if weights and len(weights) != len(paths):
         raise ValueError("Supply weights for every axis or none")
     if weights:
@@ -118,11 +147,13 @@ def campaign(job, options):
     if hasattr(job, "interface_input"):
         base["interfaces"] = job.interface_input
     cases = []
-    job.gate["limits"].append("Finite Cartesian sweep. Sampled range only. Measurement residuals use the "
+    job.gate["limits"].append("Finite campaign. Sampled range only. Measurement residuals use the "
         "declared units of the selected output. Best fit is in-sample, without independent validation.")
-    for i, values in enumerate(product(*choices)):
+    for i, values in enumerate(combinations):
         spec = deepcopy(base)
         for path, value in zip(paths, values, strict=True):
+            if scanning and value is None:
+                continue
             obj = lookup(spec, path[:-1]) if len(path)>1 else spec
             obj[path[-1]] = value
         variant = root/f"case-{i}.json"
@@ -132,6 +163,11 @@ def campaign(job, options):
         child = json.loads(manifest.read_text())
         case = dict(index=i, inputs=list(values), verdict=gate["verdict"], manifest=str(manifest),
                     sha256=job.fingerprint(manifest), run_id=child["run_id"])
+        if scanning:
+            motion = child.get("scenario", {}).get("studies", {}).get("mechanism", {})
+            case["events"] = motion.get("events", [])
+            case["failed_checks"] = sorted({f["check"] for f in child["findings"]
+                                            if f.get("severity") != "REVIEW_REQUIRED"})
         if weights:
             case["probability"] = prod(w[v] for w, v in zip(weights, values, strict=True))
             if not case["probability"]:
@@ -155,7 +191,7 @@ def campaign(job, options):
             case["residual"] = case["value"]-target
             case["within_measurement"] = abs(case["residual"]) <= uncertainty
     valid = [case for case in cases if "value" in case]
-    out = dict(cases=cases, observed=observed, complete=len(valid)==len(cases))
+    out = dict(cases=cases, paths=paths, observed=observed, complete=len(valid)==len(cases))
     summarize_cases(out, nominal, paths, bool(weights))
     if weights and "distribution" not in out:
         job.gate["skipped"]["campaign distribution"] = "At least one child errored or lacks an observation"

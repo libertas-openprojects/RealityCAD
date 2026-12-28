@@ -1008,3 +1008,21 @@ def test_route_transient_voltage(study):
     spec["mechanism"]["signals"]["blocks"] = dict(boost=dict(kind="scale", input="transient.node_2_V", gain=3))
     spec["mechanism"]["signals"]["routes"]["motor.voltage"] = "boost"
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_discover_sensor_freezes(tmp_path):
+    pytest.importorskip("mujoco")
+    manifest, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
+                         scenario="docs/examples/encoder.json")
+    report = json.loads(manifest.read_text())
+    validate(report)
+    sweep = report["scenario"]["studies"]["campaign"]
+    assert sweep["complete"] and gate["verdict"] == "FAIL", report["gate"]["failures"]
+    assert sweep["baseline_case"] == 0
+    assert sweep["cases"][0]["verdict"] == "REVIEW_REQUIRED"
+    assert [row["inputs"] for row in sweep["cases"]] == [[None], [0], [1], [2], [3], [4], [5]]
+    assert sweep["cases"][1]["failed_checks"] == ["joint target","signal trip"]
+    assert sweep["minimal_failures"][0]["changes"][0]["after"] == 0
+    for case in sweep["cases"]:
+        validate(json.loads(Path(case["manifest"]).read_text()))
