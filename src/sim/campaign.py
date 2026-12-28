@@ -1,5 +1,6 @@
 """Enumerate operating points and injected faults through the complete scenario gate."""
 from copy import deepcopy
+from decimal import Decimal
 from itertools import product
 import json
 from math import fsum, prod, sqrt
@@ -62,13 +63,24 @@ def campaign(job, options):
     axes = options["axes"]
     paths, choices, nominal, weights = [], [], [], []
     for axis in axes:
-        check_keys(axis, "path values", "weights")
+        check_keys(axis, "path", "values deviations weights")
         path = axis["path"]
         old = lookup(base, path)
         if path[0] in ("version", "model_sha256", "interfaces", "static", "clock") or path in paths:
             raise ValueError("Choose distinct physical input fields")
         number(old)
-        values = [number(value) for value in axis["values"]]
+        if ("values" in axis) == ("deviations" in axis):
+            raise ValueError("Choose absolute values or signed deviations")
+        if "deviations" in axis:
+            low, high = (number(v) for v in axis["deviations"])
+            if not low <= 0 <= high or low == high:
+                raise ValueError("Deviation bounds must bracket the nominal input")
+            values = [number(float(Decimal(str(old))+Decimal(str(offset))))
+                      for offset in sorted({low, 0, high})]
+            job.gate["limits"].append(f"{path} evaluated at bounds and nominal only. "
+                "Intermediate extrema and changes to STEP geometry are not evaluated.")
+        else:
+            values = [number(value) for value in axis["values"]]
         if not values:
             raise ValueError("Empty sweep axis")
         if len(set(values)) != len(values):

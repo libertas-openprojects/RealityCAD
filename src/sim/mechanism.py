@@ -271,5 +271,9 @@ def mechanism(job, spec):
     if not feedback:
         job.gate["limits"].append("Prescribed drive. Motion does not change supply current.")
     result = trajectories(job, samples())
+    if feedback and feedback.bearing:
+        worst = min(history, key=lambda row: row["electrical"]["clearance_um"])
+        result["minimum_clearance_um"] = worst["electrical"]["clearance_um"]
+        result["minimum_clearance_time_s"] = worst["time_s"]
     result.update(history=history, model_xml=xml, events=events, targets=measurements)
     return result

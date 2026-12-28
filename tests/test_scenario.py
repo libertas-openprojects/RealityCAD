@@ -884,3 +884,24 @@ def test_bearing_boundaries(study):
         nodes={"solid_1":dict(initial_C=20, capacity_J_K=.001, loss_W_K=0, damping_heat=True)})
     bad = study(**spec)
     assert bad["gate"]["verdict"] == "ERROR" and "already absorbs" in str(bad["gate"]["failures"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_bearing_tolerance_campaign(tmp_path):
+    pytest.importorskip("mujoco")
+    manifest, gate = run(Path("docs/examples/slide.step"), tmp_path, contract="generic",
+                         scenario=Path("docs/examples/bearing.json"))
+    report = json.loads(manifest.read_text())
+    validate(report)
+    sweep = report["scenario"]["studies"]["campaign"]
+    assert sweep["complete"] and len(sweep["cases"]) == 9
+    assert sweep["baseline_case"] == 4
+    assert gate["verdict"] == "FAIL", sweep["observed_range"]
+    assert sweep["cases"][4]["verdict"] == "REVIEW_REQUIRED", sweep["cases"][4]
+    assert sweep["cases"][2]["inputs"] == [10.017, 10.003]
+    assert sweep["cases"][2]["verdict"] == "FAIL"
+    for case in sweep["cases"]:
+        child = json.loads(Path(case["manifest"]).read_text())
+        validate(child)
+        motion = child["scenario"]["studies"]["mechanism"]
+        assert case["value"] == min(s["electrical"]["clearance_um"] for s in motion["history"])
