@@ -309,13 +309,17 @@ def campaign(job, options):
 
 def calibration(job, out, config):
     """Fit only on training outputs. Open holdout predictions after selection."""
+    csv_input = "csv" in config
+    if csv_input:
+        from .readings import parse
+        config = parse(config)
     check_keys(config,"fit validation")
     seen = []
     for group in ("fit","validation"):
         if not isinstance(config[group],list) or not config[group]:
             raise ValueError(f"Provide {group} measurements")
         for item in config[group]:
-            check_keys(item,"observe source value uncertainty unit")
+            check_keys(item,"observe source value uncertainty unit"+(" time_s" if csv_input else ""))
             label(item["source"])
             label(item["unit"])
             number(item["value"])
@@ -333,12 +337,20 @@ def calibration(job, out, config):
         path = Path(row["manifest"])
         if job.fingerprint(path) != row["sha256"]:
             raise ValueError("Calibration child manifest changed")
-        studies = json.loads(path.read_text())["scenario"]["studies"]
+        scenario = json.loads(path.read_text())["scenario"]
+        studies = scenario["studies"]
         comparisons = []
         for m in config[group]:
+            if csv_input:
+                sample = lookup(studies,m["observe"][:-1])
+                dt = scenario["request"]["transient"]["dt_s"]
+                index = m["observe"][2]
+                if (sample["time_s"] != index*dt or
+                        Decimal(str(m["time_s"])) != index*Decimal(str(dt))):
+                    raise ValueError(f"CSV timestamp differs from transient sample {m['observe'][2]}")
             value = number(lookup(studies,m["observe"]))
             delta = value-m["value"]
-            comparisons.append(dict(observe=m["observe"],unit=m["unit"],prediction=value,
+            comparisons.append(dict(**m,prediction=value,
                                     residual=delta,normalized=delta/m["uncertainty"],
                                     within=abs(delta)<=m["uncertainty"]))
         return comparisons

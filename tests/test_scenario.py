@@ -1496,3 +1496,29 @@ def test_sectioned_core(study):
         assert row["core0_section1_T"] == pytest.approx(2*row["core0_section0_T"])
     narrow["bh"] = [[0,0],[100,.1]]
     assert study(transient=spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_csv_calibration(study):
+    from src.sim.readings import embed, parse
+    from hashlib import sha256
+    doc = json.loads(Path("docs/examples/calibration.json").read_text())
+    campaign = doc["campaign"]
+    readings = campaign["calibration"] = embed(Path("docs/examples/readings.csv"))
+    def submit():
+        return study(transient=doc["transient"], campaign=campaign)
+    r = submit()
+    result = r["scenario"]["studies"]["campaign"]
+    assert result["calibration"]["best_cases"] == [1]
+    assert result["cases"][1]["validation"][0]["time_s"] == .003
+    assert r["scenario"]["request"]["campaign"]["calibration"] == readings
+    raw = readings["csv"]
+    readings["csv"] = raw.replace("0.003","0.0035")
+    with pytest.raises(ValueError,match="content changed"):
+        parse(readings)
+    readings["sha256"] = sha256(readings["csv"].encode()).hexdigest()
+    assert submit()["gate"]["verdict"] == "ERROR"
+    readings["csv"] = raw.replace(",A,",",V,")
+    readings["sha256"] = sha256(readings["csv"].encode()).hexdigest()
+    with pytest.raises(ValueError,match="units"):
+        parse(readings)

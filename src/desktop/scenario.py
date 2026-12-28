@@ -41,6 +41,7 @@ class ScenarioEditor(QDialog):
         header.addWidget(QLabel("Simulation scenario", objectName="heading"))
         header.addStretch()
         button(header, "Open JSON…", self.load)
+        button(header, "Import readings…", self.import_readings)
         button(header, "Save as…", self.save)
         layout.addWidget(QLabel("Static checks include all solids. Add studies below. Solver results require independent review."))
         columns = QHBoxLayout()
@@ -353,6 +354,22 @@ class ScenarioEditor(QDialog):
                               specific_heat_J_kgK=1000, watts=.8, ambient_C=10, film_W_m2K=100))),
         ]
         self.add(*choices[self.kind.currentIndex()])
+
+    def import_readings(self):
+        from src.sim.readings import embed
+        try:
+            doc = self.read()
+            campaign = doc.get("campaign")
+            if not isinstance(campaign, dict) or "transient" not in doc:
+                raise ValueError("Add a transient circuit and campaign or insert Calibration sweep first.")
+            if campaign.keys() & {"measurement", "holdout"}:
+                raise ValueError("Remove the single measurement and holdout before importing readings.")
+            path, _ = QFileDialog.getOpenFileName(self, "Replace calibration readings", "", "CSV (*.csv)")
+            if path:
+                campaign["calibration"] = embed(Path(path))
+                self.write(doc)
+        except (ValueError, OSError) as exc:
+            self.error.setText(str(exc))
 
     def load(self):
         path, _ = QFileDialog.getOpenFileName(self, "Load scenario or program", "", "JSON (*.json)")

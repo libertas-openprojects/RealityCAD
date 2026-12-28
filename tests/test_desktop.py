@@ -713,7 +713,7 @@ def test_encoder_case_timeline(tmp_path):
     dialog.close()
 
 
-def test_contact_and_exchange_presets():
+def test_contact_and_exchange_presets(monkeypatch):
     from types import SimpleNamespace
     from PySide6.QtWidgets import QApplication, QWidget
     from src.desktop.scenario import ScenarioEditor
@@ -742,6 +742,14 @@ def test_contact_and_exchange_presets():
     assert len(preset("Sectioned core")["transient"]["cores"][0]["sections"]) == 2
     assert preset("Saturable core")["transient"]["cores"][0]["bh"][0] == [0,0]
     assert preset("Calibration sweep")["campaign"]["calibration"]["validation"]
+    from PySide6.QtWidgets import QFileDialog
+    editor = ScenarioEditor(owner)
+    editor.kind.setCurrentText("Calibration sweep")
+    editor.insert()
+    monkeypatch.setattr(QFileDialog,"getOpenFileName",lambda *args: ("docs/examples/readings.csv",""))
+    editor.import_readings()
+    assert "sha256" in editor.read()["campaign"]["calibration"]
+    editor.close()
     assert preset("Aperture diffraction")["diffraction"]["samples"] > 0
     scan = preset("Combined fault scan")
     assert scan["campaign"]["fault_scan"]["max_faults"] == 2

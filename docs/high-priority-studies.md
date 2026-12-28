@@ -90,3 +90,12 @@ Set the wavelength, aperture diameter and propagation distance. **Fields** shows
 Open [slide.step](examples/slide.step) and load [calibration.json](examples/calibration.json). The example compares candidate resistance values against synthetic current samples. **Summary** identifies the best case. In the manifest, inspect each case’s `fit` residuals and the selected cases’ `validation` residuals.
 
 Replace the readings with sourced values and positive uncertainties in matching units. Use distinct observation paths for fitting and validation. The [campaign](../src/sim/campaign.py) minimizes the root mean square of residuals divided by their uncertainties using only the fit readings. It checks every tied winner against the held-out readings. A selected case outside any supplied interval fails. Selection is limited to the sampled cases. Verify measurement independence and units separately. The example provides no experimental validation.
+
+### Import circuit measurements
+
+1. Open a transient circuit with a campaign, or insert **Calibration sweep**.
+2. Use [readings.csv](examples/readings.csv) as the format. Replace the synthetic values, uncertainties and source labels. Use one row per signal and sample. Mark each row `fit` or `validation` and include both groups.
+3. Choose **Import readings…**. This replaces the calibration entries in the editor. Save the scenario to keep a copy. The imported UTF-8 CSV and its SHA-256 digest travel with the scenario and its manifest.
+4. Run the study and inspect the winning cases in **Summary**. Each case’s fit data includes predictions and residuals. The selected cases also include the held-out comparisons.
+
+Use the transient history’s zero-based sample index and grid time in seconds. Every case must use matching times. The import accepts ampere, volt and tesla channels ending in `_A`, `_V` and `_T`. It performs no unit conversion or time interpolation. The digest checks content consistency. It cannot verify instrument accuracy or independence of the readings.
