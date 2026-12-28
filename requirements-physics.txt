@@ -3,3 +3,4 @@ mujoco==3.3.7
 magpylib==5.2.1
 xraylib==4.2.0
 py-fatigue==3.1.0
+LightPipes==2.1.5

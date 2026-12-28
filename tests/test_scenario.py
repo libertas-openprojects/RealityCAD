@@ -1297,3 +1297,17 @@ def test_joint_weights_and_holdout(study):
     assert study(**spec)["scenario"]["studies"]["campaign"]["holdout"]["within_measurement"]
     campaign["joint_weights"].pop()
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+def test_aperture_diffraction(study):
+    pytest.importorskip("LightPipes")
+    import numpy as np
+    spec = dict(source="synthetic",wavelength_nm=500,diameter_mm=.2,distance_mm=50,
+                window_mm=2,samples=128,detector_radius_mm=.1,min_fraction=1)
+    r = study(diffraction=spec)
+    assert r["gate"]["verdict"] == "FAIL",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["diffraction"]
+    assert out["power_ratio"] == pytest.approx(1)
+    assert np.allclose(out["relative_intensity"],np.array(out["relative_intensity"]).T)
+    spec["detector_radius_mm"] = .3
+    assert study(diffraction=spec)["scenario"]["studies"]["diffraction"]["captured_fraction"] > out["captured_fraction"]
