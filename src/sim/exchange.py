@@ -41,15 +41,26 @@ class MotorExchange:
             number(self.winding["alpha_per_K"])
             job.gate["limits"].append("Uniform winding temperature. Power held over each step. "
                 "Linear resistance referenced to initial temperature. No enclosure temperature model.")
+        self.bearing = None
+        if "bearing" in spec:
+            from .bearing import Bearing
+            if "damping" in motors[0]:
+                raise ValueError("Bearing curve replaces driven joint damping. Choose one.")
+            self.bearing = Bearing(job, self.part, spec["bearing"])
         self.limit = self.spec.get("limit_A")
         self.protect = spec.get("trip_on_overcurrent", False)
         job.gate["limits"].append(
             "Explicit DC motor exchange at each MuJoCo sample. Ideal reciprocal SI transducer, "
             "resistive winding, no inductance or controller. Disconnect opens the drive. "
             "No convergence or calibration claim.")
+        order = ["velocity", "ngspice", "effort", "MuJoCo"]
+        if self.winding:
+            order.insert(0, "previous losses to thermal network")
+        if self.bearing:
+            order.insert(1, "bearing clearance to joint damping")
         scenario["exchange"] = dict(interface=key, supply=edge[0], motor=self.part,
                                     position_unit="m" if motors[0]["kind"] == "slide" else "rad",
-                                    dt_s=spec["dt_s"], order=["velocity", "ngspice", "effort", "MuJoCo"])
+                                    dt_s=spec["dt_s"], order=order)
 
     def exchange(self, step, velocity, powered):
         if self.winding is None:
@@ -60,9 +71,18 @@ class MotorExchange:
             lines = ["Winding heat balance", f"Vamb 1 0 {w['ambient_C']}",
                      f"Rloss 1 2 {1/w['loss_W_K']}", f"Cth 2 0 {w['capacity_J_K']} IC={self.temperature}",
                      f"Iheat 0 2 {self.power}"]
+            signals = {"temperature_C":"v(2)"}
+            if self.bearing:
+                self.bearing.append_network(lines)
+                signals["bearing_C"] = "v(3)"
             sample = solve(self.job, f"winding-{step}", dict(dt_s=self.dt, steps=1), lines,
-                           {"temperature_C":"v(2)"}, initial=True)
+                           signals, initial=True)
             self.temperature = sample["history"][-1]["temperature_C"]
+            if self.bearing:
+                self.bearing.temperature = sample["history"][-1]["bearing_C"]
+            if self.temperature < -273.15:
+                raise ValueError("Nonphysical winding temperature")
+        bearing = self.bearing.sample(step, velocity, self.temperature) if self.bearing else {}
         resistance = number(self.spec["resistors"][0][2]*(1+w["alpha_per_K"]*(
             self.temperature-w["initial_C"])), positive=True)
         thermal_trip = powered and "trip_C" in w and self.temperature >= number(w["trip_C"])
@@ -73,7 +93,7 @@ class MotorExchange:
             self.job.findings.append(dict(check="winding", parts=[self.part], interface=self.key,
                 message=f"{self.part} winding reaches {self.temperature:g} °C at step {step}, drive disconnected"))
         self.power = number(result["current_A"]**2*resistance)
-        result.update(winding_C=self.temperature, resistance_ohm=resistance, loss_W=self.power)
+        result.update(winding_C=self.temperature, resistance_ohm=resistance, loss_W=self.power, **bearing)
         return result
 
     def electrical(self, step, velocity, powered, spec):
@@ -147,6 +167,9 @@ def refine(job, base):
                                 current_A=sorted([a["current_A"], b["current_A"]]),
                                 position=sorted([a["position"], b["position"]]),
                                 power_agrees=a["powered"] == b["powered"]))
+        for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI"):
+            if name in a:
+                comparisons[-1][name] = sorted([a[name], b[name]])
     evidence.update(samples=comparisons, position_unit=record["scenario"]["exchange"]["position_unit"])
     if any(not c["power_agrees"] for c in comparisons):
         job.findings.append(dict(check="refinement", severity="REVIEW_REQUIRED",

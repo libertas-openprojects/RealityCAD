@@ -54,7 +54,7 @@ def primitive(part, name, assets, job):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing")
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
     steps = spec["steps"]
@@ -77,6 +77,8 @@ def mechanism(job, spec):
         raise ValueError("refine requires a motor interface and a boolean")
     if "winding" in spec and "motor_interface" not in spec:
         raise ValueError("A thermal winding requires a feedback motor")
+    if "bearing" in spec and "winding" not in spec:
+        raise ValueError("Bearing feedback requires a motor winding")
     feedback = None
     if "motor_interface" in spec:
         from .exchange import MotorExchange
@@ -203,6 +205,9 @@ def mechanism(job, spec):
             if feedback:
                 velocity = float(data.joint(feedback.part).qvel[0])
                 electrical = feedback.exchange(k, velocity, k < loss)
+                if feedback.bearing:
+                    dof = model.joint(feedback.part).dofadr[0]
+                    model.dof_damping[dof] = electrical["damping_SI"]
                 electrical["position"] = float(data.joint(feedback.part).qpos[0])
                 if electrical["trip"]:
                     loss = k

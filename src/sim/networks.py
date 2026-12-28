@@ -192,6 +192,10 @@ def network(job, spec, thermal):
             if "transient_resistors" in node:
                 resistor_losses(job, spec, node["transient_resistors"], i, assigned, lines)
             if node.get("damping_heat"):
+                scenario = job.record["scenario"]
+                if ("bearing" in scenario["request"]["mechanism"]
+                        and scenario["exchange"]["motor"] == part):
+                    raise ValueError("Bearing already absorbs the driven joint damping losses")
                 trace = joint_samples(job, spec, part)
                 points = " ".join(f"{k*dt} {s['damping_W']}" for k,s in enumerate(trace))
                 lines.append(f"Idamping{i} 0 {i} PWL({points})")

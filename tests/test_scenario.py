@@ -825,3 +825,62 @@ def test_transient_loss_between_frames(study):
         assert out["heat"]["history"][-1][part] == pytest.approx(24, abs=.01)
     spec["heat"]["nodes"]["solid_2"]["transient_resistors"] = [0]
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+def bearing_inputs():
+    spec = motor_inputs()
+    spec["mechanism"].update(
+        winding=dict(initial_C=20, ambient_C=20, capacity_J_K=.0001, loss_W_K=.01,
+                     alpha_per_K=.001, source="synthetic"),
+        bearing=dict(initial_C=20, capacity_J_K=.0001, loss_W_K=.01, winding_W_K=1,
+                     bore_mm=10.020, shaft_mm=10, closure_um_K=1, minimum_um=15,
+                     damping_curve=[[-30, .2], [15, .1], [20, 0], [30, 0]], source="synthetic"))
+    return spec
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_bearing_feedback(study):
+    pytest.importorskip("mujoco")
+    spec = bearing_inputs()
+    spec["mechanism"]["refine"] = True
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert any(f["check"] == "bearing clearance" for f in r["findings"])
+    history = r["scenario"]["studies"]["mechanism"]["history"]
+    trace = [s["electrical"] for s in history]
+    assert trace[1]["winding_C"] > trace[1]["bearing_C"] > 20
+    assert trace[-1]["clearance_um"] < 15
+    for sample, row in zip(history, trace):
+        assert row["clearance_um"] == pytest.approx(40-row["bearing_C"])
+        assert row["bearing_loss_W"] == pytest.approx(row["damping_SI"]*sample["velocity"][0]**2)
+        assert row["bearing_loss_W"] == sample["joints"]["solid_1"]["damping_W"]
+    comparison = r["scenario"]["refinement"]
+    validate(json.loads(Path(comparison["manifest"]).read_text()))
+    assert trace[-1]["clearance_um"] in comparison["samples"][-1]["clearance_um"]
+    spec["mechanism"].update(refine=False)
+    spec["mechanism"]["bearing"]["closure_um_K"] = 0
+    control = study(**spec)
+    assert control["gate"]["verdict"] == "REVIEW_REQUIRED", control["gate"]["failures"]
+    end = control["scenario"]["studies"]["mechanism"]["history"][-1]["electrical"]
+    assert end["position"] > trace[-1]["position"]
+    assert end["current_A"] < trace[-1]["current_A"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_bearing_boundaries(study):
+    pytest.importorskip("mujoco")
+    spec = bearing_inputs()
+    mech = spec["mechanism"]
+    mech["bearing"].update(minimum_um=20, closure_um_K=0, damping_curve=[[0,.1],[20,0]])
+    assert study(**spec)["gate"]["verdict"] == "REVIEW_REQUIRED"
+    mech["bearing"]["bore_mm"] = 10.021
+    bad = study(**spec)
+    assert bad["gate"]["verdict"] == "ERROR" and "outside damping curve" in str(bad["gate"]["failures"])
+    mech["bearing"]["bore_mm"] = 10.020
+    mech["joints"][0]["damping"] = .1
+    assert study(**spec)["gate"]["verdict"] == "ERROR"
+    del mech["joints"][0]["damping"]
+    spec["heat"] = dict(ambient_C=20, source="synthetic", links=[], steps=6, dt_s=.0001,
+        nodes={"solid_1":dict(initial_C=20, capacity_J_K=.001, loss_W_K=0, damping_heat=True)})
+    bad = study(**spec)
+    assert bad["gate"]["verdict"] == "ERROR" and "already absorbs" in str(bad["gate"]["failures"])
