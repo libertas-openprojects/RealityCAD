@@ -1342,3 +1342,15 @@ def test_flexible_rotor(tmp_path):
     doubled,gate = submit()
     assert gate["verdict"]=="FAIL"
     assert doubled["peak_orbit_um"] == pytest.approx(2*out["peak_orbit_um"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/pisoFoam").exists(),reason="Optional OpenFOAM")
+def test_turbulent_channel(study):
+    flow = dict(part="solid_1",cells=[6,6,6],dt_s=1e-6,steps=4,viscosity_m2_s=1e-6,
+        pressure_drop_Pa=100,density_kg_m3=1000,
+        turbulence=dict(k_m2_s2=.01,epsilon_m2_s3=.1,source="synthetic solver smoke"))
+    r = study(flow=flow)
+    assert "flow" in r["scenario"]["studies"], r["gate"]["failures"]
+    out = r["scenario"]["studies"]["flow"]
+    assert out["max_speed_m_s"] > 0 and min(out["k_m2_s2"]) > 0
+    assert len(out["epsilon_m2_s3"]) == 216 and max(out["nut_m2_s"]) > 0

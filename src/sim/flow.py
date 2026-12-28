@@ -8,7 +8,18 @@ from .study import native, check_keys, number, block
 
 def cavity(job, spec):
     unstructured = "mesh_mm" in spec
-    check_keys(spec, "part dt_s steps viscosity_m2_s", "cells mesh_mm lid_m_s pressure_drop_Pa density_kg_m3")
+    check_keys(spec, "part dt_s steps viscosity_m2_s", "cells mesh_mm lid_m_s pressure_drop_Pa density_kg_m3 turbulence")
+    turbulent = "turbulence" in spec
+    solver = "pisoFoam" if turbulent else "icoFoam"
+    if turbulent:
+        if unstructured:
+            raise ValueError("Turbulence requires block wall patches")
+        config = spec["turbulence"]
+        check_keys(config,"k_m2_s2 epsilon_m2_s3 source")
+        from .evidence import label
+        label(config["source"])
+        kinetic = number(config["k_m2_s2"],positive=True)
+        dissipation = number(config["epsilon_m2_s3"],positive=True)
     part = job.parts[spec["part"]]
     if unstructured:
         if "cells" in spec or "pressure_drop_Pa" not in spec:
@@ -48,13 +59,19 @@ def cavity(job, spec):
             if path == "0/p":
                 body = body.replace("boundaryField {", "boundaryField { inlet {type fixedValue; value uniform "
                     + str(drop)+";} outlet {type fixedValue; value uniform 0;}")
+        if turbulent and path == "system/fvSchemes":
+            body = body.replace("div(phi,U) Gauss linear;", """div(phi,U) Gauss linear;
+                div(phi,k) Gauss upwind; div(phi,epsilon) Gauss upwind;
+                div((nuEff*dev2(T(grad(U))))) Gauss linear;""")
+        if turbulent and path == "system/fvSolution":
+            body = body.replace(" U { solver", ' "(U|k|epsilon|UFinal|kFinal|epsilonFinal)" { solver')
         file = root/path
         file.parent.mkdir(exist_ok=True)
         file.write_text("FoamFile\n{\n version 2.0; format ascii; class "+kind+
                         "; object "+file.name+";\n}\n"+body+"\n")
         job.fingerprint(file)
     write("system/controlDict", f"""
-application icoFoam;
+application {solver};
 startFrom startTime; startTime 0; stopAt endTime; endTime {dt*steps};
 deltaT {dt}; writeControl timeStep; writeInterval 1;
 writeFormat ascii; writePrecision 15; timePrecision 15;
@@ -75,7 +92,30 @@ boundary (
 );
 mergePatchPairs ();
 """)
-    write("constant/transportProperties", f"nu [0 2 -1 0 0 0 0] {viscosity};")
+    if turbulent:
+        write("constant/turbulenceProperties", """
+simulationType RAS;
+RAS { RASModel kEpsilon; turbulence on; printCoeffs on; }
+""")
+        for key, units, value, wall in (
+                ("k","0 2 -2",kinetic,"kqRWallFunction"),
+                ("epsilon","0 2 -3",dissipation,"epsilonWallFunction"),
+                ("nut","0 2 -1",0,"nutkWallFunction")):
+            ports = ""
+            if channel:
+                inlet = "calculated" if key=="nut" else "fixedValue"
+                outlet = "calculated" if key=="nut" else "zeroGradient"
+                ports = f"inlet {{type {inlet}; value uniform {value};}} outlet {{type {outlet}; value uniform {value};}}"
+            write("0/"+key, f"""
+dimensions [{units} 0 0 0 0];
+internalField uniform {value};
+boundaryField {{
+ lid {{type {wall}; value uniform {value};}}
+ sides {{type {wall}; value uniform {value};}}
+ {ports}
+}}
+""","volScalarField")
+    write("constant/transportProperties", f"transportModel Newtonian; nu [0 2 -1 0 0 0 0] {viscosity};")
     write("0/U", f"""
 dimensions [0 1 -1 0 0 0 0];
 internalField uniform (0 0 0);
@@ -112,10 +152,10 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
         count, low, high = fluid_mesh(job,root,part,length)
     else:
         native(job, root, "blockMesh")
-    log = native(job, root, "icoFoam")
+    log = native(job, root, solver)
     times = re.findall(r"^Time = (\S+)", log, re.M)
     if len(times) != steps or "End" not in log:
-        raise RuntimeError("Incomplete icoFoam history")
+        raise RuntimeError(f"Incomplete {solver} history")
     def field(time, name, components):
         path = root/time/name
         uniform = re.search(r"internalField\s+uniform\s+([^;]+);", path.read_text())
@@ -142,8 +182,20 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
         u = field(time, "U", 3)
         p = field(time, "p", 1)
         history.append(dict(time_s=(len(history)+1)*dt, velocity_m_s=u.tolist(), pressure_m2_s2=p.flatten().tolist()))
-    job.gate["limits"].append("Incompressible laminar flow, no-slip walls. No turbulence, gas rarefaction or "
+        if turbulent:
+            for field_name, key in (("k","k_m2_s2"), ("epsilon","epsilon_m2_s3"), ("nut","nut_m2_s")):
+                data = field(time,field_name,1).flatten()
+                if np.any(data < 0):
+                    raise ValueError("Negative turbulence field")
+                history[-1][key] = data.tolist()
+            history[-1]["peak_k_m2_s2"] = max(history[-1]["k_m2_s2"])
+    if turbulent:
+        job.gate["limits"].append("Unsteady RANS k-epsilon with wall functions. Wall resolution, "
+            "inlet turbulence and model applicability require independent review. No resolved eddies.")
+        if "bounding " in log:
+            job.gate["limits"].append("OpenFOAM reported field bounding. Inspect pisoFoam.log.")
+    job.gate["limits"].append("Incompressible flow, no-slip walls. No gas rarefaction or "
         "grid/time convergence assessment. " + ("Pressure-driven X channel, zero outlet reference."
         if channel else "Lid-driven cavity, pressure relative to cell 0."))
     return dict(**extra, **history[-1], history=history,
-                max_speed_m_s=float(np.linalg.norm(u, axis=1).max()), min_mm=low.tolist(), max_mm=high.tolist())
+                max_speed_m_s=max(float(np.linalg.norm(row["velocity_m_s"],axis=1).max()) for row in history), min_mm=low.tolist(), max_mm=high.tolist())
