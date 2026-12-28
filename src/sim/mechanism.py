@@ -112,6 +112,8 @@ def mechanism(job, spec):
             continue
         axis = np.eye(3)[["X", "Y", "Z"].index(joint["axis"])]
         attrs = dict(name=name, type=kind, axis=values(axis), damping=str(number(joint.get("damping", 0))))
+        if number(joint.get("damping", 0)) < 0:
+            raise ValueError("Negative joint damping")
         if kind == "hinge":
             attrs["pos"] = values(np.array(vector(joint["pivot_mm"]))/1000-centers[name])
         elif "pivot_mm" in joint:
@@ -249,6 +251,10 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            history[-1]["joints"] = {
+                name: dict(position=float(data.joint(name).qpos[0]),
+                           damping_W=float(model.dof_damping[model.joint(name).dofadr[0]]*data.joint(name).qvel[0]**2))
+                for name in motors}
             if electrical is not None:
                 history[-1]["electrical"] = electrical
             yield Sample(k*dt, poses, frozenset(bodies) if k else frozenset())

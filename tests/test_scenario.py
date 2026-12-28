@@ -753,3 +753,55 @@ def test_weighted_fault_combinations(study):
     assert stats["standard_deviation"] == pytest.approx(statistics.pstdev(repeated))
     del axes[0]["weights"]
     assert study(**spec)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_joint_heat_and_radiation(study):
+    pytest.importorskip("mujoco")
+    spec = dict(clock=dict(dt_s=.001, steps=10), materials={"solid_1": MATERIAL},
+        mechanism=dict(gravity_m_s2=[0,0,0], friction=0, joints=[
+            dict(part="solid_1", kind="slide", axis="Y", damping=.001, effort=.001)]),
+        heat=dict(source="synthetic", ambient_C=20, links=[], radiation_links=[["solid_1","solid_2",1e-12]],
+            nodes={"solid_1": dict(initial_C=30, capacity_J_K=.0001, loss_W_K=0, damping_heat=True),
+                   "solid_2": dict(initial_C=20, capacity_J_K=.0001, loss_W_K=0)}))
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    studies = r["scenario"]["studies"]
+    end = studies["heat"]["history"][-1]
+    assert end["solid_2"] > 20
+    power = [.001*row["velocity"][0]**2 for row in studies["mechanism"]["history"]]
+    energy = sum((a+b)*.0005 for a,b in zip(power,power[1:]))
+    assert (end["solid_1"]+end["solid_2"]-50)*.0001 == pytest.approx(energy, rel=.01)
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+def test_moving_valve(tmp_path):
+    pytest.importorskip("mujoco")
+    path = tmp_path/"valve.step"
+    save_step(Compound(children=[Pos(x,0,0)*Box(2,2,2) for x in (0,4,8)]), path)
+    valve = dict(joint="solid_1", between=["solid_2","solid_3"], curve=[[0,0],[.001,8e-7]])
+    joint = dict(part="solid_1", kind="slide", axis="Y", effort=.0001)
+    spec = dict(version=1, model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        clock=dict(dt_s=.001, steps=10), materials={"solid_1": MATERIAL},
+        mechanism=dict(gravity_m_s2=[0,0,0], friction=0, joints=[joint]),
+        vacuum=dict(source="synthetic", links=[], valves=[valve], nodes={
+            "solid_2":dict(initial_Pa=100, pump_m3_s=0), "solid_3":dict(initial_Pa=20, pump_m3_s=0)}))
+    def submit():
+        request = tmp_path/"valve.json"
+        request.write_text(json.dumps(spec))
+        manifest, gate = run(path, tmp_path, contract="generic", scenario=request)
+        r = json.loads(manifest.read_text())
+        validate(r)
+        return r
+    r = submit()
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["vacuum"]
+    assert out["valves_m3_s"][0][-1] > 0
+    assert 20 < out["history"][-1]["solid_3"] < 60
+    for row in out["history"]:
+        assert row["solid_2"] + row["solid_3"] == pytest.approx(120)
+    joint["effort"] = 0
+    closed = submit()["scenario"]["studies"]["vacuum"]
+    assert closed["history"][-1]["solid_3"] == pytest.approx(20)
+    joint["effort"] = -.0001
+    assert submit()["gate"]["verdict"] == "ERROR"

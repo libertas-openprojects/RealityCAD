@@ -18,6 +18,8 @@ def channels(scenario):
                 for key in ("q", "velocity", "drive"):
                     for axis, value in enumerate(sample[key]):
                         values[f"{key} {axis+1} (SI)"] = value
+                for joint, readings in sample.get("joints", {}).items():
+                    values[f"{joint} damping (W)"] = readings["damping_W"]
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):
@@ -25,6 +27,8 @@ def channels(scenario):
             elif name == "flow":
                 values["Peak speed (m/s)"] = float(np.linalg.norm(sample["velocity_m_s"], axis=1).max())
             else:
+                for valve, series in enumerate(study.get("valves_m3_s", []), 1):
+                    values[f"Valve {valve} (m³/s)"] = series[i]
                 for key, value in sample.items():
                     if key != "time_s" and type(value) in (float, int):
                         values[f"{name} · {key} {study.get('units', '')}".strip()] = value

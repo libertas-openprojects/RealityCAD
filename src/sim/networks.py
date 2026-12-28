@@ -99,9 +99,44 @@ def transient(job, spec):
     return dict(**out, peak_A=peak)
 
 
+def joint_samples(job, spec, name):
+    trace = job.record["scenario"]["studies"]["mechanism"]["history"]
+    if len(trace) != spec["steps"]+1 or any(row["time_s"] != i*spec["dt_s"] for i, row in enumerate(trace)):
+        raise ValueError("Motion and network clocks must match")
+    if name not in trace[0]["joints"]:
+        raise ValueError("A slide or hinge is required")
+    return [row["joints"][name] for row in trace]
+
+
+def valve_sources(job, spec, ids, lines):
+    series = []
+    for i, valve in enumerate(spec.get("valves", [])):
+        check_keys(valve, "between joint curve")
+        a, b = valve["between"]
+        if a == b or valve["joint"] in ids:
+            raise ValueError("Valve requires distinct voids and a separate moving part")
+        points = [(number(x), number(y)) for x, y in valve["curve"]]
+        if len(points) < 2 or any(y < 0 for x,y in points) or any(
+                x >= z for (x,_), (z,_) in zip(points, points[1:])):
+            raise ValueError("Increasing valve positions and nonnegative conductance required")
+        x, y = zip(*points)
+        positions = [s["position"] for s in joint_samples(job, spec, valve["joint"])]
+        if min(positions) < x[0] or max(positions) > x[-1]:
+            raise ValueError("Valve position outside supplied conductance curve")
+        values = np.interp(positions, x, y).tolist()
+        series.append(values)
+        waveform = " ".join(f"{k*spec['dt_s']} {v}" for k,v in enumerate(values))
+        lines.append(f"Vvalve{i} valve{i} 0 PWL({waveform})")
+        lines.append(f"Bvalve{i} {ids[a]} {ids[b]} I=v(valve{i})*v({ids[a]},{ids[b]})")
+    if series:
+        job.gate["limits"].append("Conductance interpolated at sampled joint positions, then linearly "
+            "between samples. No pressure reaction on the actuator or flow regime correction.")
+    return series
+
+
 def network(job, spec, thermal):
     kind = "heat" if thermal else "vacuum"
-    check_keys(spec, "steps dt_s nodes links source", "ambient_C" if thermal else "")
+    check_keys(spec, "steps dt_s nodes links source", "ambient_C radiation_links" if thermal else "valves")
     label(spec["source"])
     dt, steps = grid(spec)
     lines = ["RealityCAD "+kind]
@@ -117,7 +152,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -125,8 +160,14 @@ def network(job, spec, thermal):
             sink = number(node["loss_W_K"])
             power = number(node.get("watts", 0))
             studies = job.record["scenario"]["studies"]
-            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable")):
+            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat")):
                 raise ValueError("Expected boolean heat options")
+            if node.get("damping_heat"):
+                trace = joint_samples(job, spec, part)
+                points = " ".join(f"{k*dt} {s['damping_W']}" for k,s in enumerate(trace))
+                lines.append(f"Idamping{i} 0 {i} PWL({points})")
+                job.gate["limits"].append(f"{part} absorbs all viscous joint dissipation, interpolated "
+                    "between motion samples. Contact and dry friction heating excluded.")
             if node.get("circuit"):
                 power += studies["circuit"]["supply_W"]
             if node.get("motor"):
@@ -166,11 +207,24 @@ def network(job, spec, thermal):
         if a == b:
             raise ValueError("Self-linked network node")
         lines.append(f"Rlink{j} {ids[a]} {ids[b]} {1/number(conductance, positive=True)}")
+    for j, (a, b, factor) in enumerate(spec.get("radiation_links", [])):
+        if a == b:
+            raise ValueError("Self-linked radiation node")
+        u, v = ids[a], ids[b]
+        lines.append(f"Bpair{j} {u} {v} I={number(factor, positive=True)}*"
+                     f"((v({u})+273.15)^4-(v({v})+273.15)^4)")
+    if spec.get("radiation_links"):
+        job.gate["limits"].append("User-supplied pairwise radiation coefficients. No CAD view-factor calculation.")
+    valves = valve_sources(job, spec, ids, lines)
     out = solve(job, kind, spec, lines, signals, initial=True)
+    if valves:
+        out["valves_m3_s"] = valves
     out["history"].insert(0, dict(time_s=0, **initial))
     for part, node in spec["nodes"].items():
         values = [initial[part], *out["raw"][part]]
         if thermal:
+            if min(values) < -273.15:
+                raise ValueError("Network temperature below absolute zero")
             if node.get("touchable", True) and max(values) > job.policy["maxima"]["touch_C"]:
                 job.findings.append(dict(check="touch temperature", parts=[part],
                     message=f"{part} lumped temperature reaches {max(values):g} °C above touch limit"))

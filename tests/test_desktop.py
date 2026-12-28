@@ -637,3 +637,21 @@ def test_synchronized_transient_heat():
     traces.slider.setValue(0)
     assert plot.field[1][0] == 20
     dialog.close()
+
+
+def test_valve_and_damping_channels():
+    from src.desktop.timeline import channels
+    from src.desktop.scenario import highlights
+    motion = dict(history=[dict(q=[0], velocity=[1], drive=[1], contacts=[],
+                                joints={"slide": dict(damping_W=2)})])
+    vacuum = dict(history=[dict(time_s=0, tank=10)], units="Pa", valves_m3_s=[[.003]])
+    scenario = dict(studies=dict(mechanism=motion, vacuum=vacuum),
+                    timeline=[dict(time_s=0, samples=dict(mechanism=0, vacuum=0))])
+    _, values = next(channels(scenario))
+    assert values["slide damping (W)"] == 2 and values["Valve 1 (m³/s)"] == .003
+    campaign = dict(baseline_case=0, cases=[], distribution=dict(mean=2, standard_deviation=1,
+        verdict_probability={"FAIL":.125}), minimal_failures=[dict(case=1, changes=[
+            dict(path=["vacuum", "nodes", "tank", "pump_off_step"], before=10, after=5)])])
+    lines = list(highlights(dict(gate={}, scenario=dict(studies=dict(campaign=campaign)))))
+    assert any("FAIL" in line and "12.500%" in line for line in lines)
+    assert any("vacuum.nodes.tank.pump_off_step" in line and "10 → 5" in line for line in lines)
