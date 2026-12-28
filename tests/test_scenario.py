@@ -1354,3 +1354,19 @@ def test_turbulent_channel(study):
     out = r["scenario"]["studies"]["flow"]
     assert out["max_speed_m_s"] > 0 and min(out["k_m2_s2"]) > 0
     assert len(out["epsilon_m2_s3"]) == 216 and max(out["nut_m2_s"]) > 0
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/dsmcFoam").exists(),reason="Optional OpenFOAM")
+def test_sealed_argon(study):
+    r = study(rarefied=dict(part="solid_1",cells=[2,2,2],dt_s=1e-7,steps=4,
+        density_per_m3=1e18,molecules_per_parcel=1e7,drift_m_s=[10,0,0],
+        temperature_K=300,wall_K=300,source="synthetic sealed cell"))
+    assert "rarefied" in r["scenario"]["studies"], r["gate"]["failures"]
+    result = r["scenario"]["studies"]["rarefied"]
+    history = result["history"]
+    assert result["expected_molecules"] == pytest.approx(8e9)
+    assert result["initial_parcels"] > 0
+    assert len(history) == 4
+    for row in history:
+        assert row["molecules"] == pytest.approx(result["initial_parcels"]*1e7)
+        assert len(row["number_density_m3"]) == 8

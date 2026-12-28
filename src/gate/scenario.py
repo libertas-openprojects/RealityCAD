@@ -10,6 +10,7 @@ from src.sim.clock import bind, timeline
 from src.sim.exchange import structural_loads
 from src.sim.circuit import circuit
 from src.sim.optics import beam, diffraction
+from src.sim.rarefied import rarefied
 from src.sim.rotor import rotor
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe, fatigue, wear
@@ -52,6 +53,8 @@ def load(job, path, design, digest):
         job.record["assumptions"].append("All exterior nodes considered touchable unless explicitly excluded.")
     if "dependencies" in doc:
         job.gate["skipped"]["interfaces and systems"] = "No reference interface inventory supplied. Only declared scenario paths considered."
+    if "rarefied" in doc:
+        design["substances"].append("Ar")
     if "transport" in doc:
         transport_spec = doc["transport"]
         for nist in [transport_spec["nist"], *transport_spec.get("additional", {}).values()]:
@@ -129,7 +132,7 @@ def prescribed(job, program):
 
 ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties, "program": prescribed,
             "circuit": circuit, "transient": transient, "magnetic": magnetic, "mechanism": mechanism,
-            "rotor": rotor, "beam": beam, "diffraction": diffraction, "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
+            "rarefied": rarefied, "rotor": rotor, "beam": beam, "diffraction": diffraction, "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
             "part": structural_loads, "fatigue": fatigue, "wear": wear, "dependencies": triggered, "campaign": campaign}

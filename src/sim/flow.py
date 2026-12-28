@@ -157,21 +157,7 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
     if len(times) != steps or "End" not in log:
         raise RuntimeError(f"Incomplete {solver} history")
     def field(time, name, components):
-        path = root/time/name
-        uniform = re.search(r"internalField\s+uniform\s+([^;]+);", path.read_text())
-        if uniform:
-            values = np.array(uniform[1].strip("() ").split(), dtype=float)
-            if len(values) != components or not np.isfinite(values).all():
-                raise ValueError("Invalid uniform field")
-            return np.tile(values, (count, 1))
-        match = re.search(r"internalField\s+nonuniform\s+List<\w+>\s+\d+\s*\((.*?)\)\s*;",
-                          path.read_text(), re.S)
-        if not match:
-            raise ValueError(f"Missing OpenFOAM {name} field")
-        arr = np.array(match[1].replace("(", " ").replace(")", " ").split(), dtype=float)
-        if not np.isfinite(arr).all():
-            raise ValueError("Invalid flow field")
-        return arr.reshape(count, components)
+        return read_field(root,count,time,name,components)
     extra = {}
     if unstructured:
         extra["centers_mm"] = (field("0","C",3)*1000).tolist()
@@ -199,3 +185,21 @@ PISO { nCorrectors 2; nNonOrthogonalCorrectors 0; pRefCell 0; pRefValue 0; }
         if channel else "Lid-driven cavity, pressure relative to cell 0."))
     return dict(**extra, **history[-1], history=history,
                 max_speed_m_s=max(float(np.linalg.norm(row["velocity_m_s"],axis=1).max()) for row in history), min_mm=low.tolist(), max_mm=high.tolist())
+
+
+def read_field(root, count, time, name, components):
+    path = root/time/name
+    uniform = re.search(r"internalField\s+uniform\s+([^;]+);", path.read_text())
+    if uniform:
+        values = np.array(uniform[1].strip("() ").split(), dtype=float)
+        if len(values) != components or not np.isfinite(values).all():
+            raise ValueError("Invalid uniform field")
+        return np.tile(values, (count, 1))
+    match = re.search(r"internalField\s+nonuniform\s+List<\w+>\s+\d+\s*\((.*?)\)\s*;",
+                      path.read_text(), re.S)
+    if not match:
+        raise ValueError(f"Missing OpenFOAM {name} field")
+    arr = np.array(match[1].replace("(", " ").replace(")", " ").split(), dtype=float)
+    if not np.isfinite(arr).all():
+        raise ValueError("Invalid flow field")
+    return arr.reshape(count, components)
