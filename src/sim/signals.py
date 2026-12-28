@@ -39,6 +39,12 @@ class Signals:
             if dest not in sinks or name not in self.units or self.units[name] != sinks[dest]:
                 raise ValueError(f"Unknown endpoint or incompatible units for {name} → {dest}")
 
+        used = set(self.routes.values())
+        for name in reversed(self.order):
+            if name not in used:
+                raise ValueError(f"Signal {name} has no path to a destination")
+            used.add(self.blocks[name]["input"])
+
     def validate(self, name, block, unit):
         if unit == "bool":
             raise ValueError("Threshold outputs may only drive a trip")

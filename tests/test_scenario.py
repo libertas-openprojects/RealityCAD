@@ -1026,3 +1026,13 @@ def test_discover_sensor_freezes(tmp_path):
     assert sweep["minimal_failures"][0]["changes"][0]["after"] == 0
     for case in sweep["cases"]:
         validate(json.loads(Path(case["manifest"]).read_text()))
+
+
+def test_welded_contact_has_no_independent_reaction(study):
+    pytest.importorskip("mujoco")
+    mech = dict(steps=1, dt_s=.0001, gravity_m_s2=[0,0,0], friction=0,
+        joints=[dict(part="solid_1",kind="slide",axis="Y"),
+                dict(part="solid_2",kind="fixed",parent="solid_1")],
+        contact_limits=[dict(parts=["solid_1","solid_2"], max_N=1, source="synthetic")])
+    r = study(materials={"solid_1": MATERIAL, "solid_2": MATERIAL}, mechanism=mech)
+    assert r["gate"]["verdict"] == "ERROR" and "rigidly connected" in str(r["gate"]["failures"])

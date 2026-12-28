@@ -210,8 +210,6 @@ def mechanism(job, spec):
             effort = number(joint.get("effort", 0))
         motors[name] = effort
         ET.SubElement(drives, "motor", name=name, joint=name)
-    if any(not set(pair).intersection(bodies) for pair in limits):
-        raise ValueError("Contact limit requires a dynamic pair")
     if limits:
         job.gate["limits"].append("Contact checks sum sampled compressive normals per pair. "
             "Unobserved impacts between samples and static reactions are excluded.")
@@ -242,6 +240,10 @@ def mechanism(job, spec):
         ET.SubElement(bodies.get(name, world), "geom", **attrs)
     xml = ET.tostring(root, encoding="unicode")
     model = mj.MjModel.from_xml_string(xml)
+    for a,b in limits:
+        welds = [model.body_weldid[model.geom(name).bodyid[0]] for name in (a,b)]
+        if welds[0] == welds[1]:
+            raise ValueError(f"No contact reaction between rigidly connected parts {a} and {b}")
     data = mj.MjData(model)
     if not model.nv:
         raise ValueError("No unconstrained degrees of freedom")

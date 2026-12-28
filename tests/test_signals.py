@@ -27,3 +27,10 @@ def test_encoder_delay_and_stuck_reading():
     samples = [graph.evaluate(i, {"x":x}) for i,x in enumerate([0,.27,.5,.9])]
     assert [r["sensor"] for r,c in samples] == pytest.approx([0,0,.3,.3])
     assert [c["drive"] for r,c in samples] == pytest.approx([3,3,2,2])
+
+
+def test_unconnected_sensor_cannot_be_scanned_as_a_working_connection():
+    spec = dict(source="synthetic", blocks={"unused":dict(kind="sensor", input="x")},
+                routes={"drive":"x"})
+    with pytest.raises(ValueError, match="no path"):
+        Signals(spec, {"x":"V"}, {"drive":"V"}, 1)
