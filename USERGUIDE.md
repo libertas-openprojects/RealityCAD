@@ -139,6 +139,9 @@ Choose [Bearing tolerance sweep](docs/coupled-studies.md#check-a-bearing-fit-as-
 to find which bore and shaft combinations lose clearance as the motor warms up.
 **Summary** lists each case. **Timeline** follows the nominal fit.
 
+Use [Encoder fault scan](docs/control-and-faults.md) to test a stuck position sensor.
+**Case timelines** lets you compare the working controller with each injected fault.
+
 Choose **Include current motion program** to check a path you specified.
 Open **Scenario results** for a summary, field plots and motion replay.
 

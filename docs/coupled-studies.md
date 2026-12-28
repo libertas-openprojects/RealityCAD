@@ -2,6 +2,8 @@
 
 Start with [physics setup](scenarios.md#try-a-drive-failure) and open [slide.step](examples/slide.step). Choose **Validate → Simulation scenario… → Open JSON…**. The examples below use synthetic inputs and deliberately produce **FAIL**.
 
+For motion control, rigid mounts, contact loads and placement deviations, see [Test a controller and its failure modes](control-and-faults.md).
+
 ## Watch a motor overheat
 
 Load [winding.json](examples/winding.json), run it and open **Scenario results → Timeline**. Choose **Motor winding_C** and drag the cursor. Watch resistance rise, the drive disconnect and current fall to zero. The winding cools after shutdown. **Time-step comparison** shows how changing the calculation interval affects motion and current.
@@ -107,16 +109,16 @@ Each row describes what you can test today and where the result stops applying. 
 
 | Phase | Available now | Still open |
 |---|---|---|
-| S1 · Coupling | [Shared clock](../src/sim/clock.py), [thermal bearing feedback](../src/sim/bearing.py) and [load snapshots](../src/sim/exchange.py) | General FMI routing and iterative convergence across arbitrary solvers |
-| S2 · Motion | [MuJoCo joints, servos, friction and transmission ratios](../src/sim/mechanism.py) with backlash and convex bodies | Concave contact, individual gear teeth, belt and bearing contact stress |
-| S3 · Structures | [CalculiX bonded solids, plasticity and natural modes](../src/sim/part.py) | Separable joints, nonlinear assembly contact, preload and forced vibration |
+| S1 · Coupling | [Shared clock](../src/sim/clock.py), [typed signal routes](../src/sim/signals.py), [thermal bearing feedback](../src/sim/bearing.py) and [load snapshots](../src/sim/exchange.py) | General FMI routing and iterative convergence across arbitrary solvers |
+| S2 · Motion | [MuJoCo joints, servos, friction and transmission ratios](../src/sim/mechanism.py) with backlash, preload springs, contact limits and rigid mounts | Concave contact, individual gear teeth, belt and bearing contact stress |
+| S3 · Structures | [CalculiX bonded solids, plasticity and natural modes](../src/sim/part.py) | Separable joints, nonlinear assembly contact, structural bolt preload and forced vibration |
 | S4 · Heat | [Transient temperature fields](../src/sim/part.py), convection, winding feedback, viscous damping heat and pairwise radiation | Moving heat sources, dry friction losses and automatic view factors |
-| S5 · Electrical and control | [Switched circuits, resistor heating and coupled inductors](../src/sim/networks.py), position control and thermal trips | Switching electronics and encoder signals in the motor feedback loop |
+| S5 · Electrical and control | [Switched circuits, resistor heating and coupled inductors](../src/sim/networks.py), sampled encoder control and latched trips | Switching electronics and encoder signals in the motor feedback loop |
 | S6 · Flow and vacuum | [Rectangular channels and cavities](../src/sim/flow.py), motion-driven vacuum valves and pump shutdown | Arbitrary fluid meshes, compressible flow, changing vacuum regimes and deformation feedback |
 | S7 · Fields | [Charge-free electric potential](../src/sim/part.py) and lumped inductive coupling | Magnetic saturation, eddy currents and radiated interference |
 | S8 · Particle transport | [Geant4 block assemblies](../src/sim/transport.py), energy deposition and particle exits | Arbitrary CAD geometry, continuous source distributions and independently validated dose estimates |
 | S9 · Damage | [Cumulative fatigue](../src/sim/evidence.py) with optional proportional stress input from FEM | Wear, evolving fracture surfaces and physical separation |
-| S10 · Faults | [Fault sweeps](../src/sim/campaign.py), minimal failing combinations and trip behavior | Automatic fault discovery and general cascading state changes |
+| S10 · Faults | [Fault sweeps](../src/sim/campaign.py), sensor freeze scans, minimal failing combinations and trips | Discovery beyond declared fault families and general cascading state changes |
 | S11 · Validation | [Weighted discrete outcomes, sensitivities and residuals](../src/sim/campaign.py) | Correlated inputs, model uncertainty and experimental calibration |
 | S12 · Inspection | [Desktop timeline](../src/desktop/timeline.py), motion replay, field scrubbing and campaign summaries | Live streaming across all solvers while a run is in progress |
 
