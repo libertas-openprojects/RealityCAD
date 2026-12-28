@@ -126,7 +126,7 @@ def prescribed(job, program):
 
 
 ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties, "program": prescribed,
-            "circuit": circuit, "magnetic": magnetic, "transient": transient, "mechanism": mechanism,
+            "circuit": circuit, "transient": transient, "magnetic": magnetic, "mechanism": mechanism,
             "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),

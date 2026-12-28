@@ -1203,3 +1203,26 @@ def test_pressure_curve_and_exposure(study):
     assert study(vacuum=spec)["scenario"]["studies"]["vacuum"]["history"][-1]["solid_1"] == pytest.approx(110,rel=.001)
     node["pump_curve"][1][0] = 105
     assert study(vacuum=spec)["gate"]["verdict"] == "ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_transient_coils(study):
+    pytest.importorskip("magpylib")
+    pytest.importorskip("mujoco")
+    coil = dict(center_mm=[0,0,-4],diameter_mm=10,turns=2,transient_A="supply_A")
+    spec = dict(materials={"solid_1": MATERIAL},clock=dict(steps=4,dt_s=.00001),
+        transient=dict(voltage_V=3,resistors=[[1,0,1]],waveform=[[0,3],[.00002,-3],[.00004,-3]]),
+        magnetic=dict(coils=[coil],probes_mm=[[0,0,-4]],
+            target=dict(part="solid_1", polarization_T=[0,0,1], mesh=64, epsilon_m=1e-8)),
+        mechanism=dict(gravity_m_s2=[0,0,0], friction=0, joints=[dict(part="solid_1",kind="slide",axis="Z")]))
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    b = out["magnetic"]["history"]
+    assert b[0]["B_T"][0][2] > 0
+    assert b[-1]["B_T"][0][2] == pytest.approx(-b[0]["B_T"][0][2])
+    w = out["mechanism"]["history"]
+    assert w[0]["magnetic_N_Nm"][2] < 0 < w[-1]["magnetic_N_Nm"][2]
+    spec["magnetic"]["coils"].append(dict(coil,rotation_deg=[180,0,0]))
+    other = study(**spec)["scenario"]["studies"]["magnetic"]
+    assert other["history"][0]["peak_T"] < 1e-15

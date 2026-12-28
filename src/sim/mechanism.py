@@ -314,7 +314,7 @@ def mechanism(job, spec):
                 name, load = job.magnet
                 body = data.body(name)
                 if k < loss:
-                    wrench = load(body.xpos, body.xmat.reshape(3, 3))
+                    wrench = load(body.xpos, body.xmat.reshape(3, 3), k)
                 data.xfrc_applied[model.body(name).id] = wrench
             mj.mj_forward(model, data)
             if any(w.number for w in data.warning) or not np.isfinite(data.qpos).all():

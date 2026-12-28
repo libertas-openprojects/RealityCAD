@@ -566,7 +566,8 @@ class ScenarioResults(QDialog):
             timeline.addWidget(stamp)
             flow = record["scenario"]["studies"].get("flow", {}).get("history", [])
             thermal = record["scenario"]["studies"].get("part", {}).get("history", [])
-            samples = record["scenario"].get("timeline", []) if flow or thermal else []
+            magnetic = record["scenario"]["studies"].get("magnetic", {}).get("history", [])
+            samples = record["scenario"].get("timeline", []) if flow or thermal or magnetic else []
             slider.setRange(0, max(0, len(samples or flow)-1))
             slider.setValue(slider.maximum())
             plot = FieldView()
@@ -579,21 +580,25 @@ class ScenarioResults(QDialog):
                 is_dynamic = bool(thermal) and "displacement_mm" in thermal[0] and name.startswith(
                     ("Nodal displacement", "Element peak stress"))
                 is_part = is_heat or is_dynamic
-                timed = (bool(thermal) and is_part) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
+                is_magnetic = bool(magnetic) and name.startswith("Flux density")
+                timed = is_magnetic or (bool(thermal) and is_part) or (bool(flow) and name.startswith(("Flow speed", "Kinematic pressure")))
                 slider.setVisible(timed)
                 stamp.setVisible(timed)
                 if timed:
-                    pos = samples[slider.value()]["samples"].get("part" if is_part else "flow") if samples else slider.value()
+                    track = "magnetic" if is_magnetic else "part" if is_part else "flow"
+                    pos = samples[slider.value()]["samples"].get(track) if samples else slider.value()
                     if pos is None:
                         plot.field = None
                         plot.update()
                         scale.setEnabled(False)
                         stamp.setText("No field sample")
                         return
-                    sample = (thermal if is_part else flow)[pos]
+                    sample = (magnetic if is_magnetic else thermal if is_part else flow)[pos]
                     stamp.setText(f"{sample['time_s']:.6g} s")
                     shift = None
-                    if is_dynamic and name.startswith("Nodal"):
+                    if is_magnetic:
+                        values = np.linalg.norm(sample["B_T"],axis=1)
+                    elif is_dynamic and name.startswith("Nodal"):
                         shift = np.array(sample["displacement_mm"])
                         values = np.linalg.norm(shift,axis=1)
                     elif is_dynamic:
@@ -617,7 +622,7 @@ class ScenarioResults(QDialog):
             from .timeline import Timeline
             traces = Timeline(record["scenario"])
             self.tabs.addTab(traces, "Timeline")
-            if datasets and (flow or thermal):
+            if datasets and (flow or thermal or magnetic):
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())
