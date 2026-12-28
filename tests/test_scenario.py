@@ -1259,6 +1259,8 @@ def test_wear_curve(study):
 
 def test_moving_beam_obstruction(study):
     beam = dict(start_mm=[2,-2,0],end_mm=[2,2,0],radius_mm=.1,source="synthetic")
+    buried = study(beam=dict(beam,start_mm=[0,0,0],end_mm=[.1,0,0],radius_mm=0))
+    assert buried["gate"]["verdict"] == "FAIL", buried["gate"]["failures"]
     clear = study(beam=beam)
     assert clear["scenario"]["studies"]["beam"]["minimum_clearance_mm"] == pytest.approx(.9)
     program = Program([Move("solid_1","X",1,0,1,2)]).encode()

@@ -38,7 +38,9 @@ def beam(job, spec):
                 pose = gp_Trsf()
                 pose.SetValues(*(v for row in frame["poses"][name] for v in row))
                 part = part.moved(Location(pose))
-            gap = number(part.distance_to(line))-radius
+            # Distance to a solid's boundary can be positive for a wholly buried segment.
+            inside = any(s.is_inside(start,tolerance) or s.is_inside(end,tolerance) for s in part.solids())
+            gap = (0. if inside else number(part.distance_to(line)))-radius
             gaps[name] = gap
             if gap <= tolerance and (name not in worst or gap < worst[name][0]):
                 worst[name] = gap, frame["time_s"]
