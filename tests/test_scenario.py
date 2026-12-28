@@ -1404,3 +1404,24 @@ def test_edge_and_surface_growth(study):
     assert depth > .1 and half > .2
     surface["thickness_axis"] = "X"
     assert study(fracture=surface)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_multipoint_calibration(study):
+    def reading(i, value):
+        return dict(observe=["transient","history",i,"supply_A"],source="synthetic",unit="A",
+                    value=value,uncertainty=.01)
+    calibration = dict(fit=[reading(1,.5),reading(2,1)],validation=[reading(3,1.5),reading(4,2)])
+    spec = dict(transient=dict(dt_s=.001,steps=4,voltage_V=4,resistors=[[1,0,1]],waveform=[[0,0],[.004,4]]),
+        campaign=dict(axes=[dict(path=["transient","resistors",0,2],values=[1,2,4])],
+            observe=["transient","peak_A"],source="synthetic",calibration=calibration))
+    r = study(**spec)
+    sweep = r["scenario"]["studies"]["campaign"]
+    assert sweep["calibration"]["best_cases"] == [1]
+    assert all(v["within"] for v in sweep["cases"][1]["validation"])
+    calibration["validation"][0]["value"] = 3
+    r = study(**spec)
+    assert r["scenario"]["studies"]["campaign"]["calibration"]["best_cases"] == [1]
+    assert any(f["check"] == "calibration validation" for f in r["findings"])
+    calibration["validation"][0] = reading(1,.5)
+    assert study(**spec)["gate"]["verdict"] == "ERROR"

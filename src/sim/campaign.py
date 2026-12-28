@@ -110,7 +110,9 @@ def fault_cases(base, scan):
 
 def campaign(job, options):
     from src.gate.runner import run
-    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan joint_weights holdout")
+    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan joint_weights holdout calibration")
+    if "calibration" in options and options.keys() & {"measurement","holdout"}:
+        raise ValueError("Choose single measurement or multi-point calibration")
     if len(options.keys() & {"axes","scan_sensor_freezes","fault_scan"}) != 1:
         raise ValueError("Choose axes, scan_sensor_freezes or fault_scan")
     if "scan_sensor_freezes" in options and options["scan_sensor_freezes"] is not True:
@@ -300,4 +302,60 @@ def campaign(job, options):
             out["effects"].append(dict(path=path, largest_observed_change=max(
                 max(group)-min(group) for group in groups.values())))
     job.counts["campaign_cases"] = len(cases)
+    if "calibration" in options:
+        calibration(job,out,options["calibration"])
     return out
+
+
+def calibration(job, out, config):
+    """Fit only on training outputs. Open holdout predictions after selection."""
+    check_keys(config,"fit validation")
+    seen = []
+    for group in ("fit","validation"):
+        if not isinstance(config[group],list) or not config[group]:
+            raise ValueError(f"Provide {group} measurements")
+        for item in config[group]:
+            check_keys(item,"observe source value uncertainty unit")
+            label(item["source"])
+            label(item["unit"])
+            number(item["value"])
+            number(item["uncertainty"],positive=True)
+            if item["observe"] in seen:
+                raise ValueError("Duplicate or overlapping calibration and validation paths")
+            seen.append(item["observe"])
+    cases = out["cases"]
+    if not out["complete"] or any(row["verdict"]=="ERROR" for row in cases):
+        job.gate["skipped"]["calibration"] = "At least one campaign case is incomplete"
+        return
+    job.gate["limits"].append("Finite sampled calibration by RMS residual normalized to supplied uncertainties. "
+        "No interpolation, covariance correction or claim of experimental independence. Verify sources and units.")
+    def compare(row,group):
+        path = Path(row["manifest"])
+        if job.fingerprint(path) != row["sha256"]:
+            raise ValueError("Calibration child manifest changed")
+        studies = json.loads(path.read_text())["scenario"]["studies"]
+        comparisons = []
+        for m in config[group]:
+            value = number(lookup(studies,m["observe"]))
+            delta = value-m["value"]
+            comparisons.append(dict(observe=m["observe"],unit=m["unit"],prediction=value,
+                                    residual=delta,normalized=delta/m["uncertainty"],
+                                    within=abs(delta)<=m["uncertainty"]))
+        return comparisons
+    for row in cases:
+        row["fit"] = compare(row,"fit")
+        row["fit_rms"] = sqrt(fsum(v["normalized"]**2 for v in row["fit"])/len(row["fit"]))
+    score = min(row["fit_rms"] for row in cases)
+    best = [row for row in cases if row["fit_rms"] == score]
+    out["calibration"] = dict(best_cases=[row["index"] for row in best],normalized_rms=score)
+    if len(best)>1:
+        job.findings.append(dict(check="calibration",severity="REVIEW_REQUIRED",
+            message="Multiple cases tied on training measurements. All were checked independently."))
+    for row in best:
+        row["validation"] = compare(row,"validation")
+        for group in ("fit","validation"):
+            for item in row[group]:
+                if not item["within"]:
+                    job.findings.append(dict(check="calibration "+group,child=row["run_id"],
+                        message=f"Case {row['index']} {group} residual at {item['observe']} "
+                                f"{item['residual']:g} {item['unit']} outside measurement interval"))
