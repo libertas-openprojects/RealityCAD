@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge", "Hysteretic core"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge", "Hysteretic core", "Nonlinear core drive"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -315,7 +315,7 @@ class ScenarioEditor(QDialog):
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
             return
-        if kind in ("MOSFET bridge", "Shorted ring", "Air-core drive", "PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
+        if kind in ("Nonlinear core drive", "MOSFET bridge", "Shorted ring", "Air-core drive", "PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
                     "Encoder fault scan", "Combined fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
@@ -328,13 +328,13 @@ class ScenarioEditor(QDialog):
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
                 encoder = kind in ("Encoder fault scan","Combined fault scan","PWM motor")
-                spatial = kind in ("Air-core drive","Shorted ring","MOSFET bridge")
+                spatial = kind in ("Air-core drive","Shorted ring","MOSFET bridge","Nonlinear core drive")
                 if encoder or spatial or kind=="Bearing tolerance sweep":
                     if kind in ("Shorted ring","MOSFET bridge") and "heat" in doc:
                         raise ValueError("This preset needs an empty heat study.")
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    filename = {"MOSFET bridge":"bridge.json", "Shorted ring":"shorted-ring.json", "Air-core drive":"field-drive.json", "PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
+                    filename = {"Nonlinear core drive":"core-drive.json", "MOSFET bridge":"bridge.json", "Shorted ring":"shorted-ring.json", "Air-core drive":"field-drive.json", "PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
                     path = Path(__file__).resolve().parents[2]/"docs/examples"/filename.get(kind,"bearing.json")
                     template = json.loads(path.read_text())
                     for key in ("mechanism", "clock", "campaign", "circuit", "magnetic"):
@@ -342,6 +342,8 @@ class ScenarioEditor(QDialog):
                             doc[key] = template[key]
                     if spatial:
                         doc["magnetic"]["target"]["part"] = part
+                        if "core" in doc["magnetic"]:
+                            doc["magnetic"]["core"]["part"] = other
                         if "heat" in template:
                             doc["heat"] = template["heat"]
                             nodes = doc["heat"]["nodes"]
@@ -355,6 +357,9 @@ class ScenarioEditor(QDialog):
                     doc["mechanism"]["joints"][0]["part"] = part
                     doc["interfaces"] = inventory
                     self.write(doc)
+                    if kind=="Nonlinear core drive":
+                        self.error.setText("Assign density. Check the fixed core, B–H data, air inductance and coil geometry.")
+                        return
                     if kind=="MOSFET bridge":
                         self.error.setText("Assign density. Check device parameters, switching times, coil geometry and heat node.")
                         return
@@ -673,12 +678,18 @@ def highlights(record):
         b = np.linalg.norm(studies["magnetic"]["B_T"], axis=1)
         peak = max((row["peak_T"] for row in studies["magnetic"].get("history",[])),default=max(b))
         if studies["magnetic"].get("reference_only"):
-            label = "Unit-current reference" if "reference_current_A" in studies["magnetic"] else "Reference"
+            current = studies["magnetic"].get("reference_current_A")
+            label = f"{current:g} A reference" if current is not None else "Reference"
             yield f"{label} probe peak without target · {peak:.6g} T"
             rows = studies.get("mechanism",{}).get("history",[])
             if rows and "core_peak_T" in rows[0]["coupled_field"]:
                 peak = max(row["coupled_field"]["core_peak_T"] for row in rows)
                 yield f"Core peak with moving magnet · {peak:.6g} T"
+                if "differential_H" in rows[0].get("electrical",{}):
+                    values = [row["electrical"]["differential_H"] for row in rows]
+                    residual = max(row["electrical"]["flux_residual_Wb"] for row in rows)
+                    yield f"Differential inductance · {min(values):.8g} to {max(values):.8g} H"
+                    yield f"Peak winding flux mismatch · {residual:.6g} Wb"
             elif rows:
                 emf = max(abs(row["electrical"]["induced_V"]) for row in rows)
                 yield f"Peak induced voltage magnitude · {emf:.6g} V"

@@ -52,6 +52,12 @@ def channels(scenario):
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):
                         title = {"induced_V": "Induced voltage (V)", "converted_W": "Converted power (W)",
+                                 "differential_H": "Differential inductance (H)",
+                                 "core_increment_H": "Core inductance contribution (H)",
+                                 "flux_residual_Wb": "Winding flux mismatch (Wb)",
+                                 "external_linkage_Wb": "External flux linkage (Wb)",
+                                 "mechanical_W": "Magnetic mechanical power (W)",
+                                 "motional_electrical_W": "Motion EMF × current (W)",
                                  "ring_current_A": "Ring current (A)", "ring_induced_V": "Ring motion EMF (V)",
                                  "ring_previous_loss_W": "Ring loss, previous interval (W)",
                                  "ring_effort": "Ring force (N)" if scenario.get("exchange",{}).get("position_unit")=="m"

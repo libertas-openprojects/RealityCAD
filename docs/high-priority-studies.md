@@ -166,6 +166,49 @@ polarization and no magnetizable core. It does not predict distributed eddy curr
 hysteresis or switching transients with the default driver. For gate transitions, use the [MOSFET bridge](control-and-faults.md#inspect-a-mosfet-bridge). The time-step comparison cannot establish
 physical accuracy.
 
+### Nonlinear core drive
+
+Open [slide.step](examples/slide.step) with [core-drive.json](examples/core-drive.json).
+Compare **Differential inductance** and **Induced voltage** in **Timeline**.
+The former describes how the winding responds to a small change in current.
+The latter comes from motion. The **Coupled core** plot in **Fields** includes
+the current flowing after shutdown. The zero-current reference omits the magnet.
+
+To configure your own drive, select the moving rectangular magnet and insert
+**Nonlinear core drive**. Check the electrical feed and the fixed core part ID.
+Set the winding geometry, air inductance, target polarization, material data
+and joint axis. The inductance input must exclude the core contribution.
+Supply a reversible B–H curve that covers the operating range and the
+additional current probes.
+
+The [adapter](../src/sim/core_drive.py) solves force and torque at the actual
+winding current. It also solves nearby currents to estimate the local slope
+of force or torque. Multiplying that slope by joint speed gives motion EMF
+from the [magnetic coenergy relationship](https://www.ocw.mit.edu/courses/6-061-introduction-to-electric-power-systems-spring-2011/6_061_s11_textbook.pdf#page=106).
+The circuit uses the resulting voltage and differential inductance over the
+next interval. Mechanical power and motion EMF times current are reported
+separately. Energy can also move into and out of the magnetic field.
+
+Under `magnetic.core.winding_feedback` set the following values.
+
+| Setting | Meaning |
+|---|---|
+| `probe_A` | Current increment for centered slope checks. The solver repeats at half the increment. |
+| `quadrature_order` | Radial integration order for flux through the circular turns. The adapter repeats with twice the order. |
+| `flux_tolerance_Wb` | Maximum mismatch in external flux linkage, integration spread or estimated effect of changing the probe width and integration order. |
+
+**Winding flux mismatch** compares the measured change in flux linkage through
+the winding surfaces with the change predicted from current and motion.
+An excess gives an error. Inspect the core mesh, current probes, integration
+order and time step. The [tests](../tests/test_scenario.py) compare the
+voltage coefficient with a separate displacement calculation and check the
+circuit current against the local RL response.
+
+This study uses one world-mounted slide or hinge and the ideal inductive
+driver. It excludes the transistor bridge, shorted rings, hysteresis,
+eddy currents and total stored magnetic energy. Keep winding paths clear
+of the solids. The numerical comparisons cannot establish physical accuracy.
+
 ### Shorted ring
 
 Open [slide.step](examples/slide.step) with [shorted-ring.json](examples/shorted-ring.json).

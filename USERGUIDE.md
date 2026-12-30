@@ -150,6 +150,11 @@ To see motion change the winding current, load
 [air-core drive](docs/high-priority-studies.md#air-core-drive) uses the magnet's
 position and speed to calculate the voltage opposing the supply.
 
+Load [core-drive.json](docs/examples/core-drive.json) to see how a fixed
+magnetic core affects a moving magnet and the supply current. In **Timeline**,
+compare **Differential inductance**, **Induced voltage** and **Motor current_A**.
+Open **Fields** to [inspect the core](docs/high-priority-studies.md#nonlinear-core-drive).
+
 Load [shorted-ring.json](docs/examples/shorted-ring.json) to add a conducting
 ring near the winding. Compare **Ring current** with **Coil 1** in **Timeline**.
 The [ring example](docs/high-priority-studies.md#shorted-ring) routes the

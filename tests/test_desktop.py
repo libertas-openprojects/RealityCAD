@@ -749,6 +749,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
     assert "hysteresis" in preset("Hysteretic core")["transient"]["cores"][0]
+    core_drive = preset("Nonlinear core drive")
+    assert core_drive["magnetic"]["core"]["part"]=="base"
+    assert core_drive["magnetic"]["target"]["part"]=="axis"
     bridge = preset("MOSFET bridge")
     assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
     assert bridge["magnetic"]["target"]["part"]=="axis"
@@ -793,7 +796,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
 
 
-@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive","shorted-ring","bridge"])
+@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive","shorted-ring","bridge","core-drive"])
 def test_high_priority_fields(tmp_path,name):
     import json
     from pathlib import Path
@@ -805,7 +808,9 @@ def test_high_priority_fields(tmp_path,name):
     if name=="magnet-slide":
         pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
-    elif name in ("coil","field-drive","shorted-ring","bridge"):
+    elif name in ("coil","field-drive","shorted-ring","bridge","core-drive"):
+        if name=="core-drive":
+            pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
         pytest.importorskip("magpylib")
         if not Path(".venv/physics/usr/bin/ngspice").exists():
@@ -828,6 +833,11 @@ def test_high_priority_fields(tmp_path,name):
         assert not np.any(plot.field[1])
         traces.slider.setValue(1)
         assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
+    elif name=="core-drive":
+        assert traces.rows[0][1]["Differential inductance (H)"]>.001
+        assert traces.rows[-1][1]["Induced voltage (V)"]>0
+        traces.slider.setValue(3)
+        assert np.max(plot.field[1])==pytest.approx(traces.rows[3][1]["Coupled core peak (T)"])
     elif name=="bridge":
         from src.desktop.timeline import Switching
         wave = dialog.findChild(Switching)
