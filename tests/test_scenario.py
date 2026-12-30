@@ -2337,3 +2337,71 @@ def test_core_winding_limits_and_shutdown(study):
     assert any(f["check"]=="flux balance" for f in r["findings"])
     core["winding_feedback"]["quadrature_order"]=0
     assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+def pulse_inputs():
+    return dict(voltage_V=12,resistors=[[1,2,.25]],steps=400,dt_s=5e-8,max_step_s=2e-9,
+        device_test=dict(source="Synthetic inductive switching test",gate_V=6,gate_ohm=10,
+            rise_s=2e-8,fall_s=2e-8,inductance_H=50e-6,pulses_s=[[1e-6,9e-6],[12e-6,14e-6]],
+            mosfet=dict(threshold_V=2,beta_A_V2=3,drain_ohm=.01,source_ohm=.01,cjo_F=300e-12,
+                        cgs_F=1e-9,cgd_min_F=50e-12,cgd_max_F=500e-12,slope_per_V=.5),
+            breakdown=dict(voltage_V=30,reference_A=.001,saturation_A=1e-12,series_ohm=.1),
+            freewheel=dict(cjo_F=100e-12,transit_s=50e-9,saturation_A=1e-12,series_ohm=.1)))
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_inductive_device_pulses(study):
+    spec = pulse_inputs()
+    r = study(transient=spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transient"]
+    assert out["device"]["positive_gate_charge_C"]>0
+    assert out["device"]["peak_recovery_A"]>0
+    assert out["device"]["peak_vds_V"]<30
+    assert max(out["raw"]["gate_A"])>0>min(out["raw"]["gate_A"])
+    device = spec["device_test"]
+    device["max_recovery_A"] = out["device"]["peak_recovery_A"]/2
+    spec["max_step_s"] /= 2
+    limited = study(transient=spec)
+    assert limited["gate"]["verdict"]=="FAIL"
+    assert any(f["check"]=="device limit" and "peak_recovery_A" in f["message"]
+               for f in limited["findings"])
+    refined = limited["scenario"]["studies"]["transient"]["device"]
+    for key in ("peak_recovery_A","positive_gate_charge_C","reverse_charge_C"):
+        assert refined[key]==pytest.approx(out["device"][key],rel=.01)
+    device["freewheel"]["transit_s"] = 0
+    fast = study(transient=spec)
+    assert fast["scenario"]["studies"]["transient"]["device"]["reverse_charge_C"]<refined["reverse_charge_C"]
+
+
+def test_pulse_input_checks(study):
+    spec = pulse_inputs()
+    device = spec["device_test"]
+    device["gate_V"] = 100
+    gate = study(transient=spec)["gate"]
+    assert gate["verdict"]=="FAIL" and gate["checks_run"]==["check_zero"]
+    device["gate_V"] = 6
+    device["pulses_s"][1][0] = device["pulses_s"][0][1]
+    assert study(transient=spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_inductive_turn_off(study):
+    import numpy as np
+    spec = pulse_inputs()
+    device = spec["device_test"]
+    del device["freewheel"]
+    device["pulses_s"].pop()
+    device["max_breakdown_J"] = 1e-6
+    device["max_vds_V"] = 29
+    r = study(transient=spec)
+    assert r["gate"]["verdict"]=="FAIL",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transient"]
+    assert out["device"]["peak_vds_V"]>device["breakdown"]["voltage_V"]
+    assert out["device"]["reverse_branch_J"]>device["max_breakdown_J"]
+    assert sum(f["check"]=="device limit" for f in r["findings"])==2
+    i = np.array(out["raw"]["load_A"])
+    t = out["raw_time_s"]
+    stored = .5*device["inductance_H"]*(i[-1]**2-i[0]**2)
+    assert np.trapezoid(i*out["raw"]["drain_V"],t)==pytest.approx(
+        np.trapezoid(i*(spec["voltage_V"]-spec["resistors"][0][2]*i),t)-stored,rel=.001)

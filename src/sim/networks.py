@@ -86,6 +86,9 @@ def core_curve(core):
 
 
 def transient(job, spec):
+    if "device_test" in spec:
+        from .device_test import pulse_study
+        return pulse_study(job,spec)
     check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A cores max_step_s")
     dt, steps = grid(spec)
     voltage = number(spec["voltage_V"])

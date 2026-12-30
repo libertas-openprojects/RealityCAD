@@ -45,6 +45,11 @@ def check_zero(design, policy, scenario=None):
         if supply == "HV" and "hv" not in design:
             verdict = "FAIL"
             reasons.append("HV supply requires explicit containment declarations")
+        if "device_test" in circuit:
+            gate = number(circuit["device_test"]["gate_V"])
+            if abs(gate)>policy["maxima"]["selv_V_dc"]:
+                verdict = "FAIL"
+                reasons.append("Device test gate supply exceeds the supported SELV range")
         if voltage is not None:
             voltage = abs(number(voltage))
             if supply == "SELV" and voltage > policy["maxima"]["selv_V_dc"]:
