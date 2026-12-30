@@ -161,6 +161,11 @@ In **Switching**, choose the final interval and **Bus current (A)**.
 **Mean bus power** in **Timeline** to see whether the supply received energy
 during [shutdown](docs/control-and-faults.md#inspect-a-mosfet-bridge).
 
+Load [hysteresis.json](docs/examples/hysteresis.json) and open **B–H loop**.
+Drag the slider to compare the flux density at the same field strength
+as the current rises and falls. The [core guide](docs/high-priority-studies.md#hysteretic-core)
+explains the loop and the flux check.
+
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**

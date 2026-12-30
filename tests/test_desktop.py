@@ -748,6 +748,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    assert "hysteresis" in preset("Hysteretic core")["transient"]["cores"][0]
     bridge = preset("MOSFET bridge")
     assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
     assert bridge["magnetic"]["target"]["part"]=="axis"
@@ -928,3 +929,34 @@ def test_parameter_editor():
     assert dialog.doc["fit"]["adjustments"]["slide"]["offset_mm"]==[.125,0,0]
     assert dialog.doc["model_sha256"]=="hash" and doc["clock"]["dt_s"]==.01
     assert dialog.doc["clock"]["dt_s"]==.0001 and dialog.doc["mechanism"]["refine"] is False
+
+
+def test_hysteresis_inspector(tmp_path):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.hysteresis import CoreLoop
+    from src.desktop.scenario import ScenarioResults
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional ngspice")
+    app = QApplication.instance() or QApplication([])
+    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
+                    scenario="docs/examples/hysteresis.json")
+    record = json.loads(path.read_text())
+    validate(record)
+    assert gate["verdict"]=="REVIEW_REQUIRED",gate["failures"]
+    dialog = ScenarioResults(None,record)
+    loop = dialog.findChild(CoreLoop)
+    dialog.tabs.setCurrentWidget(loop)
+    dialog.show()
+    app.processEvents()
+    assert loop.slider.maximum()+1==len(record["scenario"]["studies"]["transient"]["raw_time_s"])
+    for i in (0,int(np.argmax(loop.plot.h)),loop.slider.maximum()):
+        loop.slider.setValue(i)
+        assert loop.plot.index==i
+        assert not loop.plot.grab().isNull()
+        assert "A/m" in loop.reading.text()
+    dialog.close()

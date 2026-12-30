@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "transient": {
+    "voltage_V": 1,
+    "resistors": [
+      [
+        1,
+        2,
+        1
+      ]
+    ],
+    "waveform": [
+      [
+        0,
+        -1
+      ],
+      [
+        0.02,
+        1
+      ],
+      [
+        0.04,
+        -1
+      ]
+    ],
+    "steps": 400,
+    "dt_s": 0.0001,
+    "max_step_s": 1e-05,
+    "cores": [
+      {
+        "nodes": [
+          2,
+          0
+        ],
+        "turns": 100,
+        "area_m2": 0.0001,
+        "path_m": 0.1,
+        "source": "Synthetic hysteresis loop",
+        "hysteresis": {
+          "slope_span_A_m": 1000,
+          "offset_A_m": 100,
+          "saturation_T": 0.2,
+          "smoothing_A_m": 10,
+          "flux_tolerance_Wb": 1e-07
+        }
+      }
+    ]
+  }
+}

@@ -93,6 +93,40 @@ Enter the winding turns, magnetic path length, cross section and a B–H curve u
 
 **Sectioned core** puts several materials or cross sections in series on one closed flux path. Each section supplies its own area, length, B–H curve, source and optional `max_T`. Compare `core0_section0_T` and `core0_section1_T` in **Timeline**. The [example](../tests/test_scenario.py) deliberately exceeds the narrower section’s limit. The circuit uses the sum of magnetomotive drops at each common flux, retaining every curve breakpoint up to the first section’s data limit. It assumes uniform flux density within each section and excludes branches, leakage, fringing and a three-dimensional field solution.
 
+### Hysteretic core
+
+Open [slide.step](examples/slide.step) and load [hysteresis.json](examples/hysteresis.json).
+Choose **B–H loop** in the results. The horizontal axis is magnetic field
+strength H. The vertical axis is flux density B. Drag the slider through
+a current reversal. The highlighted trace shows the path already traveled.
+At zero field, the difference between the two branches shows how previous
+excitation affects the remaining flux.
+
+Use **Hysteretic core** to insert the circuit in another scenario. The core
+is a lumped magnetic path, independent of STEP geometry. Enter winding turns,
+cross-sectional area, magnetic path length and the source of the parameters.
+The [XSPICE core model](https://nmg.gitlab.io/ngspice-manual/mixed-modeandbehavioralmodelingwithxspice/analogmodels/magneticcore.html)
+uses a symmetric loop and reflects winding voltage back into the circuit.
+
+| Input | Meaning |
+|---|---|
+| `slope_span_A_m` | Field range traversed on the sloping branch between saturation levels |
+| `offset_A_m` | Horizontal shift of each branch from the center |
+| `saturation_T` | Magnitude of either saturation plateau |
+| `smoothing_A_m` | Smoothing range at the corners |
+| `flux_tolerance_Wb` | Allowed mismatch between flux change and integrated winding voltage divided by turns |
+
+The plot uses ngspice’s internal samples. The main **Timeline** uses the
+requested output grid. Reduce `transient.max_step_s` and compare the loop,
+path work and peak flux mismatch. If the mismatch exceeds your tolerance,
+the study reports an error. Use `max_T` on the core to check a flux limit.
+
+Path work includes changes in stored energy. Only interpret it as cycle loss
+when the magnetic state returns to its starting point. The [regression test](../tests/test_scenario.py)
+uses a full synthetic cycle. The model starts from the circuit's DC operating
+point. It excludes distributed eddy currents, temperature dependence and
+spatial field feedback. Check minor loops and remanence against measurements.
+
 ### Spatial core
 
 Update the physics packages with `./realitycad-desktop --setup-physics`. The [pinned solver](../requirements-physics.txt) uses [Magpylib Material Response](https://pypi.org/project/magpylib-material-response/0.16.0/) with Magpylib 6.
@@ -129,7 +163,7 @@ The [tests](../tests/test_scenario.py) cover generation, shutdown, an offset
 hinge and half-step comparison. Force and voltage are held over each step.
 The model assumes a single world-mounted slide or hinge, fixed magnet
 polarization and no magnetizable core. It does not predict distributed eddy currents,
-hysteresis or switching transients. The time-step comparison cannot establish
+hysteresis or switching transients with the default driver. For gate transitions, use the [MOSFET bridge](control-and-faults.md#inspect-a-mosfet-bridge). The time-step comparison cannot establish
 physical accuracy.
 
 ### Shorted ring

@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge", "Hysteretic core"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -243,13 +243,14 @@ class ScenarioEditor(QDialog):
                      dict(geometry="surface", thickness_axis="Z", depth_mm=.1, half_crack_mm=.2))
             return self.add("fracture", dict(part=part, width_axis="X", C=1e-10, m=3,
                 critical_MPa_sqrt_mm=1000, loads=[[0,10,100]], source="synthetic", **shape))
-        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure", "Magnet and core"):
+        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure", "Magnet and core", "Hysteretic core"):
             try:
                 doc = self.read()
                 filename, keys = {
                     "Calibration sweep": ("calibration", ("transient","campaign")),
                     "Forced vibration": ("vibration", ("clock","part","fatigue")),
                     "Transient coil": ("coil", ("clock","transient","magnetic","mechanism")),
+                    "Hysteretic core": ("hysteresis", ("transient",)),
                     "Magnet and core": ("magnet-slide", ("clock","magnetic","mechanism")),
                     "Gas exposure": ("gas-exposure", ("vacuum",)),
                 }[kind]
@@ -271,7 +272,9 @@ class ScenarioEditor(QDialog):
                     nodes = doc["vacuum"]["nodes"]
                     nodes[part] = nodes.pop("solid_1")
                 self.write(doc)
-                self.error.setText("Replace synthetic inputs. Assign material properties for mechanical studies.")
+                self.error.setText("Replace the synthetic core parameters, source waveform and flux tolerance."
+                                   if kind=="Hysteretic core" else
+                                   "Replace synthetic inputs. Assign material properties for mechanical studies.")
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
             return
@@ -593,6 +596,8 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    for key,loop in studies.get("transient",{}).get("hysteresis",{}).items():
+        yield f"{key} path work · {loop['path_work_J']:.6g} J · peak flux mismatch {loop['peak_flux_residual_Wb']:.5g} Wb"
     if "flex" in studies:
         flex = studies["flex"]
         yield f"Peak flexible displacement · {flex['max_displacement_mm']:.6g} mm at {flex['peak_time_s']:.6g} s"
@@ -904,6 +909,9 @@ class ScenarioResults(QDialog):
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())
+        if studies.get("transient",{}).get("hysteresis"):
+            from .hysteresis import CoreLoop
+            self.tabs.addTab(CoreLoop(studies["transient"]), "B–H loop")
         if studies.get("mechanism",{}).get("switching_history"):
             from .timeline import Switching
             self.tabs.addTab(Switching(studies["mechanism"]), "Switching")
