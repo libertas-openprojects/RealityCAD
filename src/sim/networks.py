@@ -13,10 +13,13 @@ def grid(spec):
     return number(spec["dt_s"], positive=True), steps
 
 
-def solve(job, name, spec, lines, signals, initial=False, *, max_step=None):
+def solve(job, name, spec, lines, signals, initial=False, *, max_step=None, magnetic_models=False):
     dt, steps = grid(spec)
     root = Path(job.output)/job.record["run_id"]/name
     root.mkdir(parents=True)
+    if magnetic_models:
+        from .hysteresis import load_models
+        load_models(job,root)
     names = " ".join(signals.values())
     lines.extend([".control", "set wr_singlescale", "set numdgt=16",
                   f"tran {dt} {dt*steps} 0 {max_step or dt}"+(" uic" if initial else ""),
@@ -83,7 +86,7 @@ def core_curve(core):
 
 
 def transient(job, spec):
-    check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A cores")
+    check_keys(spec, "dt_s steps voltage_V resistors", "capacitors inductors mutual waveform switches limit_A cores max_step_s")
     dt, steps = grid(spec)
     voltage = number(spec["voltage_V"])
     lines = ["RealityCAD transient"]
@@ -113,14 +116,22 @@ def transient(job, spec):
             if prefix == "L":
                 signals[f"L{i}_A"] = f"i(l{i})"
     paths = []
+    hysteretic = any("hysteresis" in c for c in spec.get("cores",[]))
+    if hysteretic:
+        from .hysteresis import winding, audit
+        lines.extend([".control","pre_codemodel ./xtradev.cm",".endc"])
     for i, core in enumerate(spec.get("cores", [])):
-        sections, curve = core_curve(core)
-        paths.append((sections,curve[-1][0]))
         a,b = core["nodes"]
         pair(a,b)
         turns = core["turns"]
         if type(turns) is not int or turns < 1:
             raise ValueError("Positive integer turns required")
+        if "hysteresis" in core:
+            winding(core,i,lines,signals)
+            paths.append(([core],None))
+            continue
+        sections, curve = core_curve(core)
+        paths.append((sections,curve[-1][0]))
         area = sections[0]["area_m2"]
         scale = area*turns
         signed = [(-h,-v) for h,v in reversed(curve[1:])] + curve
@@ -150,19 +161,25 @@ def transient(job, spec):
         lines.extend([f"S{i} {pair(a,b)} {pair(c,d)} sw{i}",
                       f".model sw{i} SW(Ron={on} Roff={off} Vt={number(threshold)})"])
     signals.update({f"node_{n}_V": f"v({n})" for n in sorted(nodes-{0})})
-    out = solve(job, "transient", spec, lines, signals)
+    maximum = min(dt,number(spec.get("max_step_s",dt),positive=True))
+    out = solve(job, "transient", spec, lines, signals, max_step=maximum, magnetic_models=hysteretic)
     for row in out["history"]:
         row["supply_A"] *= -1
     out["raw"]["supply_A"] = [-v for v in out["raw"]["supply_A"]]
     for i,core in enumerate(spec.get("cores",[])):
         sections, max_mmf = paths[i]
-        if max(map(abs,out["raw"][f"core{i}_A"]))*core["turns"] > max_mmf:
+        if max_mmf is not None and max(map(abs,out["raw"][f"core{i}_A"]))*core["turns"] > max_mmf:
             raise ValueError(f"Core {i} left supplied B-H curve")
         for j, section in enumerate(sections):
             key = f"core{i}_section{j}_T" if "sections" in core else f"core{i}_T"
             bmax = max(map(abs,out["raw"][key]))
             if "max_T" in section and bmax > number(section["max_T"],positive=True):
                 job.findings.append(dict(check="core flux",message=f"{key} reached {bmax:g} T above supplied limit"))
+        if "hysteresis" in core:
+            audit(job,out,core,i)
+            job.gate["limits"].append("XSPICE core mode 2. Lumped closed path with symmetric hysteresis, "
+                "fixed saturation and smoothed corners. No spatial field, eddy losses or temperature feedback.")
+            continue
         job.gate["limits"].append("Closed magnetic path, common flux through uniform series sections. "
             "Odd, piecewise-linear B-H relation. No fringing, hysteresis, eddy losses, "
             "leakage field or return coupling to Magpylib.")

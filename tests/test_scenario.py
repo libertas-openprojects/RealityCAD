@@ -2223,3 +2223,41 @@ def test_bridge_reverse_and_heat(study):
     energy = np.trapezoid(raw["bridge_W"],raw["time_s"])
     assert energy>0
     assert out["heat"]["history"][-1]["solid_2"]*.001 == pytest.approx(energy,rel=1e-4)
+
+
+def hysteresis_inputs():
+    core = dict(nodes=[2,0],turns=100,area_m2=.0001,path_m=.1,source="synthetic loop",
+                hysteresis=dict(slope_span_A_m=1000,offset_A_m=100,saturation_T=.2,smoothing_A_m=10,flux_tolerance_Wb=1e-7))
+    return dict(voltage_V=1,resistors=[[1,2,1]],waveform=[[0,-1],[.02,1],[.04,-1]],
+                steps=400,dt_s=.0001,max_step_s=1e-5,cores=[core])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_hysteresis_loop(study):
+    spec = hysteresis_inputs()
+    r = study(transient=spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["transient"]
+    assert out["history"][0]["core0_T"] == pytest.approx(-.2)
+    assert out["history"][200]["core0_T"] == pytest.approx(.2)
+    import numpy as np
+    raw = out["raw"]
+    h,b = np.array(raw["core0_H_A_m"]),np.array(raw["core0_T"])
+    assert h == pytest.approx(np.array(raw["core0_A"])*1000)
+    half = int(np.argmax(h))
+    # The synthetic linear branch has slope .4/1000 and a signed offset of 100 A/m.
+    assert np.interp(0,h[:half],b[:half])==pytest.approx(-.04,abs=1e-5)
+    assert np.interp(0,h[half:][::-1],b[half:][::-1])==pytest.approx(.04,abs=1e-5)
+    audit = out["hysteresis"]["core0"]
+    assert audit["path_work_J"]==pytest.approx(2*100*.4*.1*.0001,rel=.001)
+    assert audit["peak_flux_residual_Wb"]<1e-7
+    assert any(p.endswith("xtradev.cm") for p in r["inputs"]["sha256"])
+    spec["cores"][0]["max_T"]=.1
+    assert study(transient=spec)["gate"]["verdict"]=="FAIL"
+    del spec["cores"][0]["max_T"]
+    spec["cores"][0]["hysteresis"]["flux_tolerance_Wb"]=1e-12
+    bad = study(transient=spec)
+    assert bad["gate"]["verdict"]=="ERROR"
+    assert any(f["check"]=="flux balance" for f in bad["findings"])
+    spec["cores"][0]["hysteresis"]["offset_A_m"]=-1
+    assert "transient" not in study(transient=spec)["scenario"]["studies"]
