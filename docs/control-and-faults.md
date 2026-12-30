@@ -101,3 +101,11 @@ The [PWM example](examples/pwm.json) deliberately forbids forward travel with th
 In `modes.predicates`, name a condition and specify a path starting with the study name, followed by keys or indices inside one history sample. Use `lt`, `le`, `eq`, `ge` or `gt` to compare against a number in the output’s own units. Boolean readings use zero and one. The unit label documents your choice. Selected histories must have identical times.
 
 Each `forbidden` entry matches when all its listed conditions have the specified truth values. A new entry into that state fails the check. Campaigns record the cases that visited each state in `mode_coverage`. An unobserved combination may be physically impossible or simply missing from the test set.
+
+## Infer motion from a component
+
+Open [slide.step](examples/slide.step) and load [components.json](examples/components.json). This example describes the motor on the component instead of entering a separate joint. Select **Run scenario** and **Replay motion**.
+
+Under `interfaces.components`, give each part a source and named ports. Each connection needs one `out` and one `in` port in the same domain. Leave those connections out of `physical`. RealityCAD derives the physical connections from matching port names and checks them against the separate `agent` and `simulation` declarations.
+
+Set `mechanism.from_components` to true. A single motor’s `feed`, `kind`, `axis`, and `per_amp` specify the electrical supply, slide or hinge, world axis and effort per ampere. Hinges need a pivot. Use `rigid: true` on both ends of a mechanical connection for a mounted child that follows its parent. The output side is the parent. Assign material density to every moving part. Geometry alone cannot establish electrical continuity or rigid attachment.

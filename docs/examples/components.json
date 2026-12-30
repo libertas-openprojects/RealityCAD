@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "static": true,
+  "interfaces": {
+    "source": "Synthetic example only",
+    "physical": {},
+    "agent": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "simulation": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "components": {
+      "solid_2": {
+        "source": "Synthetic supply",
+        "ports": {
+          "feed": {
+            "domain": "electrical",
+            "role": "out"
+          }
+        }
+      },
+      "solid_1": {
+        "source": "Synthetic slide motor",
+        "motor": {
+          "kind": "slide",
+          "axis": "Y",
+          "per_amp": 0.2,
+          "feed": "feed"
+        },
+        "ports": {
+          "feed": {
+            "domain": "electrical",
+            "role": "in"
+          }
+        }
+      }
+    }
+  },
+  "circuit": {
+    "voltage_V": 4,
+    "supply_class": "SELV",
+    "resistors": [
+      [
+        1,
+        0,
+        4
+      ]
+    ]
+  },
+  "mechanism": {
+    "steps": 12,
+    "dt_s": 0.0001,
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0.3,
+    "refine": true,
+    "from_components": true
+  },
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  }
+}

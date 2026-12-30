@@ -82,7 +82,10 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds inductive")
+    if "from_components" in spec:
+        from src.systems.components import infer
+        spec = infer(job,spec)
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "from_components power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds inductive")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)

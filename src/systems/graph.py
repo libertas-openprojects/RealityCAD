@@ -145,7 +145,7 @@ def inventory(job, spec):
     from src.sim.study import check_keys
     from src.sim.evidence import label
 
-    check_keys(spec, "physical agent simulation source")
+    check_keys(spec, "physical agent simulation source", "components")
     source = label(spec["source"])
     domains = read_input(job.record, POLICY)["domains"]
     if any(not isinstance(spec[key], dict) for key in ("physical", "agent", "simulation")):
@@ -155,6 +155,9 @@ def inventory(job, spec):
     for key in edges:
         if label(key).startswith("contact/"):
             raise ValueError("contact/ IDs are reserved for measured STEP contacts")
+    if "components" in spec:
+        from .components import discover
+        job.components = discover(job,spec["components"],domains,edges)
     edges.update({k: edge[:3] for k, edge in observed.items()})
     matched = {}
     for key in sorted(edges.keys() | spec["agent"].keys() | spec["simulation"].keys()):
@@ -177,4 +180,7 @@ def inventory(job, spec):
     job.gate["limits"].append("Static contact and declared interface agreement only. No mode or reachability proof.")
     job.counts["matched_interfaces"] = len(matched)
     job.interfaces = matched
-    return dict(physical=edges, observed=list(observed), matched=matched, source=source)
+    result = dict(physical=edges, observed=list(observed), matched=matched, source=source)
+    if "components" in spec:
+        result["components"] = job.components
+    return result

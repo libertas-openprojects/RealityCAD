@@ -1857,3 +1857,32 @@ def test_multi_metric_fit_envelopes(study):
     r = study(fit=fit,campaign=campaign)
     assert r["gate"]["verdict"]=="ERROR"
     assert "gap" not in r["scenario"]["studies"]["campaign"]["envelopes"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_component_inference(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    mech = spec["mechanism"]
+    motor = mech.pop("joints")[0]
+    motor.pop("part")
+    motor["feed"] = mech.pop("motor_interface")
+    mech.update(from_components=True,refine=True)
+    spec["materials"]["solid_2"] = MATERIAL
+    ports = {}
+    for part,role,other in (("solid_1","in","out"),("solid_2","out","in")):
+        ports[part]=dict(source="synthetic",ports=dict(feed=dict(domain="electrical",role=role),
+                         mount=dict(domain="mechanical",role=other,rigid=True)))
+    ports["solid_1"]["motor"]=motor
+    spec["interfaces"].update(components=ports,physical={})
+    for key in ("simulation","agent"):
+        spec["interfaces"][key]=dict(feed=["solid_2","solid_1","electrical"],
+                                     mount=["solid_1","solid_2","mechanical"])
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    poses = r["results"]["frames"][-1]["poses"]
+    assert poses["solid_1"][1][3]==poses["solid_2"][1][3]>0
+    assert "samples" in r["scenario"]["refinement"]
+    ports["solid_2"]["ports"]["feed"]["role"]="in"
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="FAIL" and "mechanism" not in r["scenario"]["studies"]
