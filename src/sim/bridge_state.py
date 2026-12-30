@@ -64,7 +64,7 @@ class Junctions:
         check_keys(
             spec,
             "source ambient_C reference_C thermal_K_W capacity_J_K resistance_per_K threshold_V_K min_C max_C",
-            "limit_C shared_sink",
+            "limit_C shared_sink die",
         )
         label(spec["source"])
         self.ambient = number(spec["ambient_C"])
@@ -87,10 +87,15 @@ class Junctions:
         self.sink = None
         if "shared_sink" in spec:
             self.sink = SharedSink(job, spec["shared_sink"], self)
-        else:
+        elif "die" not in spec:
             job.gate["limits"].append(
                 "Independent junction RCs to fixed ambient. No die coupling."
             )
+        self.die = None
+        if "die" in spec:
+            from .die import DieNetwork
+
+            self.die = DieNetwork(job, spec["die"], self)
         job.gate["limits"].append(
             "Junctions start at ambient. Linear power between circuit samples. "
             "Device branch power includes series losses, excludes snubbers and gate resistors. Threshold and drain/source "
@@ -104,7 +109,9 @@ class Junctions:
         return number(vt + self.slope * delta, positive=True), rd * factor, rs * factor
 
     def observe(self, step, t, power, auxiliary):
-        if self.sink:
+        if self.die:
+            traces, extra = self.die.advance(step, t, power, auxiliary)
+        elif self.sink:
             traces, extra = self.sink.advance(step, t, power, auxiliary)
         else:
             extra = {}
@@ -122,12 +129,12 @@ class Junctions:
         for name, trace in traces.items():
             if (
                 not np.isfinite(trace).all()
-                or trace.min() < self.low
+                or extra.get(name + "_minimum_C", trace).min() < self.low
                 or trace.max() > self.high
             ):
                 raise ValueError(
                     f"{name} junction outside sourced temperature range [{self.low:g}, {self.high:g}] °C"
                 )
-            self.temperature[name] = float(trace[-1])
+            self.temperature[name] = float(extra.get(name + "_active_C", trace)[-1])
             extra[name + "_junction_C"] = trace
         return traces, extra

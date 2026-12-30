@@ -722,6 +722,9 @@ def mechanism(job, spec):
         result["contact_peaks"] = peaks
     if feedback and feedback.drive and feedback.drive.bridge:
         result["switching_history"] = feedback.drive.bridge.history
+        thermal = feedback.drive.bridge.thermal
+        if thermal and thermal.die:
+            result["die_mesh"] = thermal.die.meta
     if feedback and feedback.drive and feedback.drive.joule is not None:
         result["joule_history"] = feedback.drive.joule
     if feedback and feedback.bearing:

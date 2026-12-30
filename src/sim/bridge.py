@@ -119,10 +119,14 @@ class Bridge:
         if self.charge:
             state["gate_stored_J"] = self.charge.energy()
         if self.thermal:
-            if self.thermal.sink:
+            if self.thermal.die:
+                state.update(self.thermal.die.summary)
+            elif self.thermal.sink:
                 state.update(self.thermal.sink.summary)
             state["junction_C"] = self.thermal.temperature.copy()
-            state["hottest_junction_C"] = max(self.thermal.temperature.values())
+            state["hottest_junction_C"] = state.get(
+                "peak_die_C", max(self.thermal.temperature.values())
+            )
         return state
 
     def command(self, voltage, enabled):

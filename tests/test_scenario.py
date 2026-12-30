@@ -4599,3 +4599,70 @@ def test_spherical_eddy_limit(tmp_path):
         out = record["scenario"]["studies"]["electromagnetic"]
         errors.append(abs(out["eddy_total_W"] / expected - 1))
     assert errors[1] < errors[0] and errors[1] < 0.05, errors
+
+
+def die_inputs():
+    spec = shared_sink_inputs()
+    spec["mechanism"]["inductive"]["bridge"]["junctions"]["die"] = dict(
+        source="Synthetic die with graded source",
+        part="solid_2",
+        mesh_mm=1,
+        volume_tolerance_rel=0.01,
+        conductivity_W_mK=0.3,
+        source_axis="Z+",
+        energy_tolerance_J=1e-14,
+    )
+    return spec
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_spatial_die(study):
+    require_fields()
+    pytest.importorskip("mujoco")
+    import numpy as np
+
+    spec = die_inputs()
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["mechanism"]
+    first = out["history"][1]["electrical"]
+    z = np.array(out["die_mesh"]["xyz_mm"])[:, 2]
+    temperatures = np.array(first["die_temperature_C"]["AH"])
+    assert np.corrcoef(z, temperatures)[0, 1] > 0.8
+    assert temperatures.min() < first["junction_C"]["AH"] < temperatures.max()
+    assert first["sink_C"] > 25 and first["thermal_residual_J"] < 1e-14
+    assert first["hottest_junction_C"] == pytest.approx(
+        max(max(v) for v in first["die_temperature_C"].values())
+    )
+    assert (
+        out["switching_history"][-1]["AH_active_C"]
+        == out["history"][-1]["electrical"]["junction_C"]["AH"]
+    )
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_die_limits_and_feedback(study):
+    require_fields()
+    pytest.importorskip("mujoco")
+    spec = die_inputs()
+    j = spec["mechanism"]["inductive"]["bridge"]["junctions"]
+    del j["shared_sink"]
+    j["limit_C"] = 25.001
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert any(
+        f["check"] == "bridge limit" and f["device"] == "AH" for f in r["findings"]
+    )
+    hot = r["scenario"]["studies"]["mechanism"]["history"]
+    j["die"]["source_axis"] = "uniform"
+    other = study(**spec)["scenario"]["studies"]["mechanism"]["history"]
+    assert hot[1]["electrical"]["current_A"] == pytest.approx(
+        other[1]["electrical"]["current_A"]
+    )
+    assert hot[-1]["electrical"]["current_A"] != pytest.approx(
+        other[-1]["electrical"]["current_A"]
+    )
