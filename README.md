@@ -1,61 +1,94 @@
 # RealityCAD
 
-RealityCAD is a Linux desktop app for inspecting mechanical assemblies and
-checking how their parts move together. Open a STEP file, choose a part, and
-give it a path. If it runs into another part, playback pauses so you can
-rotate the model, isolate the pair, and see where they overlap.
+> Simulate everything... Or that was the idea anyway. Unfortunately, laws of physics had to ruin all the fun. So you can only simulate almost everything.
 
-![RealityCAD paused as the moving rail meets the base of the aligner. The two parts are highlighted in orange and red.](docs/program-playback.png)
+RealityCAD is a Linux desktop app for testing mechanical assemblies. Open a
+STEP model, move its parts, and see where they collide. You can also simulate
+a drive under load, watch a motor overheat, or check how a component deforms
+on impact.
 
-## What can I do with it?
+![Motion playback paused with the orange rail overlapping the red base.](docs/program-playback.png)
 
-- **Inspect a design.** Compare four views of the same assembly, hide parts
-  that block your view, and measure distances, angles, radii, and surface areas.
-- **Try a movement.** Slide a part along an axis or rotate it around a pivot.
-  Set start times and durations to see several parts move together.
-- **Investigate a collision.** Step through the movement, inspect the overlap,
-  and save a screenshot or a report to share with someone else.
-- **Test a drive or load.** [Simulation scenarios](docs/scenarios.md) let you inspect motion under force, see how heat changes a part and trace a power failure to a missed target.
-
-Bring a solid model exported from your CAD software, or start with the
-included example. Geometry edits happen in your CAD software. RealityCAD
-lets you test a movement without changing the original file.
-
-## Get started on Linux
+## Start on Linux
 
 You need a graphical desktop and either Python 3.11 with virtual environment
-support or `uv`. Open a terminal in the RealityCAD folder. Run the first
-command once to install the desktop app's dependencies, then the second
-whenever you want to open it.
+support or `uv`. Open a terminal in the project folder. Run setup once to
+download the desktop dependencies, then launch the app.
 
 ```bash
 ./realitycad-desktop --setup
 ./realitycad-desktop
 ```
 
-If setup says **Desktop imports OK** and then **Chamber buckling FINAL
-unavailable**, you can still launch the app. That message concerns an
-[optional structural analysis](docs/installation.md#optional-chamber-analysis).
+If setup reports **Desktop imports OK** followed by **Chamber buckling FINAL
+unavailable**, you can still inspect models and test motion. See
+[installation help](docs/installation.md) for the optional chamber analysis
+and troubleshooting.
 
-## See a collision on your first launch
+## Try a collision
 
-Wait for the included assembly to load. Choose **File → Examples → Cross
-module interference**. This example deliberately places two parts too close
-together. When the report shows **FAIL**, click **Isolate** in the report
-to see the pair. Press **A** to bring the rest of the assembly back.
+1. Choose **File → Reference assembly** and wait for the checks to finish.
+2. Choose **Validate → Motion program… → Open…** and select
+   [door-and-rail.json](docs/examples/door-and-rail.json).
+3. Click **Use program**, then **Test motion**. Playback pauses when the
+   rail overlaps the base. Click **Isolate** and step through the collision
+   with **Prev** and **Next**.
 
-Next, [try the moving door and rail](docs/README.md#play-the-example-motion)
-or [open your own STEP file](docs/README.md#open-your-own-model).
+To try a shorter movement, click **Show all → Program…** and reduce
+`track_rail` travel from **50 mm** to **10 mm**. In the
+[example run](USERGUIDE.md#run-the-collision-example), the overlap disappears
+but the rotating door still needs review. A collision can occur between
+sampled positions.
 
-## What the results mean
+You can also [open your own STEP file](docs/README.md#open-your-own-model),
+measure features, and program several parts to move together. RealityCAD
+leaves the original model unchanged. Make geometry edits in your CAD software.
 
-RealityCAD checks for overlap at sampled positions along the path you
-specify. A collision can occur between samples. The app flags uncertain
-intervals for review. Programmed motion assumes the part follows your path.
-Driven joints calculate motion from forces using a simplified model. The built-in fit and chamber checks are specific
-to the example machine. A passing report does not certify a design as safe.
+## Run a physics simulation
+
+A motion program follows the path you specify. A simulation can tell you
+whether a drive can actually follow it under the loads you supply.
+
+For the drive example, install the optional physics tools on Linux x86-64.
+The installer uses `pip` and `dpkg-deb`.
+
+```bash
+./realitycad-desktop --setup-physics
+./realitycad-desktop docs/examples/slide.step
+```
+
+Choose **Validate → Simulation scenario… → Open JSON…**, select
+[slide.json](docs/examples/slide.json), and click **Run scenario**.
+Open **Scenario results → Summary**. The example deliberately trips the
+current limit, so the slide misses its target. The
+[drive walkthrough](docs/scenarios.md#try-a-drive-failure) shows how to
+change the limit and replay the result.
+
+| What would you like to test? | Where to start |
+| --- | --- |
+| Can a motor keep running as it heats up? | [Motor temperature and shutdown](docs/coupled-studies.md#watch-a-motor-overheat) |
+| What happens when a sensor stops updating? | [Controller faults](docs/control-and-faults.md#scan-sensor-faults) |
+| How does a part deform on impact? | [Flexible impact](docs/high-priority-studies.md#flexible-impact) |
+| What happens when a connection breaks? | [Bond failure and separation](docs/high-priority-studies.md#breakable-bond) |
+| How closely does a model match an experiment? | [Coil measurements and predictions](docs/high-priority-studies.md#compare-a-coil-with-a-published-experiment) |
+
+## Read a report
+
+- **PASS** applies only to the checks that ran. Read **Skipped** and **Limits**
+  to see what the report leaves out.
+- **FAIL** means a check found a problem. Inspect the affected parts or the
+  limit that was exceeded.
+- **REVIEW_REQUIRED** flags unresolved questions, such as motion between
+  frames or a simulation without independent validation.
+- **ERROR** means a calculation could not finish. Check the report for the cause.
+
+The built-in fit and chamber checks are specific to the reference machine.
+Simulation studies use the inputs and connections you define. See
+[model capabilities and limits](docs/coupled-studies.md#roadmap-coverage)
+before applying results to a design. A passing report does not certify safety.
 
 ## Guides
 
-[User guide](USERGUIDE.md) · [Desktop quick start](docs/README.md) · [Installation help](docs/installation.md) ·
-[Browser viewer](docs/web-viewer.md) · [Command line and technical reference](docs/technical-reference.md)
+[User guide](USERGUIDE.md) · [Desktop quick start](docs/README.md) ·
+[Simulation scenarios](docs/scenarios.md) · [Browser viewer](docs/web-viewer.md) ·
+[Command line and technical reference](docs/technical-reference.md)
