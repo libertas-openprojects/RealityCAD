@@ -45,7 +45,7 @@ def core_response(job, mag, spec, loops):
 
 def magnetic(job, spec):
     if "coils" in spec:
-        check_keys(spec,"coils probes_mm","target core")
+        check_keys(spec,"coils probes_mm","target core shorted_ring")
         coils = spec["coils"]
         if not coils:
             raise ValueError("Provide at least one coil")
@@ -59,6 +59,8 @@ def magnetic(job, spec):
     scenario = job.record["scenario"]
     mechanism = scenario["request"].get("mechanism",{})
     spatial = [j for j in mechanism.get("joints",[]) if j.get("per_amp")=="magnetic"]
+    if "shorted_ring" in spec and (not spatial or "inductive" not in mechanism):
+        raise ValueError("A shorted ring requires an inductive spatial winding")
     if spatial:
         if (len(spatial)!=1 or "motor_interface" not in mechanism
                 or spatial[0]["part"]!=spec.get("target",{}).get("part")
@@ -189,13 +191,14 @@ def magnetic(job, spec):
                 raise ValueError("Invalid magnetic wrench")
             return result, field
         if spatial:
-            from .spatial_drive import SpatialDrive
-            job.spatial_drive = SpatialDrive(spatial[0],wrench,loops,magnet,points)
+            from .spatial_drive import ShortedRing, SpatialDrive
+            ring = (ShortedRing(job,mag,spec["shorted_ring"],target) if "shorted_ring" in spec else None)
+            job.spatial_drive = SpatialDrive(spatial[0],wrench,loops,magnet,points,ring)
             result.update(reference_only=True,reference_current_A=1)
             job.gate["limits"].append("Magnetic reference is the series winding at one ampere without the target. "
                 "Mechanism samples contain the driven field and permanent magnet. "
                 "Reciprocal air-core conversion at sampled poses. Constant winding parameters except declared "
-                "thermal feedback. No eddy currents, hysteresis, leakage circuit or moving coils. "
+                "thermal feedback. No distributed eddy currents, hysteresis or moving coils. "
                 "Ideal filaments must remain outside the magnet. No conductor clearance check.")
         job.magnet = (target["part"], wrench)
     job.gate["limits"].append("Superposed ideal circular filaments in free space. Coincident turns. Aligned currents drive quasi-static source fields. "

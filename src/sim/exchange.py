@@ -60,7 +60,8 @@ class MotorExchange:
             from .drive import InductiveDrive
             if self.limit is not None:
                 raise ValueError("Use inductive.limit_A for winding current instead of a static circuit limit")
-            self.drive = InductiveDrive(job,spec["inductive"],spec["dt_s"])
+            self.drive = InductiveDrive(job,spec["inductive"],spec["dt_s"],
+                                        self.spatial.ring if self.spatial else None)
             if self.protect and self.drive.limit is None:
                 raise ValueError("Overcurrent trip needs inductive.limit_A")
         else:
@@ -223,7 +224,8 @@ def refine(job, base):
         if "field_gain_SI" in a:
             for name in ("field_gain_SI","induced_V","effort"):
                 comparisons[-1][name] = sorted([a[name],b[name]])
-        for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI"):
+        for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI",
+                     "ring_current_A", "ring_previous_loss_W", "ring_induced_V"):
             if name in a:
                 comparisons[-1][name] = sorted([a[name], b[name]])
     evidence.update(samples=comparisons, position_unit=record["scenario"]["exchange"]["position_unit"])

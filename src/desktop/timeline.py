@@ -52,6 +52,10 @@ def channels(scenario):
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):
                         title = {"induced_V": "Induced voltage (V)", "converted_W": "Converted power (W)",
+                                 "ring_current_A": "Ring current (A)", "ring_induced_V": "Ring motion EMF (V)",
+                                 "ring_previous_loss_W": "Ring loss, previous interval (W)",
+                                 "ring_effort": "Ring force (N)" if scenario.get("exchange",{}).get("position_unit")=="m"
+                                                else "Ring torque (Nm)",
                                  "field_gain_SI": "Force per ampere (N/A)" if scenario.get("exchange",{}).get("position_unit")=="m"
                                                   else "Torque per ampere (Nm/A)",
                                  "bearing_C": "Bearing temperature (°C)", "clearance_um": "Bearing clearance (µm)",

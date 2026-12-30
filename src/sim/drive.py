@@ -7,7 +7,8 @@ from .networks import solve
 
 
 class InductiveDrive:
-    def __init__(self, job, spec, dt):
+    def __init__(self, job, spec, dt, ring=None):
+        self.ring = ring
         check_keys(spec, "inductance_H source", "period_steps on_steps driver_ohm limit_A")
         label(spec["source"])
         self.job, self.dt = job, dt
@@ -35,12 +36,17 @@ class InductiveDrive:
         lines = ["Winding current", f"Vdrive 1 0 {self.applied}",
                  f"Rseries 1 2 {self.ohms+self.driver}",
                  f"Lmotor 2 3 {self.inductance} IC={self.current}", f"Vback 3 0 {self.emf}"]
+        signals = {"current_A":"i(lmotor)"}
+        if self.ring:
+            self.ring.connect(lines,signals)
         result = solve(self.job, f"winding-current-{step}", dict(dt_s=self.dt,steps=1),
-                       lines, {"current_A":"i(lmotor)"}, initial=True)
+                       lines, signals, initial=True)
         t = np.r_[0.,result["raw_time_s"]]
         current = np.r_[self.current,result["raw"]["current_A"]]
         if np.any(np.diff(t)<0) or t[-1]!=self.dt:
             raise ValueError("Incomplete motor current interval")
+        if self.ring:
+            self.ring.advance(t,result["raw"]["ring_A"])
         self.current = float(current[-1])
         self.peak = float(np.abs(current).max())
         mean_square = number(float(np.trapezoid(current**2,t)/self.dt))
@@ -57,7 +63,10 @@ class InductiveDrive:
         self.applied = spec["voltage_V"] if enabled and step%self.period<self.on else 0.
         self.emf = number(velocity*motor.gain)
         self.ohms = spec["resistors"][0][2]
+        stored = .5*self.inductance*self.current**2
+        if self.ring:
+            stored += self.ring.energy_change(self.inductance,self.current)
         return dict(powered=enabled, applied_V=self.applied, current_A=self.current, trip=trip,
                     back_emf_V=self.emf, effort=number(self.current*motor.gain),
                     previous_peak_A=self.peak, previous_driver_loss_W=self.driver_loss,
-                    stored_J=.5*self.inductance*self.current**2)
+                    stored_J=number(stored))

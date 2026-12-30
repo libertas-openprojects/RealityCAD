@@ -2087,3 +2087,41 @@ def test_spatial_winding_offset_hinge(study):
     del spec["magnetic"]["coils"][0]["current_A"]
     spec["magnetic"]["core"] = dict(part="solid_2")
     assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_shorted_ring_induction(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = spatial_inputs()
+    ring = spec["magnetic"]["shorted_ring"] = dict(center_mm=[0,0,-2],diameter_mm=6,
+        resistance_ohm=.01,inductance_H=1e-6,coupling=.3,source="synthetic loop")
+    assert study(**spec)["gate"]["verdict"]=="ERROR"
+    spec["mechanism"].update(inductive=dict(inductance_H=.001,source="synthetic"),refine=True)
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    first = rows[1]["electrical"]
+    assert first["ring_current_A"]<0<first["current_A"]
+    assert first["ring_induced_V"]==0  # Initial motion is zero. Only transformer coupling.
+    assert first["ring_previous_loss_W"]>0
+    assert "ring_current_A" in r["scenario"]["refinement"]["samples"][-1]
+    for row in rows:
+        e = row["electrical"]
+        assert e["stored_J"]>=0
+        assert e["effort"]==pytest.approx(row["magnetic_N_Nm"][2])
+        assert e["converted_W"]==pytest.approx(row["velocity"][0]*e["effort"])
+    ring["coupling"] = 0
+    spec["mechanism"]["refine"] = False
+    r = study(**spec)
+    uncoupled = r["scenario"]["studies"]["mechanism"]["history"]
+    assert uncoupled[1]["electrical"]["ring_current_A"]==0
+    assert uncoupled[1]["electrical"]["current_A"]!=pytest.approx(first["current_A"])
+    spec["circuit"]["voltage_V"] = 0
+    spec["mechanism"]["gravity_m_s2"]=[0,0,10]
+    r = study(**spec)
+    moving = r["scenario"]["studies"]["mechanism"]["history"]
+    assert moving[2]["electrical"]["ring_effort"]<0
+    assert moving[2]["electrical"]["ring_previous_loss_W"]>0
+    ring["coupling"] = 1
+    assert study(**spec)["gate"]["verdict"]=="ERROR"
