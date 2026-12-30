@@ -874,6 +874,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     core_drive = preset("Nonlinear core drive")
     assert core_drive["magnetic"]["core"]["part"] == "base"
     assert core_drive["magnetic"]["target"]["part"] == "axis"
+    shared = preset("Shared heat sink")
+    assert "shared_sink" in shared["mechanism"]["inductive"]["bridge"]["junctions"]
+    assert shared["magnetic"]["target"]["part"] == "axis"
     coupled = preset("Electrothermal bridge")
     assert coupled["heat"]["nodes"]["base"]["bridge_heat"]
     assert "junctions" in coupled["mechanism"]["inductive"]["bridge"]
@@ -954,6 +957,7 @@ def test_contact_and_exchange_presets(monkeypatch):
         "shorted-ring",
         "eddy-sleeve",
         "electrothermal-bridge",
+        "shared-sink",
         "bridge",
         "core-drive",
     ],
@@ -976,6 +980,7 @@ def test_high_priority_fields(tmp_path, name):
         "shorted-ring",
         "eddy-sleeve",
         "electrothermal-bridge",
+        "shared-sink",
         "bridge",
         "core-drive",
     ):
@@ -1014,6 +1019,19 @@ def test_high_priority_fields(tmp_path, name):
         assert np.max(plot.field[1]) == pytest.approx(
             traces.rows[3][1]["Coupled core peak (T)"]
         )
+    elif name == "shared-sink":
+        from src.desktop.timeline import Switching
+        from src.desktop.scenario import highlights
+
+        wave = dialog.findChild(Switching)
+        wave.signal.setCurrentText("AH → AL (W)")
+        wave.peak.click()
+        assert abs(wave.rows[wave.slider.value()][1]["AH → AL (W)"]) > 0
+        assert "AH → sink (W)" in wave.keys and "sink → ambient (W)" in wave.keys
+        assert traces.rows[-1][1]["Shared sink (°C)"] > 25
+        assert traces.rows[-1][1]["Stored bridge heat (J)"] > 0
+        assert any("Shared heat sink" in line for line in highlights(r))
+        assert "sink_C" in r["scenario"]["refinement"]["samples"][-1]
     elif name == "electrothermal-bridge":
         from src.desktop.timeline import Switching
         from src.desktop.scenario import highlights

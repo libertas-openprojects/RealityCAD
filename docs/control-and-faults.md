@@ -161,13 +161,54 @@ Under `mechanism.inductive.bridge`, the two options can be used independently.
 The separate `bridge_heat` node receives total losses including gate
 resistors and snubbers. Its temperature does not change the junctions'
 ambient boundary. Do not add its temperature rise to the reported junction
-temperatures. The model omits thermal coupling between devices and keeps
-the diode parameters and transconductance fixed.
+temperatures. The diode parameters and transconductance stay fixed. For
+thermal coupling between devices, use the shared heat sink below.
 
 Use **Time-step comparison** to inspect the effect of halving the motion
 step. Reduce `max_step_s` separately to check electrical sampling. The
 [regression tests](../tests/test_scenario.py) check charge continuity,
 thermal response, motor feedback and limit violations.
+
+## Shared heat sink
+
+Open [slide.step](examples/slide.step) with [shared-sink.json](examples/shared-sink.json)
+or choose **Shared heat sink** in the scenario editor. The example uses
+synthetic inputs. The switches share a common sink and each high-side
+device has an additional heat path to its low-side partner.
+
+- In **Switching**, select **AH → AL (W)** and move through a switching
+  cycle. Negative power means AL is heating AH. Check **AH → sink (W)**
+  for heat through the mount and **sink → ambient (W)** for cooling.
+- **Summary** reports the peak sink temperature, heat remaining in the
+  junctions and sink, and heat released to the surroundings.
+- Use **Time-step comparison** to compare sink temperature and stored
+  heat at matching times. Device temperatures affect resistance and
+  threshold at the next motion step. Check electrical sampling separately
+  by reducing the bridge's `max_step_s`.
+
+To adapt the example, edit `mechanism.inductive.bridge.junctions`.
+
+| Input | Meaning with a shared sink |
+| --- | --- |
+| `thermal_K_W` | Resistance from each junction to the sink, including the mounting interface |
+| `shared_sink.thermal_K_W` | Resistance from the common sink to ambient |
+| `shared_sink.capacity_J_K` | Heat capacity of the common sink |
+| `shared_sink.links` | Optional direct paths between distinct switches. Each uses `from`, `to` and `thermal_K_W`. Specify each pair once. |
+| `shared_sink.include_auxiliary` | Set to true if the sink also absorbs the snubber and gate resistor losses. Defaults to false. |
+| `shared_sink.limit_C` | Optional sink temperature limit, separate from the junction limit |
+| `shared_sink.energy_tolerance_J` | Maximum mismatch per interval between heat input, change in stored heat and heat released to ambient |
+
+Use data for the actual mounting and cooling arrangement. A junction-to-ambient
+rating already includes cooling beyond the junction. Using it for the first
+path can count part of the cooling resistance twice. See [Infineon's example
+of package and mounting heat paths](https://www.infineon.com/assets/row/public/documents/24/42/infineon-coolgan-how-to-use-gan-synchronous-rectifier-sr-for-higher-power-applicationnotes-en.pdf#page=5).
+
+The [thermal model](../src/sim/bridge_cooling.py) starts at ambient and
+solves all temperatures together using the electrical samples. It treats
+each junction and the sink as uniform in temperature. It cannot resolve
+hot spots within a device, airflow or contact quality from STEP geometry.
+The optional `bridge_heat` study remains an independent estimate. Removing
+`shared_sink` restores independent cooling to ambient.
 
 ## Test a switching device
 

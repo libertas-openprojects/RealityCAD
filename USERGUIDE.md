@@ -181,6 +181,12 @@ to see how switching heats each transistor. In **Switching**, compare
 [bridge guide](docs/control-and-faults.md#electrothermal-bridge) explains
 how those temperatures affect the motor.
 
+Load [shared-sink.json](docs/examples/shared-sink.json) to see how the
+switches heat each other. In **Switching**, choose **AH → AL (W)**.
+A positive value means heat moves from AH to AL. A negative value means
+the flow has reversed. Compare **Shared sink** with each junction temperature
+to [check the cooling model](docs/control-and-faults.md#shared-heat-sink).
+
 To inspect a single transistor, open [double-pulse.json](docs/examples/double-pulse.json).
 In **Device pulses**, select **Freewheel current (A)** and click **Peak magnitude**.
 The negative spike shows current reversing as the transistor turns on again.

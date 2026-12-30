@@ -96,6 +96,11 @@ def channels(scenario):
                                 "previous_gate_loss_W": "Mean gate resistor loss (W)",
                                 "gate_residual_J": "Gate energy residual (J)",
                                 "hottest_junction_C": "Hottest junction (°C)",
+                                "sink_C": "Shared sink (°C)",
+                                "thermal_stored_J": "Stored bridge heat (J)",
+                                "thermal_residual_J": "Thermal energy residual (J)",
+                                "previous_thermal_input_J": "Heat input, previous interval (J)",
+                                "previous_rejected_J": "Heat to ambient, previous interval (J)",
                                 "previous_terminal_V": "Mean terminal voltage (V)",
                                 "previous_bus_W": "Mean bus power (W)",
                                 "previous_driver_loss_W": "Mean bridge loss (W)",
@@ -278,6 +283,13 @@ class Switching(PeakTracePanel):
             winding_A="Winding current (A)",
             loss_W="Bridge loss (W)",
         )
+        first_sample = mechanism["switching_history"][0]
+        if "sink_C" in first_sample:
+            labels["sink_C"] = "Shared sink (°C)"
+            for key in first_sample:
+                if "_to_" in key and key.endswith("_W"):
+                    origin, destination = key[:-2].split("_to_")
+                    labels[key] = f"{origin} → {destination} (W)"
         for name in ("AH", "AL", "BH", "BL"):
             labels[name + "_Vgs"] = name + " gate-source (V)"
             labels[name + "_Vds_abs"] = name + " |drain-source| (V)"

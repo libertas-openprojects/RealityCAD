@@ -154,6 +154,7 @@ class ScenarioEditor(QDialog):
                 "Eddy-current sleeve",
                 "MOSFET bridge",
                 "Electrothermal bridge",
+                "Shared heat sink",
                 "Hysteretic core",
                 "Nonlinear core drive",
                 "Double pulse",
@@ -689,6 +690,7 @@ class ScenarioEditor(QDialog):
             "Nonlinear core drive",
             "MOSFET bridge",
             "Electrothermal bridge",
+            "Shared heat sink",
             "Shorted ring",
             "Eddy-current sleeve",
             "Air-core drive",
@@ -728,6 +730,7 @@ class ScenarioEditor(QDialog):
                     "Eddy-current sleeve",
                     "MOSFET bridge",
                     "Electrothermal bridge",
+                    "Shared heat sink",
                     "Nonlinear core drive",
                 )
                 if encoder or spatial or kind == "Bearing tolerance sweep":
@@ -750,6 +753,7 @@ class ScenarioEditor(QDialog):
                         "Nonlinear core drive": "core-drive.json",
                         "MOSFET bridge": "bridge.json",
                         "Electrothermal bridge": "electrothermal-bridge.json",
+                        "Shared heat sink": "shared-sink.json",
                         "Shorted ring": "shorted-ring.json",
                         "Eddy-current sleeve": "eddy-sleeve.json",
                         "Air-core drive": "field-drive.json",
@@ -792,6 +796,11 @@ class ScenarioEditor(QDialog):
                     if kind == "Nonlinear core drive":
                         self.error.setText(
                             "Assign density. Check the fixed core, B–H data, air inductance and coil geometry."
+                        )
+                        return
+                    if kind == "Shared heat sink":
+                        self.error.setText(
+                            "Assign density. Check junction-to-sink and sink-to-ambient resistances, heat capacities, links and drive data."
                         )
                         return
                     if kind == "Electrothermal bridge":
@@ -1378,6 +1387,15 @@ def highlights(record):
                     )
                 )
                 yield f"Hottest junction · {device} reached {temperature:.6g} °C at {time:.6g} s"
+            if trace and "sink_C" in trace[0]:
+                peak = max(trace, key=lambda row: row["sink_C"])
+                yield f"Shared heat sink · peak {peak['sink_C']:.6g} °C at {peak['time_s']:.6g} s"
+                rows = motion["history"]
+                rejected = sum(
+                    row["electrical"].get("previous_rejected_J", 0.0) for row in rows
+                )
+                stored = rows[-1]["electrical"]["thermal_stored_J"]
+                yield f"Bridge heat · {stored:.6g} J stored in junctions and sink · {rejected:.6g} J released to ambient"
             if "minimum_clearance_um" in motion:
                 yield (
                     f"Minimum bearing clearance · {motion['minimum_clearance_um']:.6g} µm "
@@ -1746,6 +1764,8 @@ class ScenarioResults(QDialog):
             for key, title in (
                 ("winding_C", "Winding (°C)"),
                 ("hottest_junction_C", "Hottest junction (°C)"),
+                ("sink_C", "Shared sink (°C)"),
+                ("thermal_stored_J", "Stored heat (J)"),
                 ("gate_stored_J", "Stored gate energy (J)"),
                 ("bearing_C", "Bearing (°C)"),
                 ("clearance_um", "Clearance (µm)"),
