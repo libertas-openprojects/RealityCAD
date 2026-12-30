@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from .bridge_state import GateCharge, Junctions
 from .study import check_keys, number
 from .evidence import label
 
@@ -19,7 +20,7 @@ class Bridge:
         check_keys(
             spec,
             "source gate_V threshold_V beta_A_V2 junction_A drain_ohm source_ohm snubber_ohm snubber_F energy_tolerance_J rise_s fall_s dead_s max_step_s",
-            "max_vds_V max_bus_A",
+            "max_vds_V max_bus_A gate_charge junctions",
         )
         label(spec["source"])
         self.job, self.dt = job, dt
@@ -29,17 +30,24 @@ class Bridge:
         if not self.bus:
             raise ValueError("Bridge requires a nonzero fixed supply")
         self.vg = number(spec["gate_V"], positive=True)
-        vt = number(spec["threshold_V"], positive=True)
-        beta = number(spec["beta_A_V2"], positive=True)
-        junction = number(spec["junction_A"], positive=True)
+        self.vt = number(spec["threshold_V"], positive=True)
+        self.beta = number(spec["beta_A_V2"], positive=True)
+        self.junction = number(spec["junction_A"], positive=True)
         self.capacitance = number(spec["snubber_F"], positive=True)
         self.tolerance = number(spec["energy_tolerance_J"], positive=True)
         self.esr = number(spec["snubber_ohm"], positive=True)
         self.initial = dict(a=self.bus / 2, b=self.bus / 2)
         self.rd = number(spec["drain_ohm"], positive=True)
-        rs = number(spec["source_ohm"], positive=True)
-        self.model = (
-            f".model channel VDMOS (nchan vto={vt} kp={beta} is={junction} rs={rs})"
+        self.rs = number(spec["source_ohm"], positive=True)
+        self.charge = (
+            GateCharge(job, spec["gate_charge"], self.devices)
+            if "gate_charge" in spec
+            else None
+        )
+        self.thermal = (
+            Junctions(job, spec["junctions"], self.devices)
+            if "junctions" in spec
+            else None
         )
         self.rise = number(spec["rise_s"], positive=True)
         self.fall = number(spec["fall_s"], positive=True)
@@ -60,19 +68,49 @@ class Bridge:
             for k in ("max_vds_V", "max_bus_A")
             if k in spec
         }
+        if self.charge:
+            if self.max_step > self.charge.tau:
+                raise ValueError(
+                    "Bridge max_step_s must resolve the gate RC time constant"
+                )
+            self.limits.update(self.charge.limits)
+        if self.thermal and self.thermal.limit is not None:
+            self.limits["limit_C"] = self.thermal.limit
+            if self.thermal.ambient > self.thermal.limit:
+                job.findings.append(
+                    dict(
+                        check="bridge limit",
+                        device="all",
+                        time_s=0.0,
+                        message=f"Initial junction temperature {self.thermal.ambient:g} °C above {self.thermal.limit:g} °C",
+                    )
+                )
         self.previous = set()
         self.history = []
-        self.summary = {}
+        self.summary = self.state()
+        if not self.charge:
+            job.gate["limits"].append("Ideal gate voltage sources without gate charge.")
+        if not self.thermal:
+            job.gate["limits"].append("No semiconductor temperature feedback.")
         job.gate["limits"].append(
             "Four identical ngspice VDMOS devices with body "
-            "diodes. Each output capacitor starts at half the bus voltage. Prescribed gate-source ramps. PWM off selects both low sides. Shutdown disables "
-            "all gates but leaves the ideal bidirectional bus connected. No DC link impedance, gate charge, "
-            "reverse recovery, parasitic wiring, avalanche or temperature feedback. Command voltage differs "
+            "diodes. Each output capacitor starts at half the bus voltage. Prescribed driver ramps. PWM off selects both low sides. Shutdown commands off for "
+            "all gates but leaves the ideal bidirectional bus connected. No DC link impedance, "
+            "reverse recovery, parasitic wiring or avalanche. Command voltage differs "
             "from terminal voltage. Peaks cover ngspice samples only. First sample held back to interval "
             "start for power integration. Energy residual compares terminal work with both bus-side "
             "and winding-side energy over each interval, excluding mechanical integration error. "
             "No electrical step convergence claim."
         )
+
+    def state(self):
+        state = {}
+        if self.charge:
+            state["gate_stored_J"] = self.charge.energy()
+        if self.thermal:
+            state["junction_C"] = self.thermal.temperature.copy()
+            state["hottest_junction_C"] = max(self.thermal.temperature.values())
+        return state
 
     def command(self, voltage, enabled):
         if voltage and abs(voltage) != self.bus:
@@ -103,7 +141,6 @@ class Bridge:
         lines.extend(
             [
                 f"Vsupply bus 0 {self.bus}",
-                self.model,
                 ".options method=trap bypass=0 itl4=100 trtol=1 chgtol=1e-18 reltol=1e-7 abstol=1e-12 vntol=1e-9",
             ]
         )
@@ -113,11 +150,20 @@ class Bridge:
             signals["c" + node + "_V"] = f"v(c{node})"
             lines.append(f"C{node} c{node} 0 {self.capacitance} IC={value}")
         for name, (drain, source) in self.devices.items():
-            lines.append(f"V{name} g{name} {source} {self.gate(name)}")
+            if self.charge:
+                self.charge.connect(lines, signals, name, source, self.gate(name), self)
+            else:
+                lines.append(f"V{name} g{name} {source} {self.gate(name)}")
+            vt, rd, rs = self.vt, self.rd, self.rs
+            if self.thermal:
+                vt, rd, rs = self.thermal.parameters(name, vt, rd, rs)
+            lines.append(
+                f".model channel{name} VDMOS (nchan vto={vt} kp={self.beta} is={self.junction} rs={rs})"
+            )
             lines.append(f"Vsense{name} {drain} r{name} 0")
-            lines.append(f"R{name} r{name} d{name} {self.rd}")
-            lines.append(f"M{name} d{name} g{name} {source} channel")
+            lines.append(f"R{name} r{name} d{name} {rd}")
             signals[name + "_A"] = f"i(vsense{name})"
+            lines.append(f"M{name} d{name} g{name} {source} channel{name}")
             signals[name + "_V"] = f"v(g{name})"
         self.previous = self.next
 
@@ -131,14 +177,35 @@ class Bridge:
         terminal = np.subtract(raw["a_V"], raw["b_V"])
         power = self.bus * bus
         loss = np.zeros_like(t)
-        vds = {}
+        gate_before = self.charge.energy() if self.charge else 0.0
+        gate_power = np.zeros_like(t)
+        gate_loss = np.zeros_like(t)
+        vds, gate_current, gate_voltage, temperatures, extra = {}, {}, {}, {}, {}
+
         for name, (d, s) in self.devices.items():
             drop = np.subtract(
                 raw[d + "_V"] if d != "bus" else self.bus,
                 raw[s + "_V"] if s != "0" else 0,
             )
             vds[name] = np.abs(drop)
-            loss += drop * raw[name + "_A"]
+            dissipated = drop * raw[name + "_A"]
+            loss += dissipated
+            if self.thermal:
+                temperatures[name] = self.thermal.observe(name, t, dissipated)
+                extra[name + "_junction_C"] = temperatures[name]
+                extra[name + "_device_W"] = dissipated
+            if self.charge:
+                source = np.asarray(raw[s + "_V"]) if s != "0" else 0.0
+                command, current = self.charge.observe(name, raw, source)
+                gate_power += command * current
+                gate_loss += self.charge.resistance * current**2
+                gate_current[name] = abs(current)
+                gate_voltage[name] = np.abs(np.asarray(raw[name + "_V"]) - source)
+                extra[name + "_charge_C"] = self.charge.capacitance * (
+                    np.asarray(raw[name + "_V"]) - source
+                )
+                extra[name + "_gate_A"] = current
+                extra[name + "_command_V"] = command
         before = self.capacitor_energy()
         for node in self.initial:
             loss += (
@@ -155,7 +222,7 @@ class Bridge:
                 bus_A=float(bus[i]),
                 terminal_V=float(terminal[i]),
                 winding_A=raw["current_A"][i],
-                loss_W=float(loss[i]),
+                loss_W=float(loss[i] + gate_loss[i]),
             )
             for name, (_, source) in self.devices.items():
                 row[name + "_Vgs"] = raw[name + "_V"][i] - (
@@ -163,8 +230,15 @@ class Bridge:
                 )
                 row[name + "_A"] = raw[name + "_A"][i]
                 row[name + "_Vds_abs"] = float(vds[name][i])
+            row.update({key: float(values[i]) for key, values in extra.items()})
             self.history.append(row)
-        for key, signals in [("max_bus_A", {"bus": np.abs(bus)}), ("max_vds_V", vds)]:
+        for key, signals in [
+            ("max_bus_A", {"bus": np.abs(bus)}),
+            ("max_vds_V", vds),
+            ("max_abs_vgs_V", gate_voltage),
+            ("max_gate_A", gate_current),
+            ("limit_C", temperatures),
+        ]:
             if key not in self.limits:
                 continue
             for name, values in signals.items():
@@ -183,7 +257,17 @@ class Bridge:
         # spurious loss of inductor current during diode commutation.
         terminal_J = average(terminal * raw["current_A"]) * self.dt
         bridge_J = average(power - loss) * self.dt - (self.capacitor_energy() - before)
-        residual = number(max(abs(terminal_J - bridge_J), abs(terminal_J - winding_J)))
+        gate_error = 0.0
+        if self.charge:
+            gate_error = average(gate_power - gate_loss) * self.dt - (
+                self.charge.energy() - gate_before
+            )
+        loss += gate_loss
+        residual = number(
+            max(
+                abs(terminal_J - bridge_J), abs(terminal_J - winding_J), abs(gate_error)
+            )
+        )
         if residual > self.tolerance:
             self.job.findings.append(
                 dict(
@@ -195,6 +279,7 @@ class Bridge:
                 )
             )
         self.summary = dict(
+            **self.state(),
             energy_residual_J=residual,
             snubber_stored_J=self.capacitor_energy(),
             previous_terminal_V=average(terminal),
@@ -202,4 +287,10 @@ class Bridge:
             previous_peak_bus_A=float(abs(bus).max()),
             previous_peak_vds_V=float(max(v.max() for v in vds.values())),
         )
+        if self.charge:
+            self.summary.update(
+                gate_residual_J=abs(gate_error),
+                previous_gate_W=average(gate_power),
+                previous_gate_loss_W=average(gate_loss),
+            )
         return average(loss), loss.tolist()

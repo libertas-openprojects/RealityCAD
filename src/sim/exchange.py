@@ -376,6 +376,8 @@ def refine(job, base):
             "ring_previous_loss_W",
             "ring_induced_V",
             "snubber_stored_J",
+            "gate_stored_J",
+            "hottest_junction_C",
             "differential_H",
             "external_linkage_Wb",
             "flux_residual_Wb",

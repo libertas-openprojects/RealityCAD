@@ -436,7 +436,11 @@ def mechanism(job, spec):
         "shorted winding" if feedback and feedback.drive else "zero actuator input"
     )
     if feedback and feedback.drive and feedback.drive.bridge:
-        shutdown = "gates disabled, bus connected"
+        shutdown = (
+            "gate commands off, capacitors discharging, bus connected"
+            if feedback.drive.bridge.charge
+            else "gates disabled, bus connected"
+        )
     if loss < steps:
         affected = list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])]))
         events.append(

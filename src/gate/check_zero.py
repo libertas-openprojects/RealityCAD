@@ -75,6 +75,13 @@ def check_zero(design, policy, scenario=None):
             ):
                 verdict = "FAIL"
                 reasons.append("SELV supply disagrees with declared voltage")
+    bridge = scenario.get("mechanism", {}).get("inductive", {}).get("bridge")
+    if (
+        bridge is not None
+        and abs(number(bridge["gate_V"])) > policy["maxima"]["selv_V_dc"]
+    ):
+        verdict = "FAIL"
+        reasons.append(f"Bridge gate supply exceeds SELV limit per {policy['source']}")
     for name, node in scenario.get("heat", {}).get("nodes", {}).items():
         if (
             node.get("touchable", True)

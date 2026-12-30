@@ -4199,3 +4199,133 @@ def test_sleeve_bridge_and_limit(study):
     assert r["gate"]["verdict"] == "ERROR" and "Non-passive" in str(
         r["gate"]["failures"]
     )
+
+
+def electrothermal_inputs():
+    spec = bridge_inputs()
+    spec["mechanism"]["refine"] = False
+    bridge = spec["mechanism"]["inductive"]["bridge"]
+    bridge.update(
+        gate_charge=dict(
+            source="Synthetic effective input capacitance",
+            gate_ohm=50,
+            input_F=2e-9,
+        ),
+        junctions=dict(
+            source="Synthetic linear device coefficients",
+            ambient_C=25,
+            reference_C=25,
+            thermal_K_W=50,
+            capacity_J_K=1e-5,
+            resistance_per_K=0.004,
+            threshold_V_K=-0.002,
+            min_C=-20,
+            max_C=125,
+        ),
+        max_step_s=5e-8,
+    )
+    return spec
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_electrothermal_bridge(study):
+    pytest.importorskip("mujoco")
+    spec = electrothermal_inputs()
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["mechanism"]
+    trace = out["switching_history"]
+    assert max(row["AH_gate_A"] for row in trace) > 0
+    assert min(row["AH_gate_A"] for row in trace) < 0
+    assert max(row["AH_junction_C"] for row in trace) > 25
+    bridge = spec["mechanism"]["inductive"]["bridge"]
+    rows = [row["electrical"] for row in out["history"]]
+    assert rows[-1]["previous_gate_W"] < 0
+    assert rows[1]["gate_stored_J"] == pytest.approx(
+        bridge["gate_charge"]["input_F"] * bridge["gate_V"] ** 2
+    )
+    assert rows[-1]["gate_stored_J"] < rows[1]["gate_stored_J"]
+    assert rows[-1]["junction_C"]["AH"] != rows[-1]["junction_C"]["BH"]
+    for a, b in zip(rows, rows[1:]):
+        change = b["gate_stored_J"] - a["gate_stored_J"]
+        supplied = (b["previous_gate_W"] - b["previous_gate_loss_W"]) * spec[
+            "mechanism"
+        ]["dt_s"]
+        assert abs(supplied - change) == pytest.approx(b["gate_residual_J"], abs=1e-18)
+        assert b["energy_residual_J"] <= bridge["energy_tolerance_J"]
+    del bridge["junctions"]
+    fixed = study(**spec)
+    assert fixed["gate"]["verdict"] == "REVIEW_REQUIRED", fixed["gate"]["failures"]
+    cold = fixed["scenario"]["studies"]["mechanism"]["history"]
+    assert cold[1]["electrical"]["current_A"] == pytest.approx(rows[1]["current_A"])
+    assert cold[4]["electrical"]["current_A"] != pytest.approx(rows[4]["current_A"])
+
+
+def test_junction_rc_response():
+    import numpy as np
+    from src.sim.bridge_state import junction_trace
+
+    t = np.array([0.0, 1e-10, 0.02, 0.1, 3.0])
+    # C=2, R=0.5 -> unit time constant. Linear heating from zero.
+    ramp = junction_trace(t, 2 * t, 20.0, 20.0, 0.5, 2.0)
+    assert ramp == pytest.approx(20 + t - 1 + np.exp(-t), abs=1e-12)
+    cooling = junction_trace(t, np.zeros_like(t), 25.0, 20.0, 0.5, 2.0)
+    assert cooling == pytest.approx(20 + 5 * np.exp(-t), abs=1e-12)
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_bridge_charge_continuity_and_limits(study):
+    from math import exp, expm1
+
+    pytest.importorskip("mujoco")
+    spec = electrothermal_inputs()
+    mech = spec["mechanism"]
+    bridge = mech["inductive"]["bridge"]
+    gate = bridge["gate_charge"]
+    mech["steps"] = 2
+    del mech["power_loss_step"]
+    gate.update(input_F=2e-6, max_gate_A=0.01, max_abs_vgs_V=2)
+    bridge["junctions"]["limit_C"] = 25.001
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    hits = [f for f in r["findings"] if f["check"] == "bridge limit"]
+    for key in ("max_gate_A", "max_abs_vgs_V", "limit_C"):
+        assert any(key in f["message"] and f["device"] == "AH" for f in hits)
+    out = r["scenario"]["studies"]["mechanism"]
+    tau = gate["gate_ohm"] * gate["input_F"]
+    # Independent end-of-ramp solution followed by exponential settling.
+    duration = bridge["rise_s"]
+    fraction = -expm1(-duration / tau) * tau / duration
+    remaining = 2 * mech["dt_s"] - duration - bridge["fall_s"] - bridge["dead_s"]
+    expected = bridge["gate_V"] * (1 - fraction * exp(-remaining / tau))
+    assert out["switching_history"][-1]["AH_Vgs"] == pytest.approx(expected)
+    assert len(out["history"]) == 3
+
+
+def test_bridge_gate_supply_veto(study):
+    spec = electrothermal_inputs()
+    spec["mechanism"]["inductive"]["bridge"]["gate_V"] = 100
+    gate = study(**spec)["gate"]
+    assert gate["verdict"] == "FAIL" and gate["checks_run"] == ["check_zero"]
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_bridge_model_range_and_resolution(study):
+    pytest.importorskip("mujoco")
+    spec = electrothermal_inputs()
+    bridge = spec["mechanism"]["inductive"]["bridge"]
+    bridge["max_step_s"] = 2e-7
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "ERROR" and "gate RC" in str(r["gate"]["failures"])
+    del bridge["gate_charge"]
+    bridge["junctions"]["max_C"] = 25.01
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "ERROR" and "outside sourced" in str(
+        r["gate"]["failures"]
+    )
