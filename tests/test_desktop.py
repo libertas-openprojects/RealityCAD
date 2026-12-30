@@ -1,4 +1,5 @@
 """Install requirements-desktop.txt for native GUI coverage."""
+
 import os
 
 import numpy as np
@@ -13,18 +14,21 @@ from src.desktop.view import raster
 @pytest.fixture(autouse=True)
 def isolated_shortcuts(tmp_path, monkeypatch):
     from src.desktop import shortcuts
-    monkeypatch.setattr(shortcuts, "preferences_path", lambda: tmp_path / "shortcuts.json")
+
+    monkeypatch.setattr(
+        shortcuts, "preferences_path", lambda: tmp_path / "shortcuts.json"
+    )
 
 
 @pytest.mark.parametrize("order", [[0, 1], [1, 0]])
 def test_nearest_part_picked_regardless_of_draw_order(order):
-    triangle = np.array([[0., 0., 0.], [6., 0., 0.], [0., 6., 0.]])
-    points = np.vstack([triangle, triangle + [0., 0., 2.]])
+    triangle = np.array([[0.0, 0.0, 0.0], [6.0, 0.0, 0.0], [0.0, 6.0, 0.0]])
+    points = np.vstack([triangle, triangle + [0.0, 0.0, 2.0]])
     faces = np.array([[0, 1, 2], [5, 4, 3]])
     colors = np.array([[255, 0, 0], [0, 255, 0]])
     pixels, pick = raster(points, faces[order], np.array(order), colors, 8, 8, True)
     assert pick[1, 1] == 1
-    assert pixels[1, 1] & 0x00ff00
+    assert pixels[1, 1] & 0x00FF00
     assert pick[7, 7] == -1
     assert pixels[7, 7] == 0
 
@@ -67,7 +71,7 @@ def test_desktop_workflow(tmp_path, monkeypatch):
     assert "Isolate ll_chamber + rie_vessel" in window.report.toPlainText()
     window.report.anchorClicked.emit(QUrl("0"))
     assert {view.parts[i]["id"] for i in view.visible} == {"ll_chamber", "rie_vessel"}
-    out = tmp_path/"report.json"
+    out = tmp_path / "report.json"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(out), ""))
     window.save.click()
     record = json.loads(out.read_text())
@@ -84,7 +88,9 @@ def test_workspace_shared_geometry_and_projection():
     app = QApplication.instance() or QApplication([])
     workspace = Workspace()
     workspace.resize(960, 600)
-    workspace.load([dict(id="test", xyz=[0, 0, 0, 10, 0, 0, 0, 10, 0], indices=[0, 1, 2])])
+    workspace.load(
+        [dict(id="test", xyz=[0, 0, 0, 10, 0, 0, 0, 10, 0], indices=[0, 1, 2])]
+    )
     workspace.show()
     app.processEvents()
     top = workspace.views["Top"]
@@ -159,7 +165,7 @@ def test_finder_mouse_measurement(tmp_path):
     from src.cad.kernel import save_step
 
     app = QApplication.instance() or QApplication([])
-    path = tmp_path/"cylinder.step"
+    path = tmp_path / "cylinder.step"
     save_step(Cylinder(5, 10), path)
     window = Window()
     window.show()
@@ -319,7 +325,7 @@ def test_motion_playback(tmp_path, monkeypatch):
 
     app = QApplication.instance() or QApplication([])
     path = tmp_path / "linear.step"
-    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0) * Box(2, 2, 2)]), path)
     window = Window()
     window.show()
 
@@ -357,8 +363,9 @@ def test_motion_playback(tmp_path, monkeypatch):
     assert panel.slider.value() == 3
     panel.next.click()
     for view in window.space.views.values():
-        np.testing.assert_allclose(view.posed_points()[view.slices[0]],
-                                   view.points[view.slices[0]] + [4, 0, 0])
+        np.testing.assert_allclose(
+            view.posed_points()[view.slices[0]], view.points[view.slices[0]] + [4, 0, 0]
+        )
         assert view.motion[2] == [1]
     panel.isolate.click()
     assert window.view.visible == [0, 1]
@@ -394,14 +401,14 @@ def test_program_editor_drag_validation_and_files(tmp_path, monkeypatch):
     tracks = dlg.tracks
     center = tracks.clips[0].center()
     QTest.mousePress(tracks, Qt.LeftButton, pos=center)
-    QTest.mouseMove(tracks, center+QPoint(40, 0))
-    QTest.mouseRelease(tracks, Qt.LeftButton, pos=center+QPoint(40, 0))
+    QTest.mouseMove(tracks, center + QPoint(40, 0))
+    QTest.mouseRelease(tracks, Qt.LeftButton, pos=center + QPoint(40, 0))
     assert dlg.moves()[0].start_s > 0
     app.processEvents()
-    edge = tracks.clips[0].topRight()+QPoint(-2, 10)
+    edge = tracks.clips[0].topRight() + QPoint(-2, 10)
     QTest.mousePress(tracks, Qt.LeftButton, pos=edge)
-    QTest.mouseMove(tracks, edge-QPoint(40, 0))
-    QTest.mouseRelease(tracks, Qt.LeftButton, pos=edge-QPoint(40, 0))
+    QTest.mouseMove(tracks, edge - QPoint(40, 0))
+    QTest.mouseRelease(tracks, Qt.LeftButton, pos=edge - QPoint(40, 0))
     assert dlg.moves()[0].duration_s < 2
     dlg.append_move()
     dlg.table.cellWidget(1, 4).setValue(0)
@@ -437,7 +444,7 @@ def test_program_menu_to_playback(tmp_path):
 
     app = QApplication.instance() or QApplication([])
     path = tmp_path / "rig.step"
-    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0) * Box(2, 2, 2)]), path)
     w = Window()
     w.show()
 
@@ -453,8 +460,12 @@ def test_program_menu_to_playback(tmp_path):
 
     def configure():
         dialog = app.activeModalWidget()
-        dialog.populate([Move("solid_1", "Y", 1, 0, 2, 2),
-                         Move("solid_2", "Z", 180, 0, 2, 2, "Rotate", (2, 0, 0))])
+        dialog.populate(
+            [
+                Move("solid_1", "Y", 1, 0, 2, 2),
+                Move("solid_2", "Z", 180, 0, 2, 2, "Rotate", (2, 0, 0)),
+            ]
+        )
         dialog.apply.click()
 
     QTimer.singleShot(0, configure)
@@ -472,9 +483,11 @@ def test_program_menu_to_playback(tmp_path):
     assert p.position.text() == "1 s"
     for view in w.space.views.values():
         points = view.posed_points()
-        for index, expected in enumerate(([0, .5, 0], [2, 2, 0])):
+        for index, expected in enumerate(([0, 0.5, 0], [2, 2, 0])):
             verts = points[view.slices[index]]
-            np.testing.assert_allclose((verts.max(0)+verts.min(0))/2, expected, atol=1e-10)
+            np.testing.assert_allclose(
+                (verts.max(0) + verts.min(0)) / 2, expected, atol=1e-10
+            )
     p.jump.click()
     assert p.slider.value() == 2
     p.close_btn.click()
@@ -493,7 +506,7 @@ def test_scenario_desktop_combined_report_and_replay(tmp_path):
 
     app = QApplication.instance() or QApplication([])
     path = tmp_path / "study.step"
-    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0)*Box(2, 2, 2)]), path)
+    save_step(Compound(children=[Box(2, 2, 2), Pos(4, 0, 0) * Box(2, 2, 2)]), path)
     w = Window()
     w.show()
 
@@ -509,15 +522,19 @@ def test_scenario_desktop_combined_report_and_replay(tmp_path):
     w.motion.saved[w.digest] = Program([Move("solid_1", "X", 4, 0, 1, 4)])
     shown = []
     pose = w.motion.pose
+
     def track(state):
         if state is not None:
             shown.append(state[1]["index"])
         pose(state)
+
     w.motion.pose = track
 
     def configure():
         dialog = app.activeModalWidget()
-        for key, value in dict(name="Test", source="Synthetic example", density_kg_m3="1000").items():
+        for key, value in dict(
+            name="Test", source="Synthetic example", density_kg_m3="1000"
+        ).items():
             dialog.inputs[key].setText(value)
         dialog.assign()
         dialog.include()
@@ -528,11 +545,13 @@ def test_scenario_desktop_combined_report_and_replay(tmp_path):
     wait()
     assert w.badge.text() == "FAIL", w.report.toPlainText()
     assert "Simulation scenario" in w.report.toPlainText()
-    assert shown == [0,1,2,3]
-    assert w.live_hit == .75 and w.view.motion is None
-    assert len(w.output["record"]["results"]["frames"])==5
+    assert shown == [0, 1, 2, 3]
+    assert w.live_hit == 0.75 and w.view.motion is None
+    assert len(w.output["record"]["results"]["frames"]) == 5
     assert "Inspect the named pair" in w.details.toPlainText()
-    assert w.output["record"]["scenario"]["studies"]["materials"]["solid_1"]["mass_kg"] > 0
+    assert (
+        w.output["record"]["scenario"]["studies"]["materials"]["solid_1"]["mass_kg"] > 0
+    )
     QTimer.singleShot(0, lambda: app.activeModalWidget().accept())
     w.actions_by_id["scenarioResults"].trigger()
     assert w.motion.replaying
@@ -550,11 +569,18 @@ def test_field_points_and_deformation():
     from src.desktop.scenario import ScenarioResults, fields
 
     app = QApplication.instance() or QApplication([])
-    data = dict(xyz_mm=[[0, 0, 0], [1, 1, 1]], temperature_C=[10, 11],
-                displacement_mm=[[0, 0, 0], [.1, 0, 0]], element_peak_MPa=[1],
-                element_center_mm=[[0, 0, 0]])
-    record = dict(gate={"verdict": "REVIEW_REQUIRED"}, results={},
-                  scenario={"request": {}, "studies": {"part": data}})
+    data = dict(
+        xyz_mm=[[0, 0, 0], [1, 1, 1]],
+        temperature_C=[10, 11],
+        displacement_mm=[[0, 0, 0], [0.1, 0, 0]],
+        element_peak_MPa=[1],
+        element_center_mm=[[0, 0, 0]],
+    )
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario={"request": {}, "studies": {"part": data}},
+    )
     assert len(dict(fields(record))) == 3
     dialog = ScenarioResults(None, record)
     dialog.show()
@@ -573,10 +599,18 @@ def test_flow_timeline():
     from src.desktop.scenario import ScenarioResults, FieldView
 
     app = QApplication.instance() or QApplication([])
-    samples = [dict(time_s=i, velocity_m_s=[[i, 0, 0]]*8, pressure_m2_s2=[0]*8) for i in [1, 2]]
-    flow = dict(**samples[-1], min_mm=[0]*3, max_mm=[2]*3, history=samples, max_speed_m_s=2)
-    record = dict(gate={"verdict": "REVIEW_REQUIRED"}, results={},
-                  scenario={"request": {"flow": dict(cells=[2]*3)}, "studies": {"flow": flow}})
+    samples = [
+        dict(time_s=i, velocity_m_s=[[i, 0, 0]] * 8, pressure_m2_s2=[0] * 8)
+        for i in [1, 2]
+    ]
+    flow = dict(
+        **samples[-1], min_mm=[0] * 3, max_mm=[2] * 3, history=samples, max_speed_m_s=2
+    )
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario={"request": {"flow": dict(cells=[2] * 3)}, "studies": {"flow": flow}},
+    )
     dialog = ScenarioResults(None, record)
     dialog.show()
     app.processEvents()
@@ -594,18 +628,25 @@ def test_feedback_example(tmp_path):
     from src.gate.runner import run
     from src.provenance.manifest import validate
     from src.desktop.scenario import ScenarioResults, highlights
+
     pytest.importorskip("mujoco")
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional ngspice")
     app = QApplication.instance() or QApplication([])
-    manifest, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
-                         scenario="docs/examples/feedback.json")
+    manifest, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario="docs/examples/feedback.json",
+    )
     record = json.loads(manifest.read_text())
     validate(record)
     assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
     assert any("two time grids" in line for line in highlights(record))
     dialog = ScenarioResults(None, record)
-    assert "Time-step comparison" in [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
+    assert "Time-step comparison" in [
+        dialog.tabs.tabText(i) for i in range(dialog.tabs.count())
+    ]
     dialog.close()
 
 
@@ -613,14 +654,25 @@ def test_synchronized_channels():
     from PySide6.QtWidgets import QApplication
     from src.desktop.scenario import ScenarioResults, FieldView
     from src.desktop.timeline import Timeline
+
     app = QApplication.instance() or QApplication([])
-    sample = dict(time_s=.1, velocity_m_s=[[1,0,0]]*8, pressure_m2_s2=[0]*8)
-    flow = dict(**sample, min_mm=[0]*3, max_mm=[2]*3, history=[sample], max_speed_m_s=1)
-    heat = dict(units="°C", history=[dict(time_s=0, a=10), dict(time_s=.1, a=20)])
-    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
-        scenario=dict(request=dict(flow=dict(cells=[2]*3)), studies=dict(flow=flow, heat=heat),
-                      timeline=[dict(time_s=0, samples=dict(heat=0)),
-                                dict(time_s=.1, samples=dict(heat=1, flow=0))]))
+    sample = dict(time_s=0.1, velocity_m_s=[[1, 0, 0]] * 8, pressure_m2_s2=[0] * 8)
+    flow = dict(
+        **sample, min_mm=[0] * 3, max_mm=[2] * 3, history=[sample], max_speed_m_s=1
+    )
+    heat = dict(units="°C", history=[dict(time_s=0, a=10), dict(time_s=0.1, a=20)])
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario=dict(
+            request=dict(flow=dict(cells=[2] * 3)),
+            studies=dict(flow=flow, heat=heat),
+            timeline=[
+                dict(time_s=0, samples=dict(heat=0)),
+                dict(time_s=0.1, samples=dict(heat=1, flow=0)),
+            ],
+        ),
+    )
     dialog = ScenarioResults(None, record)
     traces = dialog.findChild(Timeline)
     plot = dialog.findChild(FieldView)
@@ -640,12 +692,21 @@ def test_synchronized_transient_heat():
     from PySide6.QtWidgets import QApplication
     from src.desktop.scenario import ScenarioResults, FieldView
     from src.desktop.timeline import Timeline
+
     app = QApplication.instance() or QApplication([])
-    history = [dict(time_s=i, temperature_C=[20+i, 21+i]) for i in range(2)]
-    result = dict(xyz_mm=[[0,0,0],[1,1,1]], temperature_C=[21,22], history=history)
-    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
-        scenario=dict(request={}, studies=dict(part=result),
-                      timeline=[dict(time_s=i, samples=dict(part=i)) for i in range(2)]))
+    history = [dict(time_s=i, temperature_C=[20 + i, 21 + i]) for i in range(2)]
+    result = dict(
+        xyz_mm=[[0, 0, 0], [1, 1, 1]], temperature_C=[21, 22], history=history
+    )
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario=dict(
+            request={},
+            studies=dict(part=result),
+            timeline=[dict(time_s=i, samples=dict(part=i)) for i in range(2)],
+        ),
+    )
     dialog = ScenarioResults(None, record)
     traces = dialog.findChild(Timeline)
     plot = dialog.findChild(FieldView)
@@ -658,49 +719,98 @@ def test_synchronized_transient_heat():
 def test_valve_and_damping_channels():
     from src.desktop.timeline import channels
     from src.desktop.scenario import highlights
-    motion = dict(history=[dict(q=[0], velocity=[1], drive=[1], contacts=[],
-                                joints={"slide": dict(damping_W=2)})])
-    vacuum = dict(history=[dict(time_s=0, tank=10)], units="Pa", valves_m3_s=[[.003]])
-    scenario = dict(studies=dict(mechanism=motion, vacuum=vacuum),
-                    timeline=[dict(time_s=0, samples=dict(mechanism=0, vacuum=0))])
+
+    motion = dict(
+        history=[
+            dict(
+                q=[0],
+                velocity=[1],
+                drive=[1],
+                contacts=[],
+                joints={"slide": dict(damping_W=2)},
+            )
+        ]
+    )
+    vacuum = dict(history=[dict(time_s=0, tank=10)], units="Pa", valves_m3_s=[[0.003]])
+    scenario = dict(
+        studies=dict(mechanism=motion, vacuum=vacuum),
+        timeline=[dict(time_s=0, samples=dict(mechanism=0, vacuum=0))],
+    )
     _, values = next(channels(scenario))
-    assert values["slide damping (W)"] == 2 and values["Valve 1 (m³/s)"] == .003
-    campaign = dict(baseline_case=0, cases=[], distribution=dict(mean=2, standard_deviation=1,
-        verdict_probability={"FAIL":.125}), minimal_failures=[dict(case=1, changes=[
-            dict(path=["vacuum", "nodes", "tank", "pump_off_step"], before=10, after=5)])])
-    lines = list(highlights(dict(gate={}, scenario=dict(studies=dict(campaign=campaign)))))
+    assert values["slide damping (W)"] == 2 and values["Valve 1 (m³/s)"] == 0.003
+    campaign = dict(
+        baseline_case=0,
+        cases=[],
+        distribution=dict(
+            mean=2, standard_deviation=1, verdict_probability={"FAIL": 0.125}
+        ),
+        minimal_failures=[
+            dict(
+                case=1,
+                changes=[
+                    dict(
+                        path=["vacuum", "nodes", "tank", "pump_off_step"],
+                        before=10,
+                        after=5,
+                    )
+                ],
+            )
+        ],
+    )
+    lines = list(
+        highlights(dict(gate={}, scenario=dict(studies=dict(campaign=campaign))))
+    )
     assert any("FAIL" in line and "12.500%" in line for line in lines)
-    assert any("vacuum.nodes.tank.pump_off_step" in line and "10 → 5" in line for line in lines)
+    assert any(
+        "vacuum.nodes.tank.pump_off_step" in line and "10 → 5" in line for line in lines
+    )
 
 
 def test_bearing_preset_and_refinement():
     from types import SimpleNamespace
     from PySide6.QtWidgets import QApplication, QWidget, QTableWidget
     from src.desktop.scenario import ScenarioEditor, ScenarioResults, highlights
+
     app = QApplication.instance() or QApplication([])
     owner = QWidget()
     owner.motion = SimpleNamespace(saved={})
     owner.scenarios, owner.digest, owner.compatible = {}, "test", False
-    owner.view = SimpleNamespace(parts=[{"id":"base"}, {"id":"axis"}], selected=1)
+    owner.view = SimpleNamespace(parts=[{"id": "base"}, {"id": "axis"}], selected=1)
     editor = ScenarioEditor(owner)
     editor.kind.setCurrentText("Bearing tolerance sweep")
     editor.insert()
     spec = editor.read()
     assert spec["mechanism"]["joints"][0]["part"] == "axis"
-    assert spec["interfaces"]["physical"]["feed"] == ["base","axis","electrical"]
-    assert spec["campaign"]["observe"] == ["mechanism","minimum_clearance_um"]
+    assert spec["interfaces"]["physical"]["feed"] == ["base", "axis", "electrical"]
+    assert spec["campaign"]["observe"] == ["mechanism", "minimum_clearance_um"]
     editor.close()
-    readings = dict(time_s=0, position=[0,0], current_A=[1,1], power_agrees=True,
-                    bearing_C=[20,20], clearance_um=[10,11])
-    motion = dict(counts=dict(frames=1, collisions=0, uncertain_intervals=0),
-                  minimum_clearance_um=10, minimum_clearance_time_s=0)
-    record = dict(gate=dict(verdict="REVIEW_REQUIRED"), results={}, scenario=dict(request={},
-                  studies=dict(mechanism=motion), refinement=dict(samples=[readings],position_unit="m")))
+    readings = dict(
+        time_s=0,
+        position=[0, 0],
+        current_A=[1, 1],
+        power_agrees=True,
+        bearing_C=[20, 20],
+        clearance_um=[10, 11],
+    )
+    motion = dict(
+        counts=dict(frames=1, collisions=0, uncertain_intervals=0),
+        minimum_clearance_um=10,
+        minimum_clearance_time_s=0,
+    )
+    record = dict(
+        gate=dict(verdict="REVIEW_REQUIRED"),
+        results={},
+        scenario=dict(
+            request={},
+            studies=dict(mechanism=motion),
+            refinement=dict(samples=[readings], position_unit="m"),
+        ),
+    )
     assert any("10 µm" in line for line in highlights(record))
     dialog = ScenarioResults(None, record)
     table = dialog.findChild(QTableWidget)
     assert table.horizontalHeaderItem(4).text() == "Clearance (µm)"
-    assert table.item(0,4).text() == "10 – 11"
+    assert table.item(0, 4).text() == "10 – 11"
     dialog.close()
 
 
@@ -710,12 +820,17 @@ def test_encoder_case_timeline(tmp_path):
     from PySide6.QtWidgets import QApplication
     from src.gate.runner import run
     from src.desktop.scenario import ScenarioResults, CaseTimeline
+
     pytest.importorskip("mujoco")
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional ngspice")
     app = QApplication.instance() or QApplication([])
-    path, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
-                     scenario="docs/examples/encoder.json")
+    path, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario="docs/examples/encoder.json",
+    )
     record = json.loads(path.read_text())
     dialog = ScenarioResults(None, record)
     tab = dialog.findChild(CaseTimeline)
@@ -733,11 +848,13 @@ def test_contact_and_exchange_presets(monkeypatch):
     from types import SimpleNamespace
     from PySide6.QtWidgets import QApplication, QWidget
     from src.desktop.scenario import ScenarioEditor
+
     app = QApplication.instance() or QApplication([])
     owner = QWidget()
     owner.motion = SimpleNamespace(saved={})
     owner.scenarios, owner.digest, owner.compatible = {}, "test", False
-    owner.view = SimpleNamespace(parts=[{"id":"base"}, {"id":"axis"}], selected=1)
+    owner.view = SimpleNamespace(parts=[{"id": "base"}, {"id": "axis"}], selected=1)
+
     def preset(name):
         editor = ScenarioEditor(owner)
         editor.kind.setCurrentText(name)
@@ -745,27 +862,38 @@ def test_contact_and_exchange_presets(monkeypatch):
         doc = editor.read()
         editor.close()
         return doc
+
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
-    assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {
+        "axis.effort": "fmi.Spring.force"
+    }
     assert "hysteresis" in preset("Hysteretic core")["transient"]["cores"][0]
     assert "freewheel" in preset("Double pulse")["transient"]["device_test"]
     assert "freewheel" not in preset("Inductive turn-off")["transient"]["device_test"]
     core_drive = preset("Nonlinear core drive")
-    assert core_drive["magnetic"]["core"]["part"]=="base"
-    assert core_drive["magnetic"]["target"]["part"]=="axis"
+    assert core_drive["magnetic"]["core"]["part"] == "base"
+    assert core_drive["magnetic"]["target"]["part"] == "axis"
     bridge = preset("MOSFET bridge")
     assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
-    assert bridge["magnetic"]["target"]["part"]=="axis"
+    assert bridge["magnetic"]["target"]["part"] == "axis"
     ring = preset("Shorted ring")
     assert ring["heat"]["nodes"]["base"]["ring_heat"]
-    assert ring["magnetic"]["target"]["part"]=="axis"
+    assert ring["magnetic"]["target"]["part"] == "axis"
     drive = preset("Air-core drive")
-    assert drive["magnetic"]["target"]["part"]==drive["mechanism"]["joints"][0]["part"]=="axis"
-    assert drive["interfaces"]["physical"]["feed"]==["base","axis","electrical"]
+    assert (
+        drive["magnetic"]["target"]["part"]
+        == drive["mechanism"]["joints"][0]["part"]
+        == "axis"
+    )
+    assert drive["interfaces"]["physical"]["feed"] == ["base", "axis", "electrical"]
     magnet = preset("Magnet and core")
-    assert magnet["magnetic"]["core"]["part"]=="base"
-    assert magnet["magnetic"]["target"]["part"]==magnet["mechanism"]["joints"][0]["part"]=="axis"
+    assert magnet["magnetic"]["core"]["part"] == "base"
+    assert (
+        magnet["magnetic"]["target"]["part"]
+        == magnet["mechanism"]["joints"][0]["part"]
+        == "axis"
+    )
     assert preset("Spatial core")["magnetic"]["core"]["part"] == "axis"
     assert preset("Plate separation")["fracture"]["separation"]["normal"] == "X"
     assert preset("Surface crack")["fracture"]["geometry"] == "surface"
@@ -774,21 +902,33 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Turbulent channel")["flow"]["turbulence"]["k_m2_s2"] > 0
     assert preset("Gas piston")["mechanism"]["piston"]["joint"] == "axis"
     assert preset("As-built fit")["fit"]["adjustments"]["axis"]
-    assert preset("PWM motor")["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
+    assert (
+        preset("PWM motor")["mechanism"]["signals"]["blocks"]["encoder"]["input"]
+        == "axis.position"
+    )
     assert preset("Flexible impact")["flex"]["striker"]["part"] == "base"
-    assert preset("Breakable bond")["mechanism"]["bonds"][0]["parts"] == ["axis","base"]
-    assert preset("Breakable link")["mechanism"]["links"][0]["parts"] == ["axis","base"]
+    assert preset("Breakable bond")["mechanism"]["bonds"][0]["parts"] == [
+        "axis",
+        "base",
+    ]
+    assert preset("Breakable link")["mechanism"]["links"][0]["parts"] == [
+        "axis",
+        "base",
+    ]
     assert len(preset("Argon reservoirs")["rarefied"]["reservoirs"]) == 2
     assert preset("Open argon")["rarefied"]["reservoir"]["face"] == "X+"
     assert preset("Sealed argon")["rarefied"]["part"] == "axis"
     assert len(preset("Sectioned core")["transient"]["cores"][0]["sections"]) == 2
-    assert preset("Saturable core")["transient"]["cores"][0]["bh"][0] == [0,0]
+    assert preset("Saturable core")["transient"]["cores"][0]["bh"][0] == [0, 0]
     assert preset("Calibration sweep")["campaign"]["calibration"]["validation"]
     from PySide6.QtWidgets import QFileDialog
+
     editor = ScenarioEditor(owner)
     editor.kind.setCurrentText("Calibration sweep")
     editor.insert()
-    monkeypatch.setattr(QFileDialog,"getOpenFileName",lambda *args: ("docs/examples/readings.csv",""))
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *args: ("docs/examples/readings.csv", "")
+    )
     editor.import_readings()
     assert "sha256" in editor.read()["campaign"]["calibration"]
     editor.close()
@@ -798,8 +938,19 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
 
 
-@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive","shorted-ring","bridge","core-drive"])
-def test_high_priority_fields(tmp_path,name):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "vibration",
+        "coil",
+        "magnet-slide",
+        "field-drive",
+        "shorted-ring",
+        "bridge",
+        "core-drive",
+    ],
+)
+def test_high_priority_fields(tmp_path, name):
     import json
     from pathlib import Path
     from PySide6.QtWidgets import QApplication
@@ -807,11 +958,12 @@ def test_high_priority_fields(tmp_path,name):
     from src.desktop.timeline import Timeline
     from src.gate.runner import run
     from src.provenance.manifest import validate
-    if name=="magnet-slide":
+
+    if name == "magnet-slide":
         pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
-    elif name in ("coil","field-drive","shorted-ring","bridge","core-drive"):
-        if name=="core-drive":
+    elif name in ("coil", "field-drive", "shorted-ring", "bridge", "core-drive"):
+        if name == "core-drive":
             pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
         pytest.importorskip("magpylib")
@@ -822,12 +974,16 @@ def test_high_priority_fields(tmp_path,name):
         if not Path("m2-assets/ccx/bin/CalculiX").exists():
             pytest.skip("Optional CalculiX")
     app = QApplication.instance() or QApplication([])
-    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
-                    scenario=f"docs/examples/{name}.json")
+    path, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario=f"docs/examples/{name}.json",
+    )
     r = json.loads(path.read_text())
     validate(r)
-    assert gate["verdict"] == "REVIEW_REQUIRED",gate["failures"]
-    dialog = ScenarioResults(None,r)
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    dialog = ScenarioResults(None, r)
     traces = dialog.findChild(Timeline)
     plot = dialog.findChild(FieldView)
     traces.slider.setValue(0)
@@ -835,43 +991,58 @@ def test_high_priority_fields(tmp_path,name):
         assert not np.any(plot.field[1])
         traces.slider.setValue(1)
         assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
-    elif name=="core-drive":
-        assert traces.rows[0][1]["Differential inductance (H)"]>.001
-        assert traces.rows[-1][1]["Induced voltage (V)"]>0
+    elif name == "core-drive":
+        assert traces.rows[0][1]["Differential inductance (H)"] > 0.001
+        assert traces.rows[-1][1]["Induced voltage (V)"] > 0
         traces.slider.setValue(3)
-        assert np.max(plot.field[1])==pytest.approx(traces.rows[3][1]["Coupled core peak (T)"])
-    elif name=="bridge":
+        assert np.max(plot.field[1]) == pytest.approx(
+            traces.rows[3][1]["Coupled core peak (T)"]
+        )
+    elif name == "bridge":
         from src.desktop.timeline import Switching
+
         wave = dialog.findChild(Switching)
-        assert wave.intervals.count()==7
+        assert wave.intervals.count() == 7
         wave.intervals.setCurrentIndex(6)
         wave.signal.setCurrentText("Bus current (A)")
         wave.peak.click()
-        values = [row["Bus current (A)"] for _,row in wave.rows]
-        assert min(values)<0<max(values)
-        assert abs(values[wave.slider.value()])==max(map(abs,values))
-        assert traces.rows[-1][1]["Mean bus power (W)"]<0
-        assert len(wave.rows)<len(wave.all_rows)
-    elif name=="shorted-ring":
-        assert traces.rows[1][1]["Ring current (A)"]<0
-        assert traces.rows[1][1]["Ring loss, previous interval (W)"]>0
-        assert r["scenario"]["studies"]["heat"]["history"][-1]["solid_2"]>20
+        values = [row["Bus current (A)"] for _, row in wave.rows]
+        assert min(values) < 0 < max(values)
+        assert abs(values[wave.slider.value()]) == max(map(abs, values))
+        assert traces.rows[-1][1]["Mean bus power (W)"] < 0
+        assert len(wave.rows) < len(wave.all_rows)
+    elif name == "shorted-ring":
+        assert traces.rows[1][1]["Ring current (A)"] < 0
+        assert traces.rows[1][1]["Ring loss, previous interval (W)"] > 0
+        assert r["scenario"]["studies"]["heat"]["history"][-1]["solid_2"] > 20
         traces.slider.setValue(1)
-        assert np.max(plot.field[1])==pytest.approx(traces.rows[1][1]["Coupled probe peak (T)"])
-    elif name=="field-drive":
-        assert traces.rows[0][1]["Induced voltage (V)"]==0
-        assert traces.rows[-1][1]["Induced voltage (V)"]>0
-        assert traces.rows[-1][1]["Converted power (W)"]!=0
+        assert np.max(plot.field[1]) == pytest.approx(
+            traces.rows[1][1]["Coupled probe peak (T)"]
+        )
+    elif name == "field-drive":
+        assert traces.rows[0][1]["Induced voltage (V)"] == 0
+        assert traces.rows[-1][1]["Induced voltage (V)"] > 0
+        assert traces.rows[-1][1]["Converted power (W)"] != 0
         traces.slider.setValue(6)
-        assert np.max(plot.field[1])==pytest.approx(traces.rows[6][1]["Coupled probe peak (T)"])
-    elif name=="magnet-slide":
+        assert np.max(plot.field[1]) == pytest.approx(
+            traces.rows[6][1]["Coupled probe peak (T)"]
+        )
+    elif name == "magnet-slide":
         assert traces.rows[0][1]["Coil 1 (A·turn)"] == 1
         assert traces.rows[-1][1]["Coil 1 (A·turn)"] == 0
-        assert np.max(plot.field[1]) == pytest.approx(traces.rows[0][1]["Coupled core peak (T)"])
+        assert np.max(plot.field[1]) == pytest.approx(
+            traces.rows[0][1]["Coupled core peak (T)"]
+        )
         traces.slider.setValue(8)
-        assert np.max(plot.field[1]) == pytest.approx(traces.rows[-1][1]["Coupled core peak (T)"])
+        assert np.max(plot.field[1]) == pytest.approx(
+            traces.rows[-1][1]["Coupled core peak (T)"]
+        )
     else:
-        assert traces.rows[0][1]["Magnetic Fz (N)"] < 0 < traces.rows[-1][1]["Magnetic Fz (N)"]
+        assert (
+            traces.rows[0][1]["Magnetic Fz (N)"]
+            < 0
+            < traces.rows[-1][1]["Magnetic Fz (N)"]
+        )
         start = np.max(plot.field[1])
         traces.slider.setValue(2)
         assert np.max(plot.field[1]) < start
@@ -882,16 +1053,32 @@ def test_argon_and_optical_fields():
     from PySide6.QtWidgets import QApplication
     from src.desktop.scenario import ScenarioResults, FieldView, fields, highlights
     from src.desktop.timeline import Timeline
+
     app = QApplication.instance() or QApplication([])
-    gas = dict(min_mm=[0]*3, max_mm=[2]*3, cells=[2]*3, initial_parcels=40,
-               history=[dict(time_s=t, number_density_m3=[t]*8, molecules=40) for t in (1,2)])
-    light = dict(axis_mm=[-1,0], relative_intensity=[[0,1],[2,3]], captured_fraction=.75)
-    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
-        scenario=dict(request={}, studies=dict(rarefied=gas, diffraction=light),
-                      timeline=[dict(time_s=i+1, samples=dict(rarefied=i)) for i in range(2)]))
+    gas = dict(
+        min_mm=[0] * 3,
+        max_mm=[2] * 3,
+        cells=[2] * 3,
+        initial_parcels=40,
+        history=[
+            dict(time_s=t, number_density_m3=[t] * 8, molecules=40) for t in (1, 2)
+        ],
+    )
+    light = dict(
+        axis_mm=[-1, 0], relative_intensity=[[0, 1], [2, 3]], captured_fraction=0.75
+    )
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario=dict(
+            request={},
+            studies=dict(rarefied=gas, diffraction=light),
+            timeline=[dict(time_s=i + 1, samples=dict(rarefied=i)) for i in range(2)],
+        ),
+    )
     assert "75.000%" in " ".join(highlights(record))
     points, values, _ = list(fields(record))[1][1]
-    assert points[1].tolist() == [0,-1,0] and values[1] == 1
+    assert points[1].tolist() == [0, -1, 0] and values[1] == 1
     dialog = ScenarioResults(None, record)
     plot = dialog.findChild(FieldView)
     assert plot.field[1][0] == 2
@@ -904,43 +1091,67 @@ def test_flexible_playback():
     from PySide6.QtWidgets import QApplication
     from src.desktop.scenario import ScenarioResults, FieldView
     from src.desktop.timeline import Timeline
+
     app = QApplication.instance() or QApplication([])
-    rows = [dict(time_s=i,peak_mm=i,displacement_mm=[[0,i,0]],normal_load_N=i,
-                 striker_velocity_m_s=[-1,0,0]) for i in range(2)]
-    flex = dict(history=rows,xyz_mm=[[0,0,0]],max_displacement_mm=1,peak_time_s=1)
-    record = dict(gate={"verdict":"REVIEW_REQUIRED"}, results={},
-        scenario=dict(request={}, studies=dict(flex=flex),
-                      timeline=[dict(time_s=i, samples=dict(flex=i)) for i in range(2)]))
+    rows = [
+        dict(
+            time_s=i,
+            peak_mm=i,
+            displacement_mm=[[0, i, 0]],
+            normal_load_N=i,
+            striker_velocity_m_s=[-1, 0, 0],
+        )
+        for i in range(2)
+    ]
+    flex = dict(history=rows, xyz_mm=[[0, 0, 0]], max_displacement_mm=1, peak_time_s=1)
+    record = dict(
+        gate={"verdict": "REVIEW_REQUIRED"},
+        results={},
+        scenario=dict(
+            request={},
+            studies=dict(flex=flex),
+            timeline=[dict(time_s=i, samples=dict(flex=i)) for i in range(2)],
+        ),
+    )
     dialog = ScenarioResults(None, record)
     field = dialog.findChild(FieldView)
     trace = dialog.findChild(Timeline)
     assert trace.rows[1][1]["Total normal load (N)"] == 1
-    assert field.field[2][0,1] == 1
+    assert field.field[2][0, 1] == 1
     trace.slider.setValue(0)
-    assert field.field[2][0,1] == 0
+    assert field.field[2][0, 1] == 0
     dialog.close()
 
 
 def test_parameter_editor():
     from PySide6.QtWidgets import QApplication
     from src.desktop.parameters import Parameters
+
     app = QApplication.instance() or QApplication([])
-    doc = dict(version=1,model_sha256="hash",clock=dict(dt_s=.01,steps=10),
-               fit=dict(adjustments={"slide":dict(offset_mm=[0,0,0])}),mechanism=dict(refine=True))
-    dialog = Parameters(None,doc)
-    assert len(dialog.rows)==6
+    doc = dict(
+        version=1,
+        model_sha256="hash",
+        clock=dict(dt_s=0.01, steps=10),
+        fit=dict(adjustments={"slide": dict(offset_mm=[0, 0, 0])}),
+        mechanism=dict(refine=True),
+    )
+    dialog = Parameters(None, doc)
+    assert len(dialog.rows) == 6
     dialog.search.setText("slide")
     assert dialog.table.isRowHidden(0) and not dialog.table.isRowHidden(2)
-    dialog.table.item(2,2).setText(".125")
-    dialog.table.item(0,2).setText("nan")
+    dialog.table.item(2, 2).setText(".125")
+    dialog.table.item(0, 2).setText("nan")
     dialog.accept()
-    assert dialog.doc==doc and not dialog.table.isRowHidden(0)
-    dialog.table.item(0,2).setText("1e-4")
-    dialog.table.item(5,2).setText("false")
+    assert dialog.doc == doc and not dialog.table.isRowHidden(0)
+    dialog.table.item(0, 2).setText("1e-4")
+    dialog.table.item(5, 2).setText("false")
     dialog.accept()
-    assert dialog.doc["fit"]["adjustments"]["slide"]["offset_mm"]==[.125,0,0]
-    assert dialog.doc["model_sha256"]=="hash" and doc["clock"]["dt_s"]==.01
-    assert dialog.doc["clock"]["dt_s"]==.0001 and dialog.doc["mechanism"]["refine"] is False
+    assert dialog.doc["fit"]["adjustments"]["slide"]["offset_mm"] == [0.125, 0, 0]
+    assert dialog.doc["model_sha256"] == "hash" and doc["clock"]["dt_s"] == 0.01
+    assert (
+        dialog.doc["clock"]["dt_s"] == 0.0001
+        and dialog.doc["mechanism"]["refine"] is False
+    )
 
 
 def test_hysteresis_inspector(tmp_path):
@@ -955,27 +1166,33 @@ def test_hysteresis_inspector(tmp_path):
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional ngspice")
     app = QApplication.instance() or QApplication([])
-    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
-                    scenario="docs/examples/hysteresis.json")
+    path, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario="docs/examples/hysteresis.json",
+    )
     record = json.loads(path.read_text())
     validate(record)
-    assert gate["verdict"]=="REVIEW_REQUIRED",gate["failures"]
-    dialog = ScenarioResults(None,record)
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    dialog = ScenarioResults(None, record)
     loop = dialog.findChild(CoreLoop)
     dialog.tabs.setCurrentWidget(loop)
     dialog.show()
     app.processEvents()
-    assert loop.slider.maximum()+1==len(record["scenario"]["studies"]["transient"]["raw_time_s"])
-    for i in (0,int(np.argmax(loop.plot.h)),loop.slider.maximum()):
+    assert loop.slider.maximum() + 1 == len(
+        record["scenario"]["studies"]["transient"]["raw_time_s"]
+    )
+    for i in (0, int(np.argmax(loop.plot.h)), loop.slider.maximum()):
         loop.slider.setValue(i)
-        assert loop.plot.index==i
+        assert loop.plot.index == i
         assert not loop.plot.grab().isNull()
         assert "A/m" in loop.reading.text()
     dialog.close()
 
 
-@pytest.mark.parametrize("name",["double-pulse","turn-off"])
-def test_device_pulse_inspector(tmp_path,name):
+@pytest.mark.parametrize("name", ["double-pulse", "turn-off"])
+def test_device_pulse_inspector(tmp_path, name):
     import json
     from pathlib import Path
     from PySide6.QtWidgets import QApplication
@@ -987,20 +1204,24 @@ def test_device_pulse_inspector(tmp_path,name):
     if not Path(".venv/physics/usr/bin/ngspice").exists():
         pytest.skip("Optional ngspice")
     app = QApplication.instance() or QApplication([])
-    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
-                    scenario=f"docs/examples/{name}.json")
+    path, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario=f"docs/examples/{name}.json",
+    )
     record = json.loads(path.read_text())
     validate(record)
-    assert gate["verdict"]=="REVIEW_REQUIRED",gate["failures"]
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
     assert any("Positive gate charge" in line for line in highlights(record))
-    dialog = ScenarioResults(None,record)
+    dialog = ScenarioResults(None, record)
     trace = dialog.findChild(PulseTrace)
     dialog.tabs.setCurrentWidget(trace)
     dialog.show()
     app.processEvents()
     out = record["scenario"]["studies"]["transient"]
-    assert trace.slider.maximum()+1==len(out["raw_time_s"])
+    assert trace.slider.maximum() + 1 == len(out["raw_time_s"])
     trace.peak.click()
-    assert out["raw"]["drain_V"][trace.slider.value()]==out["device"]["peak_vds_V"]
-    assert ("Freewheel current (A)" in trace.keys)==(name=="double-pulse")
+    assert out["raw"]["drain_V"][trace.slider.value()] == out["device"]["peak_vds_V"]
+    assert ("Freewheel current (A)" in trace.keys) == (name == "double-pulse")
     dialog.close()

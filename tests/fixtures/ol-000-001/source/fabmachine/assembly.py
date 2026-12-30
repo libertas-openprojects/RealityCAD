@@ -66,10 +66,12 @@ def transfer_planes(p: AssemblyParams) -> dict[str, float]:
     z_rie = rie.bottom_flange_t
     return {
         # aligner: atmospheric track module; wafer plane is the transfer height
-        "aligner_wafer": (ma.base_t + ma.chuck_stage_h + ma.bearing_stub_h
-                          + ma.chuck_t + ma.wafer_t),
-        "aligner_fresnel": (ma.base_t + ma.column_h - ma.lamp_h
-                            - ma.lens_h - ma.fresnel_t),
+        "aligner_wafer": (
+            ma.base_t + ma.chuck_stage_h + ma.bearing_stub_h + ma.chuck_t + ma.wafer_t
+        ),
+        "aligner_fresnel": (
+            ma.base_t + ma.column_h - ma.lamp_h - ma.lens_h - ma.fresnel_t
+        ),
         # load-lock: wafer rests on the pedestal; transfer is through the top gate
         "loadlock_wafer": ll.floor_t + ll.pedestal_h + z_ll,
         "loadlock_gate": ll.floor_t + ll.chamber_h + ll.flange_t + z_ll,
@@ -89,21 +91,18 @@ def make_machine_assembly(p: AssemblyParams) -> dict[str, Part]:
     ll = p.loadlock
     for i in range(ll.n_bolts):
         a = 2 * pi * i / ll.n_bolts
-        bed -= (
-            Pos(ll_x + ll.bolt_circle / 2 * cos(a),
-                ll_y + ll.bolt_circle / 2 * sin(a), -p.bed_t - 1)
-            * Cylinder(radius=ll.bolt_hole_d / 2, height=p.bed_t + 2,
-                       align=_CMIN)
-        )
+        bed -= Pos(
+            ll_x + ll.bolt_circle / 2 * cos(a),
+            ll_y + ll.bolt_circle / 2 * sin(a),
+            -p.bed_t - 1,
+        ) * Cylinder(radius=ll.bolt_hole_d / 2, height=p.bed_t + 2, align=_CMIN)
     ma = p.aligner
     hx = ma.base_x / 2 - ma.mount_inset
     hy = ma.base_y / 2 - ma.mount_inset
     for sx in (-1, 1):
         for sy in (-1, 1):
-            bed -= (
-                Pos(ma_x + sx * hx, ma_y + sy * hy, -p.bed_t - 1)
-                * Cylinder(radius=ma.mount_hole_d / 2, height=p.bed_t + 2,
-                           align=_CMIN)
+            bed -= Pos(ma_x + sx * hx, ma_y + sy * hy, -p.bed_t - 1) * Cylinder(
+                radius=ma.mount_hole_d / 2, height=p.bed_t + 2, align=_CMIN
             )
 
     # --- placeholder atmospheric track rail (future robot path) ---

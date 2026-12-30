@@ -16,7 +16,9 @@ def test_step(tmp_path):
         assert result["valid"]
         assert result["size_mm"] == pytest.approx(dimensions)
         assert result["volume_mm3"] == pytest.approx(2 * 3 * 5)
-        record["gate"].update(verdict="PASS", checks_run=["STEP roundtrip"], failures=[])
+        record["gate"].update(
+            verdict="PASS", checks_run=["STEP roundtrip"], failures=[]
+        )
     finally:
         write_manifest(record, tmp_path)
 

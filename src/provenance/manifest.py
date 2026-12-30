@@ -20,13 +20,21 @@ def new_manifest():
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "design_version": "unknown",
         "policy_version": "unknown",
-        "software": {"python": platform.python_version(), "build123d": version("build123d")},
+        "software": {
+            "python": platform.python_version(),
+            "build123d": version("build123d"),
+        },
         "inputs": {"model_files": [], "parameters": {}, "sha256": {}},
         "solvers": [],
         "assumptions": [],
         "results": {"quantities": {}, "uncertainty": {}},
-        "gate": {"verdict": "ERROR", "checks_run": [], "failures": ["Run incomplete"],
-                 "skipped": {}, "limits": []},
+        "gate": {
+            "verdict": "ERROR",
+            "checks_run": [],
+            "failures": ["Run incomplete"],
+            "skipped": {},
+            "limits": [],
+        },
     }
 
 

@@ -17,14 +17,22 @@ def validate_design(data):
     for field in ("substances", "processes"):
         if not isinstance(data[field], list):
             raise ValueError(f"{field} must be a list")
-    strings = [data["design_version"], data["metal_method"], data.get("exhaust", "absent"),
-               *data["substances"], *data["processes"]]
+    strings = [
+        data["design_version"],
+        data["metal_method"],
+        data.get("exhaust", "absent"),
+        *data["substances"],
+        *data["processes"],
+    ]
     if not all(isinstance(s, str) and s.strip() for s in strings):
         raise ValueError("Declarations must be nonempty strings")
     if type(data["planar"]) is not bool:
         raise ValueError("planar must be boolean")
     if "box_mm" in data:
         dims = data["box_mm"]
-        if not (isinstance(dims, list) and len(dims) == 3 and
-                all(type(x) in (int, float) and isfinite(x) and x > 0 for x in dims)):
+        if not (
+            isinstance(dims, list)
+            and len(dims) == 3
+            and all(type(x) in (int, float) and isfinite(x) and x > 0 for x in dims)
+        ):
             raise ValueError("box_mm requires three positive finite dimensions")

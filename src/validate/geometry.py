@@ -1,4 +1,5 @@
 """OCP solid checks. Count seam occurrences, ignoring collapsed pole edges."""
+
 from collections import Counter
 from OCP.BRep import BRep_Tool
 from OCP.BRepCheck import BRepCheck_Analyzer
@@ -20,7 +21,9 @@ def check_solid(part):
             if not BRep_Tool.Degenerated_s(edge):
                 counts[hash(edge)] += 1
             edges.Next()
-        if not BRep_Tool.IsClosed_s(shell.wrapped) or any(n != 2 for n in counts.values()):
+        if not BRep_Tool.IsClosed_s(shell.wrapped) or any(
+            n != 2 for n in counts.values()
+        ):
             raise ValueError("open or nonmanifold shell")
     checker = BOPAlgo_CheckerSI()
     checker.AddArgument(part.wrapped)

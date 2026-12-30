@@ -1,13 +1,23 @@
 """One editable key combination per command, scoped to the workspace or Finder."""
+
 import json
 from pathlib import Path
 import re
 
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, QStandardPaths, Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QKeySequenceEdit,
-                               QLabel, QLineEdit, QPushButton, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QKeySequenceEdit,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+)
 
 from .commands import GROUPS
 from .theme import icon
@@ -21,12 +31,17 @@ def preferences_path():
 class Bindings:
     def __init__(self, actions, menus):
         self.path = preferences_path()
-        self.reserved = {QKeySequence.mnemonic(a.text()).toString() for a in menus.actions()}
+        self.reserved = {
+            QKeySequence.mnemonic(a.text()).toString() for a in menus.actions()
+        }
         self.defaults = {}
         self.labels = {}
         for key, action in actions.items():
             self.defaults[key] = action.shortcut().toString()
-            self.labels[key] = (action.text().replace("&&", "&"), action.property("section"))
+            self.labels[key] = (
+                action.text().replace("&&", "&"),
+                action.property("section"),
+            )
         for group, _, letter, tools in GROUPS:
             self.defaults[f"tile.{group}"] = "Alt+" + letter
             self.labels[f"tile.{group}"] = (group, "Finder tiles")
@@ -57,10 +72,14 @@ class Bindings:
                 scope = section
             else:
                 if value in self.reserved:
-                    raise ValueError(f"{value} opens a menu. Choose another shortcut for {title}.")
+                    raise ValueError(
+                        f"{value} opens a menu. Choose another shortcut for {title}."
+                    )
                 scope = "workspace"
             if (scope, value) in seen:
-                raise ValueError(f"{value} is assigned to both {seen[scope, value]} and {title} ({section}).")
+                raise ValueError(
+                    f"{value} is assigned to both {seen[scope, value]} and {title} ({section})."
+                )
             seen[scope, value] = f"{title} ({section})"
 
     def load(self):
@@ -74,10 +93,16 @@ class Bindings:
 
     def save(self, values):
         self.validate(values)
-        data = json.dumps({k: v for k, v in values.items() if self.defaults[k] != v}, indent=2).encode()
+        data = json.dumps(
+            {k: v for k, v in values.items() if self.defaults[k] != v}, indent=2
+        ).encode()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         file = QSaveFile(str(self.path))
-        if not file.open(QIODevice.WriteOnly) or file.write(data) != len(data) or not file.commit():
+        if (
+            not file.open(QIODevice.WriteOnly)
+            or file.write(data) != len(data)
+            or not file.commit()
+        ):
             raise OSError(file.errorString())
         self.current = values.copy()
 
@@ -125,7 +150,9 @@ class ShortcutDialog(QDialog):
             return control
 
         self.clear = button(line, "Clear", lambda: self.change(""))
-        self.restore = button(line, "Restore default", lambda: self.change(bindings.defaults[self.key]))
+        self.restore = button(
+            line, "Restore default", lambda: self.change(bindings.defaults[self.key])
+        )
         self.error = QLabel(objectName="shortcutError")
         self.error.setWordWrap(True)
         self.error.setTextFormat(Qt.PlainText)
@@ -147,7 +174,10 @@ class ShortcutDialog(QDialog):
     def filter(self, text):
         first = None
         for row in self.rows.values():
-            match = text.strip().casefold() in " ".join(row.text(i) for i in range(3)).casefold()
+            match = (
+                text.strip().casefold()
+                in " ".join(row.text(i) for i in range(3)).casefold()
+            )
             row.setHidden(not match)
             if match and first is None:
                 first = row
@@ -158,8 +188,13 @@ class ShortcutDialog(QDialog):
         for widget in (self.capture, self.clear, self.restore):
             widget.setEnabled(row is not None)
         if row:
-            kind = ("Alt + a letter" if self.key.startswith("tile.") else
-                    "one letter" if self.key.startswith("tool.") else "a key combination")
+            kind = (
+                "Alt + a letter"
+                if self.key.startswith("tile.")
+                else "one letter"
+                if self.key.startswith("tool.")
+                else "a key combination"
+            )
             self.prompt.setText(f"{row.text(0)}   ·   Click below and press {kind}")
         else:
             self.prompt.setText("No matching commands")

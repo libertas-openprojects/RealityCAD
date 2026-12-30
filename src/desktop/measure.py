@@ -1,4 +1,5 @@
 """Measure the original B-rep at picked rays. Never used as gate evidence."""
+
 import json
 from pathlib import Path
 import sys
@@ -18,10 +19,15 @@ def measure(path, tool, picks, output=RUNS):
     with Run(output, path) as job:
         job.fingerprint(path)
         job.record["inputs"]["parameters"] = dict(tool=tool, picks=picks)
-        job.gate["skipped"]["gate"] = "Interactive measurement only. No engineering checks ran."
-        job.gate["limits"].append("Mouse placement determines the picked points. Avoid edges and seams.")
+        job.gate["skipped"]["gate"] = (
+            "Interactive measurement only. No engineering checks ran."
+        )
+        job.gate["limits"].append(
+            "Mouse placement determines the picked points. Avoid edges and seams."
+        )
         with job.stage("STEP measurement"):
             from build123d import Axis
+
             count, _, unit = TOOLS[tool]
             if len(picks) != count:
                 raise ValueError(f"Expected {count} picks")
@@ -42,9 +48,11 @@ def measure(path, tool, picks, output=RUNS):
                     face = faces[0]
                     value = face.area if tool == "area" else face.radius
                     if value is None:
-                        raise ValueError("Pick a cylindrical or spherical face for radius.")
+                        raise ValueError(
+                            "Pick a cylindrical or spherical face for radius."
+                        )
             if tool == "distance":
-                value = (hits[1][0]-hits[0][0]).length
+                value = (hits[1][0] - hits[0][0]).length
             if tool == "angle":
                 value = hits[0][1].get_angle(hits[1][1])
             job.record["results"]["quantities"][tool] = dict(value=value, unit=unit)

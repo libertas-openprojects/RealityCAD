@@ -6,6 +6,7 @@ or the transfer planes fails here instead of at the robot phase. The
 cross-module interference and access-clearance checks are the point of this
 suite: no per-module test can see them.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -61,14 +62,32 @@ def test_parts_are_valid_solids(parts):
 
 def test_part_set_matches_bom(parts):
     expected = {
-        "ll_chamber", "ll_pedestal",
-        "rie_vessel", "rie_door", "rie_window", "rie_electrode_lower",
-        "rie_electrode_upper", "rie_insulator",
-        "rie_post_0", "rie_post_1", "rie_post_2",
-        "ma_base", "ma_column", "ma_chuck_stage", "ma_bearing_stub",
-        "ma_chuck", "ma_wafer", "ma_mask", "ma_mask_holder", "ma_z_stage",
-        "ma_lamp_head", "ma_fresnel", "ma_microscope_0", "ma_microscope_1",
-        "bed", "track_rail",
+        "ll_chamber",
+        "ll_pedestal",
+        "rie_vessel",
+        "rie_door",
+        "rie_window",
+        "rie_electrode_lower",
+        "rie_electrode_upper",
+        "rie_insulator",
+        "rie_post_0",
+        "rie_post_1",
+        "rie_post_2",
+        "ma_base",
+        "ma_column",
+        "ma_chuck_stage",
+        "ma_bearing_stub",
+        "ma_chuck",
+        "ma_wafer",
+        "ma_mask",
+        "ma_mask_holder",
+        "ma_z_stage",
+        "ma_lamp_head",
+        "ma_fresnel",
+        "ma_microscope_0",
+        "ma_microscope_1",
+        "bed",
+        "track_rail",
     }
     assert set(parts) == expected
 
@@ -79,10 +98,10 @@ def test_part_set_matches_bom(parts):
 def test_modules_seated_on_bed(parts, params):
     """Each module's lowest face sits on the bed top face (z = 0)."""
     for prefix in MODULES:
-        z_min = min(parts[n].bounding_box().min.Z
-                    for n in parts if _group(n) == prefix)
-        assert z_min == pytest.approx(0.0, abs=0.01), \
+        z_min = min(parts[n].bounding_box().min.Z for n in parts if _group(n) == prefix)
+        assert z_min == pytest.approx(0.0, abs=0.01), (
             f"module {prefix} is not seated on the bed"
+        )
     bb = parts["bed"].bounding_box()
     assert pytest.approx(0.0, abs=0.01) == bb.max.Z
     assert pytest.approx(-params.bed_t, abs=0.01) == bb.min.Z
@@ -108,8 +127,9 @@ def test_module_gaps_meet_clearance(parts, params):
     order = sorted(spans.items(), key=lambda kv: kv[1][0])
     for (na, (_, xa1)), (nb, (xb0, _)) in zip(order, order[1:], strict=False):
         gap = xb0 - xa1
-        assert gap >= params.module_clearance - 0.01, \
+        assert gap >= params.module_clearance - 0.01, (
             f"gap {na}->{nb} is {gap:.1f} mm, below {params.module_clearance}"
+        )
 
 
 # --- interference (the cross-module check no per-module test can do) ---------
@@ -136,22 +156,27 @@ def test_bed_mount_holes_match_modules(parts, params):
             params.loadlock_x + ll.bolt_circle / 2 * cos(a),
             params.loadlock_y + ll.bolt_circle / 2 * sin(a),
             -params.bed_t - 1,
-        ) * Cylinder(radius=ll.bolt_hole_d / 2 - 0.5, height=params.bed_t + 2,
-                     align=_CMIN3)
-        assert (parts["bed"] & probe).volume < 1e-6, \
+        ) * Cylinder(
+            radius=ll.bolt_hole_d / 2 - 0.5, height=params.bed_t + 2, align=_CMIN3
+        )
+        assert (parts["bed"] & probe).volume < 1e-6, (
             f"load-lock bolt hole {i} is not through the bed"
+        )
     ma = params.aligner
     hx = ma.base_x / 2 - ma.mount_inset
     hy = ma.base_y / 2 - ma.mount_inset
     for sx in (-1, 1):
         for sy in (-1, 1):
             probe = Pos(
-                params.aligner_x + sx * hx, params.aligner_y + sy * hy,
+                params.aligner_x + sx * hx,
+                params.aligner_y + sy * hy,
                 -params.bed_t - 1,
-            ) * Cylinder(radius=ma.mount_hole_d / 2 - 0.5,
-                         height=params.bed_t + 2, align=_CMIN3)
-            assert (parts["bed"] & probe).volume < 1e-6, \
+            ) * Cylinder(
+                radius=ma.mount_hole_d / 2 - 0.5, height=params.bed_t + 2, align=_CMIN3
+            )
+            assert (parts["bed"] & probe).volume < 1e-6, (
                 "aligner mount hole is not through the bed"
+            )
 
 
 # --- transfer-plane contract -------------------------------------------------
@@ -161,17 +186,24 @@ def test_transfer_planes_match_placed_geometry(parts, params):
     """Derived contract planes equal the placed geometry's actual planes."""
     planes = transfer_planes(params)
     assert planes["aligner_wafer"] == pytest.approx(
-        parts["ma_wafer"].bounding_box().max.Z, abs=0.01)
+        parts["ma_wafer"].bounding_box().max.Z, abs=0.01
+    )
     assert planes["loadlock_wafer"] == pytest.approx(
-        parts["ll_pedestal"].bounding_box().max.Z, abs=0.01)
+        parts["ll_pedestal"].bounding_box().max.Z, abs=0.01
+    )
     assert planes["loadlock_gate"] == pytest.approx(
-        parts["ll_chamber"].bounding_box().max.Z, abs=0.01)
+        parts["ll_chamber"].bounding_box().max.Z, abs=0.01
+    )
     assert planes["rie_wafer"] == pytest.approx(
-        parts["rie_electrode_lower"].bounding_box().max.Z, abs=0.01)
+        parts["rie_electrode_lower"].bounding_box().max.Z, abs=0.01
+    )
     assert planes["rie_door_seat"] == pytest.approx(
-        parts["rie_vessel"].bounding_box().max.Z, abs=0.01)
-    assert pytest.approx(
-        planes["rie_door_seat"], abs=0.01) == parts["rie_door"].bounding_box().min.Z
+        parts["rie_vessel"].bounding_box().max.Z, abs=0.01
+    )
+    assert (
+        pytest.approx(planes["rie_door_seat"], abs=0.01)
+        == parts["rie_door"].bounding_box().min.Z
+    )
     # stack ordering within each module
     assert planes["loadlock_wafer"] < planes["loadlock_gate"]
     assert planes["rie_wafer"] < planes["rie_door_seat"] < planes["rie_door_top"]
@@ -185,35 +217,42 @@ def test_track_corridor_clear(parts, params):
     """The wafer-transfer corridor along the rail hits no module part."""
     z0 = transfer_planes(params)["aligner_wafer"]
     corridor = Pos(0, params.rail_y, z0) * Box(
-        params.bed_x, params.rail_w,
-        params.aligner.wafer_t + params.transfer_clearance, align=_CMIN3,
+        params.bed_x,
+        params.rail_w,
+        params.aligner.wafer_t + params.transfer_clearance,
+        align=_CMIN3,
     )
     for name, part in parts.items():
         if _group(name) in ("bed", "track"):
             continue
-        assert (part & corridor).volume < 1e-6, \
-            f"{name} blocks the transfer corridor"
+        assert (part & corridor).volume < 1e-6, f"{name} blocks the transfer corridor"
 
 
 def test_port_access_columns_clear(parts, params):
     """Vertical access above the load-lock gate and RIE door is unobstructed
     by foreign parts (each module's own hardware is exempt)."""
     planes = transfer_planes(params)
-    column_ll = Pos(params.loadlock_x, params.loadlock_y,
-                    planes["loadlock_gate"]) * Cylinder(
-        radius=params.loadlock.gate_bore_d / 2, height=params.access_h,
+    column_ll = Pos(
+        params.loadlock_x, params.loadlock_y, planes["loadlock_gate"]
+    ) * Cylinder(
+        radius=params.loadlock.gate_bore_d / 2,
+        height=params.access_h,
         align=_CMIN3,
     )
     column_rie = Pos(params.rie_x, params.rie_y, planes["rie_door_top"]) * Cylinder(
-        radius=params.rie.chamber_id / 2, height=params.access_h, align=_CMIN3,
+        radius=params.rie.chamber_id / 2,
+        height=params.access_h,
+        align=_CMIN3,
     )
     for name, part in parts.items():
         if _group(name) != "ll":
-            assert (part & column_ll).volume < 1e-6, \
+            assert (part & column_ll).volume < 1e-6, (
                 f"{name} blocks the load-lock gate access"
+            )
         if _group(name) != "rie":
-            assert (part & column_rie).volume < 1e-6, \
+            assert (part & column_rie).volume < 1e-6, (
                 f"{name} blocks the RIE door access"
+            )
 
 
 def test_exposure_volume_clear(parts, params):
@@ -221,22 +260,26 @@ def test_exposure_volume_clear(parts, params):
     planes = transfer_planes(params)
     ma = params.aligner
     column = Pos(params.aligner_x, params.aligner_y, planes["aligner_wafer"]) * (
-        Cylinder(radius=ma.wafer_diameter / 2,
-                 height=planes["aligner_fresnel"] - planes["aligner_wafer"],
-                 align=_CMIN3)
+        Cylinder(
+            radius=ma.wafer_diameter / 2,
+            height=planes["aligner_fresnel"] - planes["aligner_wafer"],
+            align=_CMIN3,
+        )
     )
     for name, part in parts.items():
         if _group(name) != "ma":
-            assert (part & column).volume < 1e-6, \
+            assert (part & column).volume < 1e-6, (
                 f"{name} intrudes into the exposure volume"
+            )
 
 
 # --- mass --------------------------------------------------------------------
 
 
 def test_assembly_mass_sane(parts):
-    mass_kg = sum(p.volume for p in parts.values()) / 1000.0 \
-        * STEEL_DENSITY_G_CM3 / 1000.0
+    mass_kg = (
+        sum(p.volume for p in parts.values()) / 1000.0 * STEEL_DENSITY_G_CM3 / 1000.0
+    )
     # all-steel upper bound (~58 kg); the bed and aligner are aluminium, so
     # the band only catches unit errors and gross geometry mistakes
     assert 30.0 < mass_kg < 90.0, f"assembly mass {mass_kg:.1f} kg outside sane range"
@@ -270,8 +313,12 @@ def test_step_files_exist_in_build_dir(params):
     """
     written = export_machine_step_files(STEP_DIR, params)
     assert set(written) == {
-        "machine_bed", "machine_track", "machine_loadlock",
-        "machine_rie", "machine_aligner", "machine_assembly",
+        "machine_bed",
+        "machine_track",
+        "machine_loadlock",
+        "machine_rie",
+        "machine_aligner",
+        "machine_assembly",
     }
     for path in written.values():
         assert path.stat().st_size > 0
@@ -286,16 +333,29 @@ def test_drawing_sheet_generates_without_errors():
     out.parent.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(
         [
-            sys.executable, "-m", "step2drawing",
+            sys.executable,
+            "-m",
+            "step2drawing",
             str(STEP_DIR / "machine_bed.step"),
-            "-o", str(out),
-            "--title", "Integrated fab machine bed",
-            "--number", "OL-000-001",
-            "--material", "Aluminium 6061",
-            "--density", str(ALUMINIUM_DENSITY_G_CM3),
-            "--section", "--lang", "en", "--up", "z",
+            "-o",
+            str(out),
+            "--title",
+            "Integrated fab machine bed",
+            "--number",
+            "OL-000-001",
+            "--material",
+            "Aluminium 6061",
+            "--density",
+            str(ALUMINIUM_DENSITY_G_CM3),
+            "--section",
+            "--lang",
+            "en",
+            "--up",
+            "z",
         ],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     assert "0 error(s)" in result.stdout + result.stderr

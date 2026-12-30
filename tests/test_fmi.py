@@ -12,6 +12,6 @@ def test_fmi_live(tmp_path):
     assert data["solvers"][0]["fmi"] == "2.0"
     evidence = data["coupling"]
     assert evidence["status"] == "numerically checked"
-    assert not audit(evidence["results"], ["force","rise"])
+    assert not audit(evidence["results"], ["force", "rise"])
     assert evidence["results"]["quantities"]["force"]["value"] > 0
     assert len(list(tmp_path.glob("*/fmi/*.fmu"))) == 2

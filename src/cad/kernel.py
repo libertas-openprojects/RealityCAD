@@ -18,8 +18,11 @@ def save_step(shape, path):
 
 
 def geometry(shape):
-    return {"valid": shape.is_valid, "size_mm": list(shape.bounding_box().size),
-            "volume_mm3": shape.volume}
+    return {
+        "valid": shape.is_valid,
+        "size_mm": list(shape.bounding_box().size),
+        "volume_mm3": shape.volume,
+    }
 
 
 def box_roundtrip(dimensions, path):

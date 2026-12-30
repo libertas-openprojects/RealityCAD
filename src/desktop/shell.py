@@ -1,10 +1,26 @@
 """Qt layout builders. Application behavior lives in Window and its shared actions."""
+
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QPainter, QPen, QColor
-from PySide6.QtWidgets import (QComboBox, QDockWidget, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QMenuBar, QStackedWidget, QPushButton, QSplitter, QTabWidget,
-                               QTextBrowser, QToolBar, QToolButton, QTreeWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDockWidget,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMenuBar,
+    QStackedWidget,
+    QPushButton,
+    QSplitter,
+    QTabWidget,
+    QTextBrowser,
+    QToolBar,
+    QToolButton,
+    QTreeWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .commands import PHASES, TOOLBAR
 from .theme import icon, COLORS, SIZE
@@ -49,7 +65,9 @@ def header(w):
     w.bar.setToolButtonStyle(Qt.ToolButtonIconOnly)
     tools.addWidget(w.bar, 1)
     w.profile = QComboBox()
-    w.profile.addItems(["Assembly checks", "Assembly + systems", "Chamber buckling · FINAL"])
+    w.profile.addItems(
+        ["Assembly checks", "Assembly + systems", "Chamber buckling · FINAL"]
+    )
     w.profile.setToolTip("Gate profile")
     tools.addWidget(w.profile)
     w.run = QPushButton(icon("Play"), " Run gate", objectName="run")
@@ -77,9 +95,9 @@ class Rail(QFrame):
         self.buttons = []
         for i, (name, image, target) in enumerate(PHASES):
             button = QToolButton(objectName="phase")
-            button.setFixedHeight(SIZE["phaseHeight"]-8)
+            button.setFixedHeight(SIZE["phaseHeight"] - 8)
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            button.setText(f"  {i+1}")
+            button.setText(f"  {i + 1}")
             button.setIcon(icon(image))
             button.setIconSize(QSize(26, 26))
             button.setCheckable(True)
@@ -90,7 +108,9 @@ class Rail(QFrame):
             layout.addSpacing(8)
             self.buttons.append(button)
         layout.addStretch()
-        settings = tool("Settings", "Display tools", lambda: owner.open_finder(group="Display"))
+        settings = tool(
+            "Settings", "Display tools", lambda: owner.open_finder(group="Display")
+        )
         settings.setIconSize(QSize(24, 24))
         layout.addWidget(settings, alignment=Qt.AlignHCenter)
         self.mark("measure")
@@ -112,14 +132,18 @@ class Rail(QFrame):
             painter.setBrush(QColor(COLORS["text"]))
             painter.setPen(QPen(QColor(COLORS["accent" if active else "line"]), 2))
             r = 6 if active else 4
-            painter.drawEllipse(13-r, y-r, r*2, r*2)
+            painter.drawEllipse(13 - r, y - r, r * 2, r * 2)
         painter.end()
 
 
 def inspector(w):
     w.dock = QDockWidget("Assembly", w)
     w.dock.setMinimumWidth(264)
-    w.dock.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+    w.dock.setFeatures(
+        QDockWidget.DockWidgetClosable
+        | QDockWidget.DockWidgetMovable
+        | QDockWidget.DockWidgetFloatable
+    )
     w.dock.setAllowedAreas(Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea)
     w.addDockWidget(Qt.RightDockWidgetArea, w.dock)
     split = w.split = QSplitter(Qt.Vertical)
@@ -164,11 +188,15 @@ def inspector(w):
         buttons.addWidget(button)
     measure.addLayout(buttons)
     w.measure_info = QTextBrowser()
-    w.measure_info.setPlainText("Pick a tool above or right-click a drawing for Finder.")
+    w.measure_info.setPlainText(
+        "Pick a tool above or right-click a drawing for Finder."
+    )
     measure.addWidget(w.measure_info)
-    for widget, symbol, label in ((w.props, "SlidersHorizontal", "Properties"),
-                                  (w.details, "CircleCheck", "Checks"),
-                                  (w.measure_panel, "Ruler", "Measure")):
+    for widget, symbol, label in (
+        (w.props, "SlidersHorizontal", "Properties"),
+        (w.details, "CircleCheck", "Checks"),
+        (w.measure_panel, "Ruler", "Measure"),
+    ):
         w.tabs.addTab(widget, icon(symbol), label)
     split.addWidget(w.tabs)
     reports = w.reports = QStackedWidget()

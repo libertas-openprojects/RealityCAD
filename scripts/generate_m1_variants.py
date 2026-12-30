@@ -1,4 +1,5 @@
 """Generate controlled OL-000-001 faults from the supplied parametric source."""
+
 import argparse
 from dataclasses import replace
 import json
@@ -20,12 +21,12 @@ def generate(output):
     # Resolve only known recipe expressions. Never execute strings from JSON.
     values = {
         "0": 0,
-        "rie_x - 2 * module_clearance": p.rie_x - 2*p.module_clearance,
+        "rie_x - 2 * module_clearance": p.rie_x - 2 * p.module_clearance,
         "rie.bottom_flange_t": p.rie.bottom_flange_t,
         "-rie.bottom_flange_t": -p.rie.bottom_flange_t,
         "loadlock.bolt_hole_d": p.loadlock.bolt_hole_d,
         "-rail_y": -p.rail_y,
-        "rie_door_top + access_h / 2": ol.planes(p)["rie_door_top"] + p.access_h/2,
+        "rie_door_top + access_h / 2": ol.planes(p)["rie_door_top"] + p.access_h / 2,
     }
     for name, recipe in recipes.items():
         path = output / f"{name}.step"
@@ -45,7 +46,7 @@ def generate(output):
                     delta = [values[key] for key in recipe["delta_mm"]]
                     group = recipe["group"]
                     change = {"group": group, "delta_mm": delta}
-                    selected = [k for k in parts if k.startswith(group+"_")]
+                    selected = [k for k in parts if k.startswith(group + "_")]
                     if not selected:
                         raise ValueError(f"No parts for {group}")
                     for key in selected:

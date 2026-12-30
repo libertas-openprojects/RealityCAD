@@ -10,8 +10,20 @@ from src.provenance.manifest import validate
 
 
 def test_cli_baseline(tmp_path):
-    proc = subprocess.run([sys.executable, "-m", "src.gate", ol.STEP, "--contract",
-                           "ol-000-001", "--output", tmp_path], capture_output=True, text=True)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "src.gate",
+            ol.STEP,
+            "--contract",
+            "ol-000-001",
+            "--output",
+            tmp_path,
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     report = json.loads(proc.stdout)
     record = json.loads(Path(report["manifest"]).read_text())
@@ -26,7 +38,9 @@ def test_cli_baseline(tmp_path):
 def test_veto(tmp_path, monkeypatch):
     spy = Mock()
     monkeypatch.setattr(runner, "inspect_assembly", spy)
-    path, gate = runner.run(ol.STEP, tmp_path, declarations="tests/fixtures/prohibited_hf.json")
+    path, gate = runner.run(
+        ol.STEP, tmp_path, declarations="tests/fixtures/prohibited_hf.json"
+    )
     validate(json.loads(path.read_text()))
     spy.assert_not_called()
     assert gate["verdict"] == "FAIL" and gate["checks_run"] == ["check_zero"]

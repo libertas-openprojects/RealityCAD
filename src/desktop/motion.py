@@ -1,4 +1,5 @@
 """Progressive playback of completed STEP samples in the shared drawing views."""
+
 from itertools import product
 import json
 from pathlib import Path
@@ -9,8 +10,20 @@ import tempfile
 import numpy as np
 from PySide6.QtCore import QProcess, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                               QMessageBox, QPushButton, QSlider, QTextBrowser, QSpinBox, QVBoxLayout)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QTextBrowser,
+    QSpinBox,
+    QVBoxLayout,
+)
 
 from .theme import COLORS, icon
 from .program import ProgramEditor
@@ -27,8 +40,8 @@ class Timeline(QSlider):
         super().paintEvent(event)
         painter = QPainter(self)
         for index in self.markers:
-            x = round(7 + (self.width()-14)*index/max(1, self.maximum()))
-            painter.fillRect(x-2, 0, 4, 5, QColor(COLORS["collision"]))
+            x = round(7 + (self.width() - 14) * index / max(1, self.maximum()))
+            painter.fillRect(x - 2, 0, 4, 5, QColor(COLORS["collision"]))
         painter.end()
 
 
@@ -99,14 +112,18 @@ class MotionPanel(QFrame):
         self.close_btn = button(setup, "Exit", self.leave)
         self.inputs = [self.part, self.axis, self.travel, self.steps]
         for widget in self.inputs:
-            signal = widget.currentIndexChanged if isinstance(widget, QComboBox) else widget.valueChanged
+            signal = (
+                widget.currentIndexChanged
+                if isinstance(widget, QComboBox)
+                else widget.valueChanged
+            )
             signal.connect(self.reset)
 
         controls = line()
-        self.back = button(controls, "Prev", lambda: self.seek(self.slider.value()-1))
+        self.back = button(controls, "Prev", lambda: self.seek(self.slider.value() - 1))
         self.back.setToolTip("Previous frame")
         self.play = button(controls, "Play", self.toggle)
-        self.next = button(controls, "Next", lambda: self.seek(self.slider.value()+1))
+        self.next = button(controls, "Next", lambda: self.seek(self.slider.value() + 1))
         self.next.setToolTip("Next frame")
         self.slider = Timeline()
         self.slider.valueChanged.connect(self.show_frame)
@@ -116,14 +133,18 @@ class MotionPanel(QFrame):
         self.position = QLabel()
         controls.addWidget(self.position)
         self.speed = QComboBox()
-        for speed in (.25, .5, 1, 2):
+        for speed in (0.25, 0.5, 1, 2):
             self.speed.addItem(f"{speed:g}×", speed)
         self.speed.setCurrentIndex(2)
         self.speed.currentIndexChanged.connect(self.rate)
         controls.addWidget(self.speed)
-        self.jump = button(controls, "First overlap", lambda: self.seek(self.slider.markers[0]))
+        self.jump = button(
+            controls, "First overlap", lambda: self.seek(self.slider.markers[0])
+        )
         self.isolate = button(controls, "Isolate", self.focus)
-        self.restore = button(controls, "Show all", lambda: owner.actions_by_id["all"].trigger())
+        self.restore = button(
+            controls, "Show all", lambda: owner.actions_by_id["all"].trigger()
+        )
         info = line()
         self.summary = QLabel()
         self.summary.setWordWrap(True)
@@ -151,8 +172,14 @@ class MotionPanel(QFrame):
         return accepted
 
     def single(self):
-        return Move(self.part.currentText(), self.axis.currentText(), self.travel.value(),
-                    0, self.steps.value()/10, self.steps.value())
+        return Move(
+            self.part.currentText(),
+            self.axis.currentText(),
+            self.travel.value(),
+            0,
+            self.steps.value() / 10,
+            self.steps.value(),
+        )
 
     def use(self, program):
         self.program = program
@@ -161,8 +188,10 @@ class MotionPanel(QFrame):
         self.quick.setVisible(program is not None)
         self.description.setVisible(program is not None)
         if program:
-            self.description.setText(f"{len(program.moves)} moves   ·   {len(program.tracks)} parts"
-                                     f"   ·   {float(program.times[-1]):g} s")
+            self.description.setText(
+                f"{len(program.moves)} moves   ·   {len(program.tracks)} parts"
+                f"   ·   {float(program.times[-1]):g} s"
+            )
         self.reset()
 
     def open(self):
@@ -184,10 +213,13 @@ class MotionPanel(QFrame):
         self.replaying = True
         self.indices = {p["id"]: i for i, p in enumerate(self.owner.view.parts)}
         from .timeline import channels
+
         self.readings = dict(channels(record["scenario"]))
         self.frames = record["results"]["frames"]
-        self.history = record["scenario"]["studies"].get("mechanism", {}).get("history", [])
-        self.last = len(self.frames)-1
+        self.history = (
+            record["scenario"]["studies"].get("mechanism", {}).get("history", [])
+        )
+        self.last = len(self.frames) - 1
         self.slider.setMaximum(self.last)
         self.slider.markers = [f["index"] for f in self.frames if f["hits"]]
         self.jump.setEnabled(bool(self.slider.markers))
@@ -195,9 +227,9 @@ class MotionPanel(QFrame):
             widget.hide()
         self.description.setText("Scenario playback")
         self.description.show()
-        self.verdict.setText("Combined gate · "+record["gate"]["verdict"])
+        self.verdict.setText("Combined gate · " + record["gate"]["verdict"])
         self.export.setEnabled(True)
-        self.manifest = Path("manifests/runs")/(record["run_id"]+".json")
+        self.manifest = Path("manifests/runs") / (record["run_id"] + ".json")
         self.play.setEnabled(True)
         self.slider.setEnabled(True)
         self.show_frame()
@@ -230,18 +262,31 @@ class MotionPanel(QFrame):
         self.position.setText("—")
         self.verdict.setText("Motion test")
         self.verdict.setStyleSheet("")
-        self.details.setPlainText("Orange parts follow their paths. Overlap partners turn red. "
-                                  "Dashed boxes show projected overlap bounds.\n\n"
-                                  "Kinematic samples only. No impact forces or physical response.")
+        self.details.setPlainText(
+            "Orange parts follow their paths. Overlap partners turn red. "
+            "Dashed boxes show projected overlap bounds.\n\n"
+            "Kinematic samples only. No impact forces or physical response."
+        )
         self.export.setEnabled(False)
         self.summary.setToolTip("")
         self.progress.clear()
         self.progress.setToolTip("")
-        self.summary.setText("Signed linear travel · All other parts fixed, including hidden parts · Sampled positions only")
-        for control in (self.play, self.back, self.next, self.jump, self.isolate, self.slider):
+        self.summary.setText(
+            "Signed linear travel · All other parts fixed, including hidden parts · Sampled positions only"
+        )
+        for control in (
+            self.play,
+            self.back,
+            self.next,
+            self.jump,
+            self.isolate,
+            self.slider,
+        ):
             control.setEnabled(False)
         if self.program:
-            self.summary.setText("Programmed motion · All parts checked against moving parts · Sampled positions only")
+            self.summary.setText(
+                "Programmed motion · All parts checked against moving parts · Sampled positions only"
+            )
         self.pose(None)
 
     def start(self):
@@ -257,22 +302,37 @@ class MotionPanel(QFrame):
         self.reset()
         w.show_only(range(len(w.items)))
         self.source = self.program or Program([self.single()])
-        self.last = len(self.source.times)-1
+        self.last = len(self.source.times) - 1
         self.indices = {p["id"]: i for i, p in enumerate(w.view.parts)}
         # Bound each displayed pose with transformed original box corners.
-        corners = {p["id"]: np.array([(*v, 1) for v in product(*zip(p["min"], p["max"]))])
-                   for p in w.view.parts if p["id"] in self.source.tracks}
-        span = np.vstack([corners[name] @ np.asarray(matrix).T
-                          for sample in self.source.samples() for name, matrix in sample.poses.items()])
+        corners = {
+            p["id"]: np.array([(*v, 1) for v in product(*zip(p["min"], p["max"]))])
+            for p in w.view.parts
+            if p["id"] in self.source.tracks
+        }
+        span = np.vstack(
+            [
+                corners[name] @ np.asarray(matrix).T
+                for sample in self.source.samples()
+                for name, matrix in sample.poses.items()
+            ]
+        )
         for view in w.space.views.values():
             view.fit(travel=span)
         self.work = tempfile.TemporaryDirectory(dir="build/gui")
-        options = Path(self.work.name)/"program.json"
-        request = dict(program=self.source.encode()) if self.program else dict(
-            moving=self.part.currentText(), axis=self.axis.currentText(),
-            travel=self.travel.value(), steps=self.steps.value())
+        options = Path(self.work.name) / "program.json"
+        request = (
+            dict(program=self.source.encode())
+            if self.program
+            else dict(
+                moving=self.part.currentText(),
+                axis=self.axis.currentText(),
+                travel=self.travel.value(),
+                steps=self.steps.value(),
+            )
+        )
         options.write_text(json.dumps(dict(request, expected_hash=w.digest)))
-        self.stop = Path(self.work.name)/"cancel"
+        self.stop = Path(self.work.name) / "cancel"
         self.buffer = b""
         self.result = {}
         self.process = w.job = QProcess(self)
@@ -286,7 +346,10 @@ class MotionPanel(QFrame):
         self.progress.setText("Reading STEP…")
         w.controls()
         self.follow = True
-        self.process.start(sys.executable, ["-m", "src.sim.motion", w.model, str(options), str(self.stop)])
+        self.process.start(
+            sys.executable,
+            ["-m", "src.sim.motion", w.model, str(options), str(self.stop)],
+        )
 
     def process_error(self, error):
         if error == QProcess.FailedToStart:
@@ -328,18 +391,25 @@ class MotionPanel(QFrame):
             widget.setEnabled(True)
         self.run.setText("Test motion")
         self.owner.controls()
-        if self.result.get("frame_count",0) >= self.last+1:
-            self.last = self.result["frame_count"]-1
-        if code or "verdict" not in self.result or len(self.frames) != self.last+1:
+        if self.result.get("frame_count", 0) >= self.last + 1:
+            self.last = self.result["frame_count"] - 1
+        if code or "verdict" not in self.result or len(self.frames) != self.last + 1:
             self.pause()
             self.verdict.setText("Motion test · Incomplete")
             self.progress.setText("Incomplete")
-            self.summary.setText(self.result.get("error", "Motion worker failed. Only received frames available."))
+            self.summary.setText(
+                self.result.get(
+                    "error", "Motion worker failed. Only received frames available."
+                )
+            )
         else:
             verdict = self.result["verdict"]
-            summary = {"FAIL": f"Overlap in {len(self.slider.markers)} frames",
-                       "REVIEW_REQUIRED": "Review gaps between samples",
-                       "ERROR": "Unresolved intersections", "PASS": "Swept bounds separated"}
+            summary = {
+                "FAIL": f"Overlap in {len(self.slider.markers)} frames",
+                "REVIEW_REQUIRED": "Review gaps between samples",
+                "ERROR": "Unresolved intersections",
+                "PASS": "Swept bounds separated",
+            }
             self.progress.setText(summary[verdict])
             color = {"PASS": "good", "REVIEW_REQUIRED": "gold"}.get(verdict, "bad")
             self.verdict.setStyleSheet(f"color:{COLORS[color]}")
@@ -351,7 +421,9 @@ class MotionPanel(QFrame):
                 self.pause()
 
     def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export motion manifest", self.manifest.name)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export motion manifest", self.manifest.name
+        )
         if path:
             try:
                 shutil.copyfile(self.manifest, path)
@@ -371,8 +443,8 @@ class MotionPanel(QFrame):
         self.follow = True
         index = self.slider.value()
         if index < self.slider.maximum():
-            dt = self.frames[index+1]["time_s"] - self.frames[index]["time_s"]
-            self.delay(max(1, round(float(dt)*1000/self.speed.currentData())))
+            dt = self.frames[index + 1]["time_s"] - self.frames[index]["time_s"]
+            self.delay(max(1, round(float(dt) * 1000 / self.speed.currentData())))
         elif not self.process:
             self.pause()
             return
@@ -397,7 +469,7 @@ class MotionPanel(QFrame):
             self.delay(self.remaining)
             return
         if self.slider.value() < self.slider.maximum():
-            self.slider.setValue(self.slider.value()+1)
+            self.slider.setValue(self.slider.value() + 1)
         if self.follow:
             self.resume()
 
@@ -410,7 +482,10 @@ class MotionPanel(QFrame):
             return
         index = self.slider.value()
         frame = self.frames[index]
-        moving = {self.indices[name]: np.array(matrix) for name, matrix in frame["poses"].items()}
+        moving = {
+            self.indices[name]: np.array(matrix)
+            for name, matrix in frame["poses"].items()
+        }
         obstacles = [self.indices[hit["parts"][1]] for hit in frame["hits"]]
         self.pose((moving, frame, obstacles))
         self.back.setEnabled(index > 0)
@@ -422,7 +497,7 @@ class MotionPanel(QFrame):
             value = moving[self.part.currentIndex()][self.axis.currentIndex(), 3]
             position += f"  ·  {value:+.5g} mm"
         self.position.setText(position)
-        details = [hit["message"] for hit in frame["hits"]+frame["errors"]]
+        details = [hit["message"] for hit in frame["hits"] + frame["errors"]]
         if obstacles:
             if index == self.slider.markers[0]:
                 self.pause()
@@ -448,24 +523,41 @@ class MotionPanel(QFrame):
                     report.append(f"{key} · {value:.6g}")
         if self.history:
             sample = self.history[index]
-            report.append(f"Joint coordinates (SI) {sample['q']}\nDrive effort {sample['drive']}")
+            report.append(
+                f"Joint coordinates (SI) {sample['q']}\nDrive effort {sample['drive']}"
+            )
             if "electrical" in sample:
                 e = sample["electrical"]
-                state = (f"Back EMF {e['back_emf_V']:.5g} V" if e["powered"] else "Drive disconnected")
+                state = (
+                    f"Back EMF {e['back_emf_V']:.5g} V"
+                    if e["powered"]
+                    else "Drive disconnected"
+                )
                 report.append(f"Motor current {e['current_A']:.5g} A · {state}")
             for contact in sample["contacts"]:
-                report.append(f"{' + '.join(contact['parts'])} · normal force {contact['normal_N']:.5g} N")
-        for move in (() if self.replaying else self.source.moves):
+                report.append(
+                    f"{' + '.join(contact['parts'])} · normal force {contact['normal_N']:.5g} N"
+                )
+        for move in () if self.replaying else self.source.moves:
             if move.start_s <= time <= float(move.end):
                 unit = "mm" if move.kind == "Translate" else "°"
-                amount = move.amount * (time-move.start_s)/move.duration_s
-                report.append(f"{move.part}  ·  {move.axis} {amount:+.5g} / {move.amount:+g} {unit}")
+                amount = move.amount * (time - move.start_s) / move.duration_s
+                report.append(
+                    f"{move.part}  ·  {move.axis} {amount:+.5g} / {move.amount:+g} {unit}"
+                )
         if frame["possible_since_previous"]:
-            report.append("Overlap between this sample and the previous one cannot be excluded.")
-        report.append("MuJoCo soft contact · no deformation" if self.history else
-                      "Dashed boxes show overlap bounds. No impact response or deformation calculated.")
+            report.append(
+                "Overlap between this sample and the previous one cannot be excluded."
+            )
+        report.append(
+            "MuJoCo soft contact · no deformation"
+            if self.history
+            else "Dashed boxes show overlap bounds. No impact response or deformation calculated."
+        )
         self.details.setPlainText("\n\n".join(report))
 
     def focus(self):
         hits = self.frames[self.slider.value()]["hits"]
-        self.owner.show_only({self.indices[name] for hit in hits for name in hit["parts"]})
+        self.owner.show_only(
+            {self.indices[name] for hit in hits for name in hit["parts"]}
+        )

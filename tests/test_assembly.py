@@ -16,7 +16,7 @@ def test_baseline(tmp_path):
             assert parts.keys() == expected.keys()
             assert len(parts["ma_lamp_head"].solids()) == 5
             total = sum(s.volume for s in parts.values())
-            # reference/test_assembly.py test_assembly_mass_sane:242
+            # reference/test_assembly.py test_assembly_mass_sane:285
             assert 30 < total * ol.params.STEEL_DENSITY_G_CM3 / 1e6 < 90
             for part in (parts["bed"], Compound(children=list(parts.values()))):
                 path = tmp_path / "roundtrip.step"

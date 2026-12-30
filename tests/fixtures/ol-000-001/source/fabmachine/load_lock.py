@@ -38,9 +38,9 @@ def make_load_lock(p: LoadLockParams) -> dict[str, Part]:
         f -= _cyl(center_bore_r, p.flange_t + 2, z - 1)
         for i in range(p.n_bolts):
             a = 2 * pi * i / p.n_bolts
-            f -= Pos(p.bolt_circle / 2 * cos(a), p.bolt_circle / 2 * sin(a), z - 1) * Cylinder(
-                radius=p.bolt_hole_d / 2, height=p.flange_t + 2, align=_CMIN
-            )
+            f -= Pos(
+                p.bolt_circle / 2 * cos(a), p.bolt_circle / 2 * sin(a), z - 1
+            ) * Cylinder(radius=p.bolt_hole_d / 2, height=p.flange_t + 2, align=_CMIN)
         return f
 
     # bottom mounting flange sits BELOW the chamber floor (no ledge inside);

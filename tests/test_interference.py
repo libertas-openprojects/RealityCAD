@@ -12,8 +12,10 @@ def measure(parts, output, exhaustive=False, threshold=ol.OVERLAP):
             run.fingerprint(ol.STEP)
         with run.stage("interference"):
             interference(parts, run, threshold, exhaustive=exhaustive)
-        run.gate.update(verdict="FAIL" if run.findings else "PASS",
-                        failures=[f["message"] for f in run.findings])
+        run.gate.update(
+            verdict="FAIL" if run.findings else "PASS",
+            failures=[f["message"] for f in run.findings],
+        )
     return run
 
 
@@ -24,15 +26,19 @@ def test_contact_or_separation(tmp_path, offset):
 
 
 def test_equivalence(tmp_path):
-    parts = {"bed": Box(4, 4, 4), "inside": Box(1, 1, 1),
-             "side": Pos(2, 0, 0) * Box(1, 1, 1), "far": Pos(10, 0, 0) * Box(1, 1, 1)}
+    parts = {
+        "bed": Box(4, 4, 4),
+        "inside": Box(1, 1, 1),
+        "side": Pos(2, 0, 0) * Box(1, 1, 1),
+        "far": Pos(10, 0, 0) * Box(1, 1, 1),
+    }
     run = measure(parts, tmp_path)
     assert run.counts["culled"] > 0
     assert run.findings == measure(parts, tmp_path, exhaustive=True).findings
     assert len(run.findings) == 2
     threshold = run.findings[0]["volume_mm3"]
     assert len(measure(parts, tmp_path, threshold=threshold).findings) == 1
-    assert not measure(parts, tmp_path, threshold=threshold+1).findings
+    assert not measure(parts, tmp_path, threshold=threshold + 1).findings
 
 
 def test_fixture_equivalence(tmp_path):
@@ -41,7 +47,9 @@ def test_fixture_equivalence(tmp_path):
     with Run(tmp_path, ol.STEP) as audit:
         audit.fingerprint(ol.STEP)
         with audit.stage("exhaustive comparison"):
-            parts = load_assembly(ol.STEP, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL)
+            parts = load_assembly(
+                ol.STEP, ol.nominal(ol.AssemblyParams()), ol.VOLUME_REL
+            )
             fast = measure(parts, tmp_path)
             exact = measure(parts, tmp_path, exhaustive=True)
             assert fast.findings == exact.findings == []

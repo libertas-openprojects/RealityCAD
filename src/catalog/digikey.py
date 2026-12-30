@@ -49,14 +49,21 @@ def matches(result, mpn):
             for variation in product["ProductVariations"]:
                 stock = variation.get("QuantityAvailableforPackageType")
                 minimum = variation.get("MinimumOrderQuantity")
-                offers.append(Offer(
-                    _text(variation["DigiKeyProductNumber"]),
-                    tuple(_price(row) for row in variation["StandardPricing"]),
-                    None if stock is None else _quantity(stock),
-                    None if minimum is None else _quantity(minimum, 1),
-                ))
-            part = Part(name, _text(product["Manufacturer"]["Name"]),
-                        _quantity(product["QuantityAvailable"]), "USD", tuple(offers))
+                offers.append(
+                    Offer(
+                        _text(variation["DigiKeyProductNumber"]),
+                        tuple(_price(row) for row in variation["StandardPricing"]),
+                        None if stock is None else _quantity(stock),
+                        None if minimum is None else _quantity(minimum, 1),
+                    )
+                )
+            part = Part(
+                name,
+                _text(product["Manufacturer"]["Name"]),
+                _quantity(product["QuantityAvailable"]),
+                "USD",
+                tuple(offers),
+            )
             if part not in parts:
                 parts.append(part)
     return parts
@@ -67,8 +74,12 @@ class DigiKey:
         self.session = session or requests.Session()
 
     def _post(self, path, **kwargs):
-        response = self.session.post("https://api.digikey.com" + path, timeout=15,
-                                     allow_redirects=False, **kwargs)
+        response = self.session.post(
+            "https://api.digikey.com" + path,
+            timeout=15,
+            allow_redirects=False,
+            **kwargs,
+        )
         if response.status_code != 200:
             raise CatalogError(f"Digi-Key HTTP {response.status_code}")
         return response.json(parse_float=Decimal)
@@ -81,17 +92,25 @@ class DigiKey:
         if not client or not secret:
             raise CatalogError("Missing Digi-Key credentials")
         try:
-            auth = self._post("/v1/oauth2/token", data={
-                "client_id": client, "client_secret": secret,
-                "grant_type": "client_credentials",
-            })
+            auth = self._post(
+                "/v1/oauth2/token",
+                data={
+                    "client_id": client,
+                    "client_secret": secret,
+                    "grant_type": "client_credentials",
+                },
+            )
             token = _text(auth["access_token"])
-            result = self._post("/products/v4/search/keyword",
-                                headers={"Authorization": f"Bearer {token}",
-                                         "X-DIGIKEY-Client-Id": client,
-                                         "X-DIGIKEY-Locale-Currency": "USD",
-                                         "X-DIGIKEY-Locale-Site": "US"},
-                                json={"Keywords": mpn})
+            result = self._post(
+                "/products/v4/search/keyword",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-DIGIKEY-Client-Id": client,
+                    "X-DIGIKEY-Locale-Currency": "USD",
+                    "X-DIGIKEY-Locale-Site": "US",
+                },
+                json={"Keywords": mpn},
+            )
             return matches(result, mpn)
         except requests.RequestException:
             raise CatalogError("Digi-Key request failed") from None

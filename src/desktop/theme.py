@@ -1,4 +1,5 @@
 """Shared visual tokens for the Qt stylesheet, icon library and CAD drawing."""
+
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -9,13 +10,13 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 HERE = Path(__file__).parent
-THEME = json.loads((HERE/"theme.json").read_text())
+THEME = json.loads((HERE / "theme.json").read_text())
 COLORS, SIZE = THEME["colors"], THEME["sizes"]
-ICONS = json.loads((HERE/"icons.json").read_text())
+ICONS = json.loads((HERE / "icons.json").read_text())
 
 
 def stylesheet():
-    return Template((HERE/"style.qss").read_text()).substitute(**COLORS, **SIZE)
+    return Template((HERE / "style.qss").read_text()).substitute(**COLORS, **SIZE)
 
 
 @lru_cache(None)

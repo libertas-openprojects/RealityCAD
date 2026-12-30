@@ -20,7 +20,7 @@ manifest and the operator guide.
 - **Contact.** Zero-volume face, edge and point contact is permitted.
   Positive intersections below 1e-6 mm³ are recorded as residuals. An
   intersection at or above that threshold fails. The threshold comes from
-  [test_no_cross_module_interference, line 124](../tests/fixtures/ol-000-001/reference/test_assembly.py#L124).
+  [test_no_cross_module_interference, line 144](../tests/fixtures/ol-000-001/reference/test_assembly.py#L144).
   No internal pair exemptions were needed for the baseline.
 - **Fit and access.** The [contract](../src/gate/contracts/ol_000_001.py)
   derives the transfer planes from module parameters and checks the actual

@@ -24,8 +24,11 @@ def client(monkeypatch):
 
 def test_search(client):
     payload = json.loads(Path("tests/fixtures/digikey/search.json").read_text())
-    client.session.post.side_effect = [response({"access_token": "token"}), response(payload)]
-    part, = client.search(" test-1 ")
+    client.session.post.side_effect = [
+        response({"access_token": "token"}),
+        response(payload),
+    ]
+    (part,) = client.search(" test-1 ")
     assert part.stock == 7 and part.currency == "USD"
     assert part.offers[0].prices == ((1, Decimal("1.25")), (5, Decimal("0.90")))
     auth, search = client.session.post.call_args_list
@@ -44,16 +47,22 @@ def test_missing_credentials(client, monkeypatch):
 
 
 def test_no_results(client):
-    client.session.post.side_effect = [response({"access_token": "token"}),
-                                       response({"Products": []})]
+    client.session.post.side_effect = [
+        response({"access_token": "token"}),
+        response({"Products": []}),
+    ]
     assert client.search("TEST") == []
 
 
-@pytest.mark.parametrize("responses", [
-    [response({}, 401)], [requests.Timeout("secret")],
-    [response({"access_token": "token"}), response({}, 429)],
-    [response({"access_token": "token"}), response({"Products": [{}]})],
-])
+@pytest.mark.parametrize(
+    "responses",
+    [
+        [response({}, 401)],
+        [requests.Timeout("secret")],
+        [response({"access_token": "token"}), response({}, 429)],
+        [response({"access_token": "token"}), response({"Products": [{}]})],
+    ],
+)
 def test_lookup_errors(client, responses):
     client.session.post.side_effect = responses
     with pytest.raises(CatalogError) as error:
@@ -64,24 +73,33 @@ def test_lookup_errors(client, responses):
 def test_exact_package_stock(client):
     payload = json.loads(Path("tests/fixtures/digikey/search.json").read_text())
     product = payload["Products"][-1]
-    product["ProductVariations"][0].update(QuantityAvailableforPackageType=2,
-                                              MinimumOrderQuantity=2)
+    product["ProductVariations"][0].update(
+        QuantityAvailableforPackageType=2, MinimumOrderQuantity=2
+    )
     payload["ExactMatches"] = [product]
-    client.session.post.side_effect = [response({"access_token": "token"}), response(payload)]
-    part, = client.search("TEST-1")
+    client.session.post.side_effect = [
+        response({"access_token": "token"}),
+        response(payload),
+    ]
+    (part,) = client.search("TEST-1")
     assert part.stock == 7
     assert part.offers[0].stock == part.offers[0].minimum == 2
 
 
 def test_exact_only(client):
     payload = json.loads(Path("tests/fixtures/digikey/search.json").read_text())
-    client.session.post.side_effect = [response({"access_token": "token"}),
-                                       response({"ExactMatches": payload["Products"]})]
+    client.session.post.side_effect = [
+        response({"access_token": "token"}),
+        response({"ExactMatches": payload["Products"]}),
+    ]
     assert client.search("TEST-1")[0].mpn == "TEST-1"
 
 
 def test_reject_other_currency(client):
     payload = {"Products": [], "SearchLocaleUsed": {"Currency": "EUR"}}
-    client.session.post.side_effect = [response({"access_token": "token"}), response(payload)]
+    client.session.post.side_effect = [
+        response({"access_token": "token"}),
+        response(payload),
+    ]
     with pytest.raises(CatalogError):
         client.search("TEST-1")

@@ -1,10 +1,20 @@
 """Cursor-local command groups, keyboard navigation and global tool search."""
+
 from math import cos, sin, pi
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QPainter, QRadialGradient, QColor
-from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .commands import GROUPS
 from .theme import COLORS, SIZE, icon
@@ -36,7 +46,7 @@ class Finder(QWidget):
             label = QLabel(key, tile, objectName="key")
             label.setAlignment(Qt.AlignCenter)
             label.setAttribute(Qt.WA_TransparentForMouseEvents)
-            label.setGeometry(SIZE["tile"]-19, 3, 16, 16)
+            label.setGeometry(SIZE["tile"] - 19, 3, 16, 16)
             shadow(tile)
             self.tiles.append(tile)
         self.panel = QFrame(self, objectName="flyout")
@@ -78,34 +88,44 @@ class Finder(QWidget):
 
     def position(self):
         tile, radius, width = SIZE["tile"], SIZE["radius"], SIZE["flyout"]
-        reach = radius + tile//2
-        height = 88 + 34*min(6, max(1, self.results.count()))
+        reach = radius + tile // 2
+        height = 88 + 34 * min(6, max(1, self.results.count()))
         # Flip the flyout on the right half of the canvas before clamping the hub.
-        right = self.anchor.x() < self.width()/2
+        right = self.anchor.x() < self.width() / 2
         extra = 12 + width
-        x = max(reach+10+(0 if right else extra), min(
-            self.anchor.x(), self.width()-reach-10-(extra if right else 0)))
-        y = max(reach+12, min(self.anchor.y(), self.height()-reach-12))
+        x = max(
+            reach + 10 + (0 if right else extra),
+            min(self.anchor.x(), self.width() - reach - 10 - (extra if right else 0)),
+        )
+        y = max(reach + 12, min(self.anchor.y(), self.height() - reach - 12))
         self.hub = QPoint(x, y)
         self.update()
         for i, button in enumerate(self.tiles):
-            angle = 2*pi*i/len(self.tiles)
-            button.setGeometry(round(x+radius*sin(angle))-tile//2,
-                               round(y-radius*cos(angle))-tile//2, tile, tile)
-        self.panel.setGeometry(x+reach+12 if right else x-reach-extra,
-                               max(6, min(y-height//2, self.height()-height-6)), width, height)
+            angle = 2 * pi * i / len(self.tiles)
+            button.setGeometry(
+                round(x + radius * sin(angle)) - tile // 2,
+                round(y - radius * cos(angle)) - tile // 2,
+                tile,
+                tile,
+            )
+        self.panel.setGeometry(
+            x + reach + 12 if right else x - reach - extra,
+            max(6, min(y - height // 2, self.height() - height - 6)),
+            width,
+            height,
+        )
 
     def paintEvent(self, event):
         if not hasattr(self, "hub"):
             return
         painter = QPainter(self)
-        radius = SIZE["radius"] + SIZE["tile"]*.8
+        radius = SIZE["radius"] + SIZE["tile"] * 0.8
         wash = QRadialGradient(self.hub, radius)
         tint = QColor(COLORS["panel"])
         tint.setAlpha(25)
         wash.setColorAt(0, tint)
         tint.setAlpha(65)
-        wash.setColorAt(.65, tint)
+        wash.setColorAt(0.65, tint)
         wash.setColorAt(1, Qt.transparent)
         painter.fillRect(self.rect(), wash)
         painter.end()
@@ -121,14 +141,17 @@ class Finder(QWidget):
     def filter(self, text):
         query = text.strip().casefold()
         name, _, _, tools = self.groups[self.group]
-        self.heading.setText("Tools    ›    "+("Search" if query else name))
+        self.heading.setText("Tools    ›    " + ("Search" if query else name))
         self.results.clear()
         if query:
             # A category prefix works too, e.g. "measure distance".
             tools = []
             for key, action in self.actions.items():
-                categories = [group for group, _, _, entries in GROUPS
-                              if any(command == key for command, _ in entries)]
+                categories = [
+                    group
+                    for group, _, _, entries in GROUPS
+                    if any(command == key for command, _ in entries)
+                ]
                 keywords = " ".join([action.text(), *categories]).casefold()
                 if key != "finder" and all(word in keywords for word in query.split()):
                     tools.append((key, ""))
@@ -185,8 +208,8 @@ class Finder(QWidget):
             self.execute(self.results.currentItem())
         elif key in (Qt.Key_Down, Qt.Key_Up):
             delta = 1 if key == Qt.Key_Down else -1
-            for i in range(1, self.results.count()+1):
-                n = (self.results.currentRow()+i*delta) % self.results.count()
+            for i in range(1, self.results.count() + 1):
+                n = (self.results.currentRow() + i * delta) % self.results.count()
                 if self.results.item(n).flags() & Qt.ItemIsEnabled:
                     self.results.setCurrentRow(n)
                     break
@@ -195,13 +218,13 @@ class Finder(QWidget):
                 if hint and hint == letter:
                     self.choose(i)
         elif key in (Qt.Key_Tab, Qt.Key_Backtab):
-            self.choose((self.group+(1 if key == Qt.Key_Tab else -1)) % len(GROUPS))
+            self.choose((self.group + (1 if key == Qt.Key_Tab else -1)) % len(GROUPS))
         elif key == Qt.Key_Slash and obj is not self.search:
             self.search.setFocus()
         elif obj is self.search:
             return False
         elif key in (Qt.Key_Left, Qt.Key_Right):
-            self.choose((self.group+(1 if key == Qt.Key_Right else -1)) % len(GROUPS))
+            self.choose((self.group + (1 if key == Qt.Key_Right else -1)) % len(GROUPS))
         elif letter and letter.isprintable():
             for n, (_, hint) in enumerate(self.groups[self.group][3]):
                 if hint == letter and not self.search.text():

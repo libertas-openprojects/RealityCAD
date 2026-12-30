@@ -1,4 +1,5 @@
 """Compatibility entry points for the original snapshot-only catalogue."""
+
 from .bom import SNAPSHOT, check as check_bom, quote as quote_parts
 from .digikey import matches
 

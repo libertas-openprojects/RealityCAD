@@ -55,11 +55,11 @@ def make_rie_chamber(p: RIEParams) -> dict[str, Part]:
     # modelled at clearance diameter like the load-lock flanges)
     for i in range(p.n_bolts):
         a = 2 * pi * i / p.n_bolts
-        vessel -= (
-            Pos(p.bolt_circle / 2 * cos(a), p.bolt_circle / 2 * sin(a),
-                total_h - p.flange_t - 1)
-            * Cylinder(radius=p.bolt_hole_d / 2, height=p.flange_t + 2, align=_CMIN)
-        )
+        vessel -= Pos(
+            p.bolt_circle / 2 * cos(a),
+            p.bolt_circle / 2 * sin(a),
+            total_h - p.flange_t - 1,
+        ) * Cylinder(radius=p.bolt_hole_d / 2, height=p.flange_t + 2, align=_CMIN)
 
     # --- pump port: boss + bore through the wall (-Y side, low) ---
     z_pump = p.floor_t + p.pump_z_offset
@@ -71,8 +71,9 @@ def make_rie_chamber(p: RIEParams) -> dict[str, Part]:
     pump_bore = (
         Pos(0, 0, z_pump)
         * Rot(90, 0, 0)
-        * Cylinder(radius=p.pump_bore_d / 2, height=r_out + p.pump_boss_od + 4.0,
-                   align=_CMIN)
+        * Cylinder(
+            radius=p.pump_bore_d / 2, height=r_out + p.pump_boss_od + 4.0, align=_CMIN
+        )
     )
 
     # --- RF feedthrough boss + bore (+Y side, at lower-electrode height) ---
@@ -85,8 +86,9 @@ def make_rie_chamber(p: RIEParams) -> dict[str, Part]:
     rf_bore = (
         Pos(0, 0, z_rf)
         * Rot(-90, 0, 0)
-        * Cylinder(radius=p.rf_bore_d / 2, height=r_out + p.rf_boss_od + 4.0,
-                   align=_CMIN)
+        * Cylinder(
+            radius=p.rf_bore_d / 2, height=r_out + p.rf_boss_od + 4.0, align=_CMIN
+        )
     )
 
     vessel = vessel + pump_boss + rf_boss - pump_bore - rf_bore
@@ -95,36 +97,31 @@ def make_rie_chamber(p: RIEParams) -> dict[str, Part]:
     door = _cyl(p.flange_od / 2, p.door_t, total_h)
     for i in range(p.n_bolts):
         a = 2 * pi * i / p.n_bolts
-        door -= (
-            Pos(p.bolt_circle / 2 * cos(a), p.bolt_circle / 2 * sin(a), total_h - 1)
-            * Cylinder(radius=p.bolt_hole_d / 2, height=p.door_t + 2, align=_CMIN)
-        )
+        door -= Pos(
+            p.bolt_circle / 2 * cos(a), p.bolt_circle / 2 * sin(a), total_h - 1
+        ) * Cylinder(radius=p.bolt_hole_d / 2, height=p.door_t + 2, align=_CMIN)
     # viewport: through aperture + counterbore seat from the top face
-    door -= (
-        Pos(p.viewport_offset, 0, total_h - 1)
-        * Cylinder(radius=p.viewport_aperture_d / 2, height=p.door_t + 2, align=_CMIN)
+    door -= Pos(p.viewport_offset, 0, total_h - 1) * Cylinder(
+        radius=p.viewport_aperture_d / 2, height=p.door_t + 2, align=_CMIN
     )
-    door -= (
-        Pos(p.viewport_offset, 0, total_h + p.door_t - p.viewport_cbore_depth)
-        * Cylinder(radius=p.viewport_cbore_d / 2, height=p.viewport_cbore_depth + 1,
-                   align=_CMIN)
+    door -= Pos(
+        p.viewport_offset, 0, total_h + p.door_t - p.viewport_cbore_depth
+    ) * Cylinder(
+        radius=p.viewport_cbore_d / 2, height=p.viewport_cbore_depth + 1, align=_CMIN
     )
     # gas inlet stub on the door top, bore through stub + door into the chamber
-    door += (
-        Pos(-p.gas_offset, 0, total_h + p.door_t)
-        * Cylinder(radius=p.gas_boss_od / 2, height=p.gas_boss_h, align=_CMIN)
+    door += Pos(-p.gas_offset, 0, total_h + p.door_t) * Cylinder(
+        radius=p.gas_boss_od / 2, height=p.gas_boss_h, align=_CMIN
     )
-    door -= (
-        Pos(-p.gas_offset, 0, total_h - 1)
-        * Cylinder(radius=p.gas_bore_d / 2, height=p.door_t + p.gas_boss_h + 2,
-                   align=_CMIN)
+    door -= Pos(-p.gas_offset, 0, total_h - 1) * Cylinder(
+        radius=p.gas_bore_d / 2, height=p.door_t + p.gas_boss_h + 2, align=_CMIN
     )
 
     # glass window: line-to-line seat in the counterbore (seal not modelled)
-    window = (
-        Pos(p.viewport_offset, 0, total_h + p.door_t - p.viewport_cbore_depth)
-        * Cylinder(radius=p.viewport_cbore_d / 2, height=p.viewport_cbore_depth,
-                   align=_CMIN)
+    window = Pos(
+        p.viewport_offset, 0, total_h + p.door_t - p.viewport_cbore_depth
+    ) * Cylinder(
+        radius=p.viewport_cbore_d / 2, height=p.viewport_cbore_depth, align=_CMIN
     )
 
     # --- electrode stack ---
@@ -146,8 +143,7 @@ def make_rie_chamber(p: RIEParams) -> dict[str, Part]:
     }
     for i in range(p.n_posts):
         a = 2 * pi * i / p.n_posts
-        parts[f"post_{i}"] = (
-            Pos(p.post_bcd / 2 * cos(a), p.post_bcd / 2 * sin(a), z_el_lo)
-            * Cylinder(radius=p.post_d / 2, height=post_h, align=_CMIN)
-        )
+        parts[f"post_{i}"] = Pos(
+            p.post_bcd / 2 * cos(a), p.post_bcd / 2 * sin(a), z_el_lo
+        ) * Cylinder(radius=p.post_d / 2, height=post_h, align=_CMIN)
     return parts

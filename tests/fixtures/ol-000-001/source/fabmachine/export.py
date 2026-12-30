@@ -31,10 +31,10 @@ STEP_DIR = REPO / "build" / "step"
 GROUP_KEYS = (
     ("machine_bed", ("bed",)),
     ("machine_track", ("track_rail",)),
-    ("machine_loadlock", "ll_"),   # prefix: part keys are ll_*
-    ("machine_rie", "rie_"),       # prefix: part keys are rie_*
-    ("machine_aligner", "ma_"),    # prefix: part keys are ma_*
-    ("machine_assembly", None),    # every part, last (takes all)
+    ("machine_loadlock", "ll_"),  # prefix: part keys are ll_*
+    ("machine_rie", "rie_"),  # prefix: part keys are rie_*
+    ("machine_aligner", "ma_"),  # prefix: part keys are ma_*
+    ("machine_assembly", None),  # every part, last (takes all)
 )
 
 
@@ -63,7 +63,9 @@ def main() -> None:
         description="Export OpenFab machine STEP artifacts."
     )
     parser.add_argument(
-        "--dest", type=Path, default=STEP_DIR,
+        "--dest",
+        type=Path,
+        default=STEP_DIR,
         help="output directory (default: build/step)",
     )
     args = parser.parse_args()

@@ -11,6 +11,7 @@ pump ports closed; 1 atm acts on every atmosphere-exposed face) and the RIE
 chamber's vacuum case on the fused pressure boundary (vessel + door +
 window; gas and pump lines closed).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -18,21 +19,21 @@ import numpy as np
 from fabmachine.params import LoadLockParams, RIEParams
 
 # Face-class tags (returned by classify_load_lock_face).
-MOUNT = "mount"                        # bolted interface: fully fixed, not loaded
-ATMOSPHERE = "atmosphere"              # atmosphere-exposed: carries external pressure
-BORE = "bore"                          # chamber inner wall (vacuum side)
-FLOOR_TOP = "floor_top"                # chamber floor, cavity side
-GATE_BORE = "gate_bore"                # gate port bore wall
-PUMP_BORE = "pump_bore"                # pump port bore wall
-FLOOR_PASSAGE = "floor_passage"        # pump passage through floor + bottom flange
+MOUNT = "mount"  # bolted interface: fully fixed, not loaded
+ATMOSPHERE = "atmosphere"  # atmosphere-exposed: carries external pressure
+BORE = "bore"  # chamber inner wall (vacuum side)
+FLOOR_TOP = "floor_top"  # chamber floor, cavity side
+GATE_BORE = "gate_bore"  # gate port bore wall
+PUMP_BORE = "pump_bore"  # pump port bore wall
+FLOOR_PASSAGE = "floor_passage"  # pump passage through floor + bottom flange
 FLANGE_UNDER_CAVITY = "flange_under_cavity"  # top flange underside over the cavity
 
 # RIE chamber tags (returned by classify_rie_face; MOUNT/ATMOSPHERE/BORE/
 # FLOOR_TOP/PUMP_BORE above are shared).
-CEILING = "ceiling"        # door underside over the cavity (vacuum side)
-RF_BORE = "rf_bore"        # RF feedthrough bore wall
-GAS_BORE = "gas_bore"      # gas inlet bore wall (door + boss)
-VIEWPORT = "viewport"      # viewport aperture wall + window seat (vacuum side)
+CEILING = "ceiling"  # door underside over the cavity (vacuum side)
+RF_BORE = "rf_bore"  # RF feedthrough bore wall
+GAS_BORE = "gas_bore"  # gas inlet bore wall (door + boss)
+VIEWPORT = "viewport"  # viewport aperture wall + window seat (vacuum side)
 
 # Centroid tolerance for the face predicates, mm. Validated against the CL=8
 # mesh: every feature pair these separate is >= ~2 mm apart at the current
@@ -67,7 +68,10 @@ def classify_load_lock_face(p: LoadLockParams, centroid, normal) -> str:
         return FLOOR_TOP
     if abs(r - p.gate_bore_d / 2.0) < _FACE_TOL and z > total_h - 0.5:
         return GATE_BORE
-    if abs(float(np.hypot(x, z - z_mid)) - p.pump_bore_d / 2.0) < _FACE_TOL and abs(ny) < 0.3:
+    if (
+        abs(float(np.hypot(x, z - z_mid)) - p.pump_bore_d / 2.0) < _FACE_TOL
+        and abs(ny) < 0.3
+    ):
         return PUMP_BORE
     if abs(r - p.pump_bore_d / 2.0) < _FACE_TOL and z < p.floor_t + 1.0:
         return FLOOR_PASSAGE
@@ -82,8 +86,9 @@ def load_lock_mount_nodes(p: LoadLockParams, coords) -> list[int]:
     These are fully constrained in the vacuum load case. Matches the
     probe-validated CL=8 run (4639 fixed nodes at the default parameters).
     """
-    return [i + 1 for i, row in enumerate(coords)
-            if abs(float(row[2]) + p.flange_t) < 0.5]
+    return [
+        i + 1 for i, row in enumerate(coords) if abs(float(row[2]) + p.flange_t) < 0.5
+    ]
 
 
 def classify_rie_face(p: RIEParams, centroid, normal) -> str:
@@ -118,16 +123,25 @@ def classify_rie_face(p: RIEParams, centroid, normal) -> str:
         return FLOOR_TOP
     if abs(z - total_h) < _FACE_TOL and nz < -0.9 and r < r_in + 1.0:
         return CEILING
-    if abs(float(np.hypot(x, z - z_pump)) - p.pump_bore_d / 2.0) < _FACE_TOL and abs(ny) < 0.3:
+    if (
+        abs(float(np.hypot(x, z - z_pump)) - p.pump_bore_d / 2.0) < _FACE_TOL
+        and abs(ny) < 0.3
+    ):
         return PUMP_BORE
-    if abs(float(np.hypot(x, z - z_rf)) - p.rf_bore_d / 2.0) < _FACE_TOL and abs(ny) < 0.3:
+    if (
+        abs(float(np.hypot(x, z - z_rf)) - p.rf_bore_d / 2.0) < _FACE_TOL
+        and abs(ny) < 0.3
+    ):
         return RF_BORE
     if abs(float(np.hypot(x + p.gas_offset, y)) - p.gas_bore_d / 2.0) < _FACE_TOL:
         return GAS_BORE
     if abs(z - seat_z) < _FACE_TOL and nz < -0.9:
         return VIEWPORT
-    if (abs(float(np.hypot(x - p.viewport_offset, y)) - p.viewport_aperture_d / 2.0)
-            < _FACE_TOL and z < seat_z + _FACE_TOL):
+    if (
+        abs(float(np.hypot(x - p.viewport_offset, y)) - p.viewport_aperture_d / 2.0)
+        < _FACE_TOL
+        and z < seat_z + _FACE_TOL
+    ):
         return VIEWPORT
     return ATMOSPHERE
 
@@ -135,5 +149,8 @@ def classify_rie_face(p: RIEParams, centroid, normal) -> str:
 def rie_mount_nodes(p: RIEParams, coords) -> list[int]:
     """1-based labels of the nodes on the bottom mounting flange underside
     (z = -bottom_flange_t), fully constrained in the vacuum load case."""
-    return [i + 1 for i, row in enumerate(coords)
-            if abs(float(row[2]) + p.bottom_flange_t) < 0.5]
+    return [
+        i + 1
+        for i, row in enumerate(coords)
+        if abs(float(row[2]) + p.bottom_flange_t) < 0.5
+    ]

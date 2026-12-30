@@ -14,6 +14,7 @@ Reference pressure for the chamber case is 1 atm, so each eigenvalue is the
 buckling multiplier on atmospheric pressure; mode 1 must clear
 BUCKLING_SAFETY_FACTOR.
 """
+
 from __future__ import annotations
 
 import math
@@ -93,8 +94,9 @@ def test_fem_pipeline_matches_euler_cantilever(tmp_path):
         workdir=tmp_path,
         ccx=CCX,
         select_loaded=lambda key, e_i, s, cen, nrm: cen[2] > h - 1e-6 and nrm[2] > 0.9,
-        select_fixed=lambda coords: [i + 1 for i, row in enumerate(coords)
-                                    if abs(float(row[2])) < 1e-9],
+        select_fixed=lambda coords: [
+            i + 1 for i, row in enumerate(coords) if abs(float(row[2])) < 1e-9
+        ],
         pressure_mpa=p_ref,
         nev=3,
         job="colmod",
@@ -117,7 +119,9 @@ def test_fem_pipeline_matches_euler_cantilever(tmp_path):
 def test_relative_refinement_change_logic():
     """The gate comparison itself: change is taken between the two finest levels."""
     # coarse -> fine order; only the last two entries matter
-    assert relative_refinement_change([100.0, 90.0, 89.55]) == pytest.approx(0.45 / 89.55)
+    assert relative_refinement_change([100.0, 90.0, 89.55]) == pytest.approx(
+        0.45 / 89.55
+    )
     assert relative_refinement_change([50.0, 50.0]) == 0.0
     with pytest.raises(ValueError, match="at least two"):
         relative_refinement_change([100.0])
@@ -153,10 +157,9 @@ def test_chamber_buckling_mesh_convergence(parts, params, tmp_path):
             nu=STEEL_NU,
             workdir=tmp_path,
             ccx=CCX,
-            select_loaded=lambda key, e_i, s, cen, nrm: classify_load_lock_face(
-                params, cen, nrm
-            )
-            == ATMOSPHERE,
+            select_loaded=lambda key, e_i, s, cen, nrm: (
+                classify_load_lock_face(params, cen, nrm) == ATMOSPHERE
+            ),
             select_fixed=lambda coords: load_lock_mount_nodes(params, coords),
             pressure_mpa=ATMOSPHERE_MPA,
             job=f"conv_cl{int(cl)}",
@@ -171,7 +174,9 @@ def test_chamber_buckling_mesh_convergence(parts, params, tmp_path):
     )
 
     nodes = [n for _, n, _ in history]
-    assert len(set(nodes)) == len(nodes), f"mesh did not refine at every level:\n{table}"
+    assert len(set(nodes)) == len(nodes), (
+        f"mesh did not refine at every level:\n{table}"
+    )
 
     change = relative_refinement_change([lam for _, _, lam in history])
     assert change <= CONVERGENCE_THRESHOLD, (
@@ -222,8 +227,16 @@ def test_chamber_vacuum_buckling(parts, params, tmp_path):
     # Load-case integrity: every structural face class is represented. A
     # rotting selector or geometry change would empty one of these and
     # silently trivialise the check.
-    for tag in (MOUNT, ATMOSPHERE, BORE, FLOOR_TOP, GATE_BORE,
-                PUMP_BORE, FLOOR_PASSAGE, FLANGE_UNDER_CAVITY):
+    for tag in (
+        MOUNT,
+        ATMOSPHERE,
+        BORE,
+        FLOOR_TOP,
+        GATE_BORE,
+        PUMP_BORE,
+        FLOOR_PASSAGE,
+        FLANGE_UNDER_CAVITY,
+    ):
         assert census[tag] > 0, f"load case lost all {tag} faces"
     assert census[ATMOSPHERE] > 100, "outer shell missing from the loaded set"
 

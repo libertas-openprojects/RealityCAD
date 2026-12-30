@@ -106,7 +106,9 @@ def _flat(x) -> np.ndarray:
     return np.asarray(x).ravel()
 
 
-def _detect_midside_perm_topo(vconn: np.ndarray, tri_rows: np.ndarray) -> dict[int, int] | None:
+def _detect_midside_perm_topo(
+    vconn: np.ndarray, tri_rows: np.ndarray
+) -> dict[int, int] | None:
     """Detect the gmsh->Abaqus midside permutation from surface-triangle topology.
 
     gmsh writes 2nd-order surface triangles (MSH type 9) with nodes ordered
@@ -160,8 +162,14 @@ def _detect_midside_perm_topo(vconn: np.ndarray, tri_rows: np.ndarray) -> dict[i
     return perm
 
 
-def mesh_part(part, char_length: float, *, min_fraction: float = 6.0,
-              curvature_elements: float = 0.0, name: str = "part") -> TetMesh:
+def mesh_part(
+    part,
+    char_length: float,
+    *,
+    min_fraction: float = 6.0,
+    curvature_elements: float = 0.0,
+    name: str = "part",
+) -> TetMesh:
     """Mesh a build123d ``Part`` or a STEP file path into a C3D10 tet mesh.
 
     ``char_length`` is the target element size in the model's units (mm for the
@@ -201,16 +209,22 @@ def mesh_part(part, char_length: float, *, min_fraction: float = 6.0,
             gmsh.model.occ.synchronize()
             gmsh.option.setNumber("Mesh.ElementOrder", 2)
             gmsh.option.setNumber("Mesh.CharacteristicLengthMax", float(char_length))
-            gmsh.option.setNumber("Mesh.CharacteristicLengthMin", float(char_length) / min_fraction)
+            gmsh.option.setNumber(
+                "Mesh.CharacteristicLengthMin", float(char_length) / min_fraction
+            )
             if curvature_elements > 0:
-                gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", float(curvature_elements))
+                gmsh.option.setNumber(
+                    "Mesh.MeshSizeFromCurvature", float(curvature_elements)
+                )
             gmsh.model.mesh.generate(3)
 
             nres = gmsh.model.mesh.getNodes()
             otags = np.asarray(nres[0], dtype=np.int64)
             oxyz = np.asarray(nres[1], dtype=np.float64).reshape(-1, 3)
             if len(otags) != len(oxyz):
-                raise RuntimeError(f"node tag/coord mismatch: {len(otags)} vs {len(oxyz)}")
+                raise RuntimeError(
+                    f"node tag/coord mismatch: {len(otags)} vs {len(oxyz)}"
+                )
 
             etypes, etags, econn = gmsh.model.mesh.getElements(3)
             types = [int(t) for t in np.asarray(etypes).ravel()]
@@ -282,8 +296,12 @@ def mesh_part(part, char_length: float, *, min_fraction: float = 6.0,
                         )
 
             tag2new = {int(t): i + 1 for i, t in enumerate(otags)}
-            conn = np.array([[tag2new[int(t)] for t in row] for row in aba], dtype=np.int64)
-            return TetMesh(coords=oxyz, conn=conn, midside_perm=tuple(sorted(perm.items())))
+            conn = np.array(
+                [[tag2new[int(t)] for t in row] for row in aba], dtype=np.int64
+            )
+            return TetMesh(
+                coords=oxyz, conn=conn, midside_perm=tuple(sorted(perm.items()))
+            )
         finally:
             if not already:
                 gmsh.finalize()
@@ -412,8 +430,9 @@ def write_buckle_deck(
     return "\n".join(lines) + "\n"
 
 
-def run_ccx(deck_text: str, workdir: Path, job: str, ccx: Path, *,
-            timeout: int = 3600) -> subprocess.CompletedProcess:
+def run_ccx(
+    deck_text: str, workdir: Path, job: str, ccx: Path, *, timeout: int = 3600
+) -> subprocess.CompletedProcess:
     """Write ``job.inp`` into ``workdir`` and run the ccx wrapper there."""
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)

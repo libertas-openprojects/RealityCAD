@@ -47,7 +47,15 @@ def test_no_unrequested_traffic(tmp_path, monkeypatch):
     spy = Mock()
     monkeypatch.setattr(DigiKey, "search", spy)
     assert run(STEP, tmp_path, bom=BOM)[1]["verdict"] == "PASS"
-    assert run(STEP, tmp_path, bom=BOM, live_catalogue=True,
-               declarations="tests/fixtures/prohibited_hf.json")[1]["verdict"] == "FAIL"
+    assert (
+        run(
+            STEP,
+            tmp_path,
+            bom=BOM,
+            live_catalogue=True,
+            declarations="tests/fixtures/prohibited_hf.json",
+        )[1]["verdict"]
+        == "FAIL"
+    )
     assert run(STEP, tmp_path, live_catalogue=True)[1]["verdict"] == "ERROR"
     spy.assert_not_called()

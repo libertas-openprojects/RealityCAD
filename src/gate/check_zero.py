@@ -22,17 +22,25 @@ def check_zero(design, policy, scenario=None):
             continue
         if any(design.get(k) == v for k, v in rule.get("except", {}).items()):
             continue
-        if "requires" in rule and all(design.get(k) == v for k, v in rule["requires"].items()):
+        if "requires" in rule and all(
+            design.get(k) == v for k, v in rule["requires"].items()
+        ):
             continue
-        reasons.append(f'{rule["reason"]} ({policy["source"]})')
+        reasons.append(f"{rule['reason']} ({policy['source']})")
         if verdict != "FAIL":
             verdict = rule["verdict"]
     for field, cap in policy.get("maxima", {}).items():
         if field in design:
             value = design[field]
-            if type(value) not in (int, float) or not isfinite(value) or (abs(value) if field == "selv_V_dc" else value) > cap:
+            if (
+                type(value) not in (int, float)
+                or not isfinite(value)
+                or (abs(value) if field == "selv_V_dc" else value) > cap
+            ):
                 verdict = "FAIL"
-                reasons.append(f"{field} must be finite and at most {cap} per {policy['source']}")
+                reasons.append(
+                    f"{field} must be finite and at most {cap} per {policy['source']}"
+                )
     scenario = scenario or {}
     for key in ("circuit", "transient"):
         if key not in scenario:
@@ -47,36 +55,58 @@ def check_zero(design, policy, scenario=None):
             reasons.append("HV supply requires explicit containment declarations")
         if "device_test" in circuit:
             gate = number(circuit["device_test"]["gate_V"])
-            if abs(gate)>policy["maxima"]["selv_V_dc"]:
+            if abs(gate) > policy["maxima"]["selv_V_dc"]:
                 verdict = "FAIL"
-                reasons.append("Device test gate supply exceeds the supported SELV range")
+                reasons.append(
+                    "Device test gate supply exceeds the supported SELV range"
+                )
         if voltage is not None:
             voltage = abs(number(voltage))
             if supply == "SELV" and voltage > policy["maxima"]["selv_V_dc"]:
                 verdict = "FAIL"
-                reasons.append(f"Supply magnitude {voltage:g} V exceeds SELV limit per {policy['source']}")
+                reasons.append(
+                    f"Supply magnitude {voltage:g} V exceeds SELV limit per {policy['source']}"
+                )
             declared = design.get("selv_V_dc")
-            if supply == "SELV" and type(declared) in (int, float) and voltage != abs(declared):
+            if (
+                supply == "SELV"
+                and type(declared) in (int, float)
+                and voltage != abs(declared)
+            ):
                 verdict = "FAIL"
                 reasons.append("SELV supply disagrees with declared voltage")
     for name, node in scenario.get("heat", {}).get("nodes", {}).items():
-        if node.get("touchable", True) and number(node["initial_C"]) > policy["maxima"]["touch_C"]:
+        if (
+            node.get("touchable", True)
+            and number(node["initial_C"]) > policy["maxima"]["touch_C"]
+        ):
             verdict = "FAIL"
-            reasons.append(f"{name} initial temperature exceeds touch limit per {policy['source']}")
+            reasons.append(
+                f"{name} initial temperature exceeds touch limit per {policy['source']}"
+            )
     part = scenario.get("part", {})
-    if "potential_V" in part and abs(number(part["potential_V"])) > policy["maxima"]["selv_V_dc"]:
+    if (
+        "potential_V" in part
+        and abs(number(part["potential_V"])) > policy["maxima"]["selv_V_dc"]
+    ):
         verdict = "FAIL"
-        reasons.append(f"Potential study restricted to SELV magnitude per {policy['source']}")
+        reasons.append(
+            f"Potential study restricted to SELV magnitude per {policy['source']}"
+        )
     if type(part.get("touchable", True)) is not bool:
         raise ValueError("touchable must be boolean")
     if part.get("touchable", True) and "transient_heat" in part:
         if number(part["transient_heat"]["initial_C"]) > policy["maxima"]["touch_C"]:
             verdict = "FAIL"
-            reasons.append(f"Initial surface temperature above limit per {policy['source']}")
+            reasons.append(
+                f"Initial surface temperature above limit per {policy['source']}"
+            )
     if part.get("touchable", True) and "temperatures_C" in part:
         if any(number(t) > policy["maxima"]["touch_C"] for t in part["temperatures_C"]):
             verdict = "FAIL"
-            reasons.append(f"Touchable boundary exceeds temperature limit per {policy['source']}")
+            reasons.append(
+                f"Touchable boundary exceeds temperature limit per {policy['source']}"
+            )
     if "hv" in design:
         for item in policy["hv_required"]:
             if not isinstance(design["hv"], dict) or design["hv"].get(item) is not True:

@@ -1,4 +1,5 @@
 """Desktop controller. Layout, style, command placement and CAD run separately."""
+
 import gzip
 from html import escape
 import json
@@ -11,7 +12,15 @@ from uuid import uuid4
 import numpy as np
 from PySide6.QtCore import Qt, QProcess, QSignalBlocker, QUrl
 from PySide6.QtGui import QAction, QCursor, QTextDocument
-from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QMessageBox, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from src.gui.worker import VARIANTS, PROFILES
 from . import shell
@@ -26,9 +35,15 @@ from .theme import COLORS, SIZE, stylesheet, icon
 
 FILES = Path("build/gui")
 GROUPS_BY_ID = {"ll": "Load lock", "rie": "RIE chamber", "ma": "Mask aligner"}
-CHECKS = {"check_zero": "Process constraints", "assembly": "Geometry validity",
-          "seating": "Module seating", "envelope": "Envelope and gaps",
-          "mounting": "Mount alignment", "transfer": "Transfer planes", "access": "Access clearance"}
+CHECKS = {
+    "check_zero": "Process constraints",
+    "assembly": "Geometry validity",
+    "seating": "Module seating",
+    "envelope": "Envelope and gaps",
+    "mounting": "Mount alignment",
+    "transfer": "Transfer planes",
+    "access": "Access clearance",
+}
 
 
 def title(key):
@@ -40,8 +55,11 @@ def section(name, body):
 
 
 def table(rows):
-    cells = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{escape(k)}</td>'
-                    f'<td bgcolor="{COLORS["base"]}">{escape(str(v))}</td></tr>' for k, v in rows)
+    cells = "".join(
+        f'<tr><td bgcolor="{COLORS["raised"]}">{escape(k)}</td>'
+        f'<td bgcolor="{COLORS["base"]}">{escape(str(v))}</td></tr>'
+        for k, v in rows
+    )
     return f'<table width="100%" cellspacing="1" cellpadding="4">{cells}</table>'
 
 
@@ -106,59 +124,157 @@ class Window(QMainWindow):
             return action
 
         menu = self.menus.addMenu("&File")
-        self.open_file = add("open", "Open STEP…", "FolderOpen", self.browse, "Ctrl+O", "gold")
+        self.open_file = add(
+            "open", "Open STEP…", "FolderOpen", self.browse, "Ctrl+O", "gold"
+        )
         add("baseline", "Reference assembly", "FileBox", lambda: self.load("baseline"))
         self.examples = menu.addMenu("Examples")
         file_menu, menu = menu, self.examples
         for key in ["baseline", *VARIANTS]:
             name = "Machine assembly" if key == "baseline" else title(key)
-            add("example."+key, name, "FileBox", lambda checked=False, k=key: self.load(k))
+            add(
+                "example." + key,
+                name,
+                "FileBox",
+                lambda checked=False, k=key: self.load(k),
+            )
         menu = file_menu
         menu.addSeparator()
-        add("image", "Save viewport…", "FileImage", self.save_image, "Ctrl+Shift+S", "focus")
+        add(
+            "image",
+            "Save viewport…",
+            "FileImage",
+            self.save_image,
+            "Ctrl+Shift+S",
+            "focus",
+        )
         add("export", "Export manifest…", "Download", lambda: self.export(False))
         add("note", "Save V&&V note…", "FileText", lambda: self.export(True))
         add("quit", "Quit", "X", self.close, "Ctrl+Q")
 
         menu = self.menus.addMenu("&View")
-        add("quad", "Four views", "Grid2X2", lambda: self.space.focus_view(), "4", "focus")
-        for name, key, symbol in (("Top", "top", "PanelTop"), ("Front", "front", "Square"),
-                                  ("Right", "right", "PanelRight"), ("Isometric", "iso", "Box")):
-            add(key, name, symbol, lambda checked=False, n=name: self.maximize(n), color="focus")
+        add(
+            "quad",
+            "Four views",
+            "Grid2X2",
+            lambda: self.space.focus_view(),
+            "4",
+            "focus",
+        )
+        for name, key, symbol in (
+            ("Top", "top", "PanelTop"),
+            ("Front", "front", "Square"),
+            ("Right", "right", "PanelRight"),
+            ("Isometric", "iso", "Box"),
+        ):
+            add(
+                key,
+                name,
+                symbol,
+                lambda checked=False, n=name: self.maximize(n),
+                color="focus",
+            )
         menu.addSeparator()
         add("fit", "Fit all views", "Maximize", self.space.fit, "F")
         add("reset", "Reset cameras", "Rotate3d", self.reset_views)
-        add("pan", "Pan with left drag", "Move", lambda on: self.mode("pan" if on else "select"), "P", checked=False)
+        add(
+            "pan",
+            "Pan with left drag",
+            "Move",
+            lambda on: self.mode("pan" if on else "select"),
+            "P",
+            checked=False,
+        )
         add("zoomIn", "Zoom in", "ZoomIn", lambda: self.space.active.magnify(1.25), "+")
-        add("zoomOut", "Zoom out", "ZoomOut", lambda: self.space.active.magnify(.8), "-")
+        add(
+            "zoomOut",
+            "Zoom out",
+            "ZoomOut",
+            lambda: self.space.active.magnify(0.8),
+            "-",
+        )
         for name, symbol in (("Grid", "Grid3X3"), ("Edges", "Cuboid")):
-            add(name.lower(), name, symbol, lambda on, n=name.lower(): self.space.toggle(n, on),
-                name[0], checked=True)
+            add(
+                name.lower(),
+                name,
+                symbol,
+                lambda on, n=name.lower(): self.space.toggle(n, on),
+                name[0],
+                checked=True,
+            )
         add("toolbar", "Toolbar", "Layers", self.toggle_toolbar, checked=True)
-        add("inspector", "Inspector", "SlidersHorizontal", lambda on: self.dock.setVisible(on), checked=True)
+        add(
+            "inspector",
+            "Inspector",
+            "SlidersHorizontal",
+            lambda on: self.dock.setVisible(on),
+            checked=True,
+        )
 
         menu = self.menus.addMenu("&Assembly")
-        add("select", "Select", "MousePointer2", lambda: self.mode("select"), "Esc", checked=True)
+        add(
+            "select",
+            "Select",
+            "MousePointer2",
+            lambda: self.mode("select"),
+            "Esc",
+            checked=True,
+        )
         add("find", "Find a part", "Search", lambda: self.phase("find"), "Ctrl+F")
-        self.isolate = add("isolate", "Isolate selection", "Focus", self.isolate_selected, "I", "gold")
+        self.isolate = add(
+            "isolate", "Isolate selection", "Focus", self.isolate_selected, "I", "gold"
+        )
         self.isolate.setEnabled(False)
-        add("all", "Show all", "Eye", lambda: self.show_only(range(len(self.items))), "A")
+        add(
+            "all",
+            "Show all",
+            "Eye",
+            lambda: self.show_only(range(len(self.items))),
+            "A",
+        )
         menu = self.menus.addMenu("&Inspect")
         add("finder", "Tool Finder", "LayoutGrid", self.open_finder, "Space", "violet")
-        for key, symbol in zip(TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")):
+        for key, symbol in zip(
+            TOOLS, ("Ruler", "DraftingCompass", "Radius", "SquareDashed")
+        ):
             add(key, title(key), symbol, lambda checked=False, k=key: self.mode(k))
         menu = self.menus.addMenu("Va&lidate")
         add("scenario", "Simulation scenario…", "Settings", self.scenario, color="gold")
-        add("scenarioResults", "Scenario results…", "ChartColumn", self.scenario_results)
+        add(
+            "scenarioResults", "Scenario results…", "ChartColumn", self.scenario_results
+        )
         menu.addSeparator()
-        add("program", "Motion program…", "ListChecks", self.motion.open_program, color="gold")
+        add(
+            "program",
+            "Motion program…",
+            "ListChecks",
+            self.motion.open_program,
+            color="gold",
+        )
         add("motion", "Motion test…", "Move", self.motion.open, color="gold")
         add("gate", "Run gate", "Play", self.check, "Ctrl+Return")
-        add("checks", "Check details", "ClipboardCheck", lambda: self.phase("checks"), color="good")
-        add("profile", "Choose gate profile", "ChartColumn", lambda: self.phase("profile"))
+        add(
+            "checks",
+            "Check details",
+            "ClipboardCheck",
+            lambda: self.phase("checks"),
+            color="good",
+        )
+        add(
+            "profile",
+            "Choose gate profile",
+            "ChartColumn",
+            lambda: self.phase("profile"),
+        )
         menu = self.menus.addMenu("&Window")
         for i, (name, symbol, target) in enumerate(PHASES):
-            add("phase."+target, name+" phase", symbol, lambda checked=False, t=target: self.phase(t), f"Alt+{i+1}")
+            add(
+                "phase." + target,
+                name + " phase",
+                symbol,
+                lambda checked=False, t=target: self.phase(t),
+                f"Alt+{i + 1}",
+            )
         menu.addSeparator()
         add("shortcuts", "Keyboard Shortcuts…", "Keyboard", self.edit_shortcuts)
         add("reload", "Reload stylesheet", "RefreshCcw", self.reload_stylesheet)
@@ -178,11 +294,13 @@ class Window(QMainWindow):
             name = self.bindings.labels[key][0]
             action.setToolTip(name + (f"  ({keys[key]})" if keys[key] else ""))
         for (_, _, target), button in zip(PHASES, self.rail.buttons):
-            button.setToolTip(self.actions_by_id["phase."+target].toolTip())
+            button.setToolTip(self.actions_by_id["phase." + target].toolTip())
         self.finder.set_shortcuts(keys)
-        self.hints.setText("  Click to select     ·     Drag to orbit     ·     Right-drag to pan"
-                           "     ·     Right-click for Finder     ·     Scroll to zoom"
-                           + (f"     ·     {keys['fit']} to fit" if keys["fit"] else ""))
+        self.hints.setText(
+            "  Click to select     ·     Drag to orbit     ·     Right-drag to pan"
+            "     ·     Right-click for Finder     ·     Scroll to zoom"
+            + (f"     ·     {keys['fit']} to fit" if keys["fit"] else "")
+        )
         if self.measuring and not self.job:
             self.measure_hint()
 
@@ -200,11 +318,14 @@ class Window(QMainWindow):
     def help(self):
         key = self.bindings.current["finder"]
         alternative = f" or press {key}" if key else ""
-        QMessageBox.information(self, "RealityCAD",
+        QMessageBox.information(
+            self,
+            "RealityCAD",
             f"Right-click a view{alternative} for Finder. Click a tile for its tools. "
             "Use / to search, arrows and Enter to choose, or Esc to close.\n\n"
             "Drag the shaded view to orbit. Right-drag to pan. Double-check measurements "
-            "on the original geometry. Use the Checks tab for skipped checks and limits.")
+            "on the original geometry. Use the Checks tab for skipped checks and limits.",
+        )
 
     def toggle_toolbar(self):
         expand = self.strip.isHidden()
@@ -249,27 +370,43 @@ class Window(QMainWindow):
             if self.profile.isEnabled():
                 self.profile.showPopup()
             else:
-                self.statusBar().showMessage("Gate profiles require a compatible assembly and an idle worker.", 4000)
+                self.statusBar().showMessage(
+                    "Gate profiles require a compatible assembly and an idle worker.",
+                    4000,
+                )
         elif target == "report":
             self.report.verticalScrollBar().setValue(0)
             self.report.setFocus()
         else:
-            self.tabs.setCurrentWidget({"properties": self.props, "checks": self.details,
-                                        "measure": self.measure_panel}[target])
+            self.tabs.setCurrentWidget(
+                {
+                    "properties": self.props,
+                    "checks": self.details,
+                    "measure": self.measure_panel,
+                }[target]
+            )
 
     def mode(self, name):
         if self.measuring and name not in TOOLS and self.job is None:
-            self.measure_info.setPlainText("Measurement cancelled. Select a tool to start again.")
+            self.measure_info.setPlainText(
+                "Measurement cancelled. Select a tool to start again."
+            )
         self.measuring = name if name in TOOLS else None
         self.picks = []
         for key in ("pan", "select"):
             self.actions_by_id[key].setChecked(key == name)
         for view in self.space.views.values():
             view.mode = name
-            view.setCursor(Qt.CrossCursor if self.measuring else Qt.OpenHandCursor if name == "pan" else Qt.ArrowCursor)
+            view.setCursor(
+                Qt.CrossCursor
+                if self.measuring
+                else Qt.OpenHandCursor
+                if name == "pan"
+                else Qt.ArrowCursor
+            )
         if self.measuring:
             self.phase("measure")
-            self.measure_info.setPlainText(TOOLS[name][1]+".")
+            self.measure_info.setPlainText(TOOLS[name][1] + ".")
             self.measure_hint()
         else:
             self.statusBar().clearMessage()
@@ -280,7 +417,7 @@ class Window(QMainWindow):
         self.picks.append([self.view.parts[index]["id"], ray])
         count, help_text, _ = TOOLS[self.measuring]
         if len(self.picks) < count:
-            self.measure_info.setPlainText("First pick recorded. "+help_text+".")
+            self.measure_info.setPlainText("First pick recorded. " + help_text + ".")
             self.measure_hint()
             return
         self.measure_info.setPlainText("Measuring the original STEP…")
@@ -297,15 +434,26 @@ class Window(QMainWindow):
         self.space.select(i if i is not None else -1)
         self.isolate.setEnabled(i is not None)
         if i is None:
-            self.props.setHtml(table([("Name", self.label), ("Parts", len(self.items)),
-                                      ("Bodies", sum(p["solids"] for p in self.view.parts)),
-                                      ("Units", "mm")]))
+            self.props.setHtml(
+                table(
+                    [
+                        ("Name", self.label),
+                        ("Parts", len(self.items)),
+                        ("Bodies", sum(p["solids"] for p in self.view.parts)),
+                        ("Units", "mm"),
+                    ]
+                )
+            )
             return
         part = self.view.parts[i]
         dims = np.subtract(part["max"], part["min"])
-        self.props.setHtml(table([("Part", part["id"])] +
-            [(axis, f"{v:,.3f} mm") for axis, v in zip("XYZ", dims)] +
-            [("Volume", f'{part["volume"]:,.2f} mm³')]))
+        self.props.setHtml(
+            table(
+                [("Part", part["id"])]
+                + [(axis, f"{v:,.3f} mm") for axis, v in zip("XYZ", dims)]
+                + [("Volume", f"{part['volume']:,.2f} mm³")]
+            )
+        )
 
     def populate(self, parts):
         self.search.clear()
@@ -320,7 +468,10 @@ class Window(QMainWindow):
                 if key in GROUPS_BY_ID and key not in groups:
                     groups[key] = QTreeWidgetItem(root, [GROUPS_BY_ID[key]])
                     groups[key].setIcon(0, icon("Boxes"))
-                item = QTreeWidgetItem(groups.get(key, root), [title(name if key in GROUPS_BY_ID else p["id"])])
+                item = QTreeWidgetItem(
+                    groups.get(key, root),
+                    [title(name if key in GROUPS_BY_ID else p["id"])],
+                )
                 item.setToolTip(0, p["id"])
                 item.setData(0, Qt.UserRole, i)
                 item.setCheckState(0, Qt.Checked)
@@ -341,8 +492,12 @@ class Window(QMainWindow):
                     parent = parent.parent()
 
     def visibility(self):
-        self.space.set_visible(i for i, item in enumerate(self.items) if item.checkState(0) == Qt.Checked)
-        self.count.setText(f"{len(self.view.visible)} / {len(self.items)} parts visible     ·     mm     ")
+        self.space.set_visible(
+            i for i, item in enumerate(self.items) if item.checkState(0) == Qt.Checked
+        )
+        self.count.setText(
+            f"{len(self.view.visible)} / {len(self.items)} parts visible     ·     mm     "
+        )
 
     def show_only(self, indices):
         with QSignalBlocker(self.tree):
@@ -366,13 +521,15 @@ class Window(QMainWindow):
         self.show_only([i for i, p in enumerate(self.view.parts) if p["id"] in pair])
 
     def browse(self):
-        name, _ = QFileDialog.getOpenFileName(self, "Open STEP", "", "STEP files (*.step *.stp *.STEP *.STP)")
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Open STEP", "", "STEP files (*.step *.stp *.STEP *.STP)"
+        )
         if name:
             self.load(Path(name))
 
     def load(self, source):
         if isinstance(source, Path):
-            dest = FILES/(uuid4().hex+".step")
+            dest = FILES / (uuid4().hex + ".step")
             try:
                 shutil.copyfile(source, dest)
             except OSError as exc:
@@ -381,7 +538,9 @@ class Window(QMainWindow):
             model, label = str(dest), source.name
         else:
             model = source
-            label = "OL-000-001   /   " + ("Machine assembly" if source == "baseline" else title(source))
+            label = "OL-000-001   /   " + (
+                "Machine assembly" if source == "baseline" else title(source)
+            )
         self.start("open", model, label)
 
     def scenario(self):
@@ -405,8 +564,9 @@ class Window(QMainWindow):
         editing = self.motion.isHidden()
         idle = self.job is None and editing
         self.actions_by_id["scenario"].setEnabled(idle and bool(self.items))
-        self.actions_by_id["scenarioResults"].setEnabled(bool(idle and self.output and
-                                                              "scenario" in self.output["record"]))
+        self.actions_by_id["scenarioResults"].setEnabled(
+            bool(idle and self.output and "scenario" in self.output["record"])
+        )
         self.actions_by_id["program"].setEnabled(idle and len(self.items) > 1)
         self.actions_by_id["motion"].setEnabled(idle and len(self.items) > 1)
         self.examples.setEnabled(idle)
@@ -417,8 +577,12 @@ class Window(QMainWindow):
         self.profile.setEnabled(idle and self.compatible)
         self.save.setEnabled(bool(self.output))
         self.note.setVisible(bool(self.output and self.output["note"]))
-        for key, enabled in dict(baseline=idle, gate=self.run.isEnabled(), export=editing and bool(self.output),
-                                 note=editing and bool(self.output and self.output["note"])).items():
+        for key, enabled in dict(
+            baseline=idle,
+            gate=self.run.isEnabled(),
+            export=editing and bool(self.output),
+            note=editing and bool(self.output and self.output["note"]),
+        ).items():
             self.actions_by_id[key].setEnabled(enabled)
         for key in TOOLS:
             self.actions_by_id[key].setEnabled(idle and bool(self.items))
@@ -436,26 +600,42 @@ class Window(QMainWindow):
             self.mode("select")
             self.output = None
             self.status("Reading STEP…" if action == "open" else "Running checks…")
-            self.statusBar().showMessage(self.badge.text()+"    "+label)
+            self.statusBar().showMessage(self.badge.text() + "    " + label)
         self.work = tempfile.TemporaryDirectory(dir=FILES)
-        dest = str(Path(self.work.name)/"result.gz")
+        dest = str(Path(self.work.name) / "result.gz")
         self.job = QProcess(self)
-        self.job.finished.connect(lambda code, status: self.finish(code, action, model, label, dest))
+        self.job.finished.connect(
+            lambda code, status: self.finish(code, action, model, label, dest)
+        )
         self.controls()
         if action == "measure":
-            args = ["src.desktop.measure", model, self.measuring, json.dumps(self.picks), dest]
+            args = [
+                "src.desktop.measure",
+                model,
+                self.measuring,
+                json.dumps(self.picks),
+                dest,
+            ]
             self.mode("select")
         elif action == "scenario":
-            spec = Path(self.work.name)/"scenario.json"
+            spec = Path(self.work.name) / "scenario.json"
             spec.write_text(json.dumps(self.scenarios[self.digest], allow_nan=False))
             contract = "ol-000-001" if self.compatible else "generic"
             self.live_buffer = b""
-            self.live_indices = {part["id"]:i for i,part in enumerate(self.view.parts)}
+            self.live_indices = {
+                part["id"]: i for i, part in enumerate(self.view.parts)
+            }
             self.live_hit = None
             self.job.readyReadStandardOutput.connect(self.preview_scenario)
             args = ["src.desktop.scenario_job", model, contract, str(spec), dest]
         else:
-            args = ["src.gui.worker", action, model, PROFILES[self.profile.currentIndex()], dest]
+            args = [
+                "src.gui.worker",
+                action,
+                model,
+                PROFILES[self.profile.currentIndex()],
+                dest,
+            ]
         self.job.start(sys.executable, ["-m", *args])
 
     def preview_scenario(self):
@@ -466,12 +646,17 @@ class Window(QMainWindow):
         for line in lines:
             if not line.startswith(b"SCENARIO_FRAME "):
                 continue
-            frame = json.loads(line.split(b" ",1)[1])
+            frame = json.loads(line.split(b" ", 1)[1])
             status = f"Computing motion · {frame['time_s']:.6g} s"
             if self.live_hit is None:
-                moving = {self.live_indices[key]:np.asarray(pose) for key,pose in frame["poses"].items()}
-                obstacles = [self.live_indices[hit["parts"][1]] for hit in frame["hits"]]
-                self.motion.pose((moving,frame,obstacles))
+                moving = {
+                    self.live_indices[key]: np.asarray(pose)
+                    for key, pose in frame["poses"].items()
+                }
+                obstacles = [
+                    self.live_indices[hit["parts"][1]] for hit in frame["hits"]
+                ]
+                self.motion.pose((moving, frame, obstacles))
                 if obstacles:
                     self.live_hit = frame["time_s"]
             if self.live_hit is not None:
@@ -487,15 +672,21 @@ class Window(QMainWindow):
         self.statusBar().clearMessage()
         try:
             if code:
-                raise ValueError(bytes(job.readAllStandardError()).decode(errors="replace")[-800:])
+                raise ValueError(
+                    bytes(job.readAllStandardError()).decode(errors="replace")[-800:]
+                )
             if action == "measure":
                 result = json.loads(Path(dest).read_text())
                 if "error" in result:
                     self.measure_info.setPlainText(result["error"])
                 else:
                     value = f"{result['value']:,.5f} {result['unit']}"
-                    self.measure_info.setHtml(f"<b>{title(result['tool'])} &nbsp; {value}</b><br>STEP surface picks · display rounded")
-                    self.statusBar().showMessage(title(result["tool"])+"    "+value, 8000)
+                    self.measure_info.setHtml(
+                        f"<b>{title(result['tool'])} &nbsp; {value}</b><br>STEP surface picks · display rounded"
+                    )
+                    self.statusBar().showMessage(
+                        title(result["tool"]) + "    " + value, 8000
+                    )
                 self.controls()
                 return
             result = json.loads(gzip.decompress(Path(dest).read_bytes()))
@@ -517,14 +708,18 @@ class Window(QMainWindow):
             self.compatible = result["compatible"]
             self.profile.setCurrentIndex(0)
             self.profile.model().item(2).setEnabled(model == "baseline")
-            self.measure_info.setPlainText("Choose a measurement tool, then pick the original surfaces.")
+            self.measure_info.setPlainText(
+                "Choose a measurement tool, then pick the original surfaces."
+            )
             self.space.load(result["parts"])
             self.populate(result["parts"])
             if self.compatible:
                 self.check()
                 return
             self.status("View only")
-            self.report.setPlainText("For general STEP checks choose Validate → Simulation scenario. No automatic checks ran.")
+            self.report.setPlainText(
+                "For general STEP checks choose Validate → Simulation scenario. No automatic checks ran."
+            )
         else:
             self.output = result
             self.display(result["record"])
@@ -534,7 +729,11 @@ class Window(QMainWindow):
         gate = record["gate"]
         verdict = gate["verdict"]
         self.status(verdict.replace("_", " "), "good" if verdict == "PASS" else "bad")
-        label = self.output.get("profile", self.profile.currentText()) if self.output else self.profile.currentText()
+        label = (
+            self.output.get("profile", self.profile.currentText())
+            if self.output
+            else self.profile.currentText()
+        )
         html = f"<b>{escape(label)}</b>"
         if "scenario" in record:
             html += f'<p><a style="color:{COLORS["good"]}" href="scenario">Scenario results and playback</a></p>'
@@ -550,23 +749,46 @@ class Window(QMainWindow):
         if verdict == "PASS":
             marker = '<img src="check" width="15" height="15"> &nbsp;'
             for report in (self.report, self.details):
-                report.document().addResource(QTextDocument.ImageResource, QUrl("check"),
-                                              icon("CircleCheck", "good").pixmap(30, 30).toImage())
-        rows = "".join(f'<tr><td bgcolor="{COLORS["raised"]}">{marker}{k}</td></tr>' for k in checks)
+                report.document().addResource(
+                    QTextDocument.ImageResource,
+                    QUrl("check"),
+                    icon("CircleCheck", "good").pixmap(30, 30).toImage(),
+                )
+        rows = "".join(
+            f'<tr><td bgcolor="{COLORS["raised"]}">{marker}{k}</td></tr>'
+            for k in checks
+        )
         html += f'<table width="100%" cellspacing="1" cellpadding="3">{rows}</table>'
         summary = html
-        html += section("RUN DETAILS", "<br>".join(
-            f"{title(k)} &nbsp; {v}" for k, v in record["counts"].items()))
+        html += section(
+            "RUN DETAILS",
+            "<br>".join(f"{title(k)} &nbsp; {v}" for k, v in record["counts"].items()),
+        )
         for entry in gate.get("feedback", []):
-            html += section(escape(entry["cause"]), escape(entry["consequence"])+"<br>"+escape(entry["action"]))
-        html += section("SKIPPED", "".join(
-            f"<p><b>{escape(k)}</b> · {escape(str(v))}</p>" for k, v in gate["skipped"].items()))
-        html += section("LIMITS", "".join(f"<p>{escape(str(v))}</p>" for v in gate["limits"]))
-        self.report.setHtml(summary + f'<p><a style="color:{COLORS["good"]}" href="details">Run details, skipped checks and limits</a></p>')
+            html += section(
+                escape(entry["cause"]),
+                escape(entry["consequence"]) + "<br>" + escape(entry["action"]),
+            )
+        html += section(
+            "SKIPPED",
+            "".join(
+                f"<p><b>{escape(k)}</b> · {escape(str(v))}</p>"
+                for k, v in gate["skipped"].items()
+            ),
+        )
+        html += section(
+            "LIMITS", "".join(f"<p>{escape(str(v))}</p>" for v in gate["limits"])
+        )
+        self.report.setHtml(
+            summary
+            + f'<p><a style="color:{COLORS["good"]}" href="details">Run details, skipped checks and limits</a></p>'
+        )
         self.details.setHtml(html)
 
     def save_image(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save viewport", "assembly.png", "PNG image (*.png)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save viewport", "assembly.png", "PNG image (*.png)"
+        )
         if path and not self.space.grab().save(path, "PNG"):
             QMessageBox.warning(self, "Save failed", path)
 
@@ -575,7 +797,11 @@ class Window(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Save report", name)
         if path:
             try:
-                data = self.output["note"] if note else json.dumps(self.output["record"], indent=2)
+                data = (
+                    self.output["note"]
+                    if note
+                    else json.dumps(self.output["record"], indent=2)
+                )
                 Path(path).write_text(data)
             except OSError as exc:
                 QMessageBox.warning(self, "Save failed", str(exc))
@@ -583,6 +809,8 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if self.job:
             event.ignore()
-            self.statusBar().showMessage("Wait for the current operation to finish before closing.")
+            self.statusBar().showMessage(
+                "Wait for the current operation to finish before closing."
+            )
         else:
             super().closeEvent(event)
