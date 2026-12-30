@@ -305,7 +305,10 @@ def campaign(job, options):
             case["residual"] = case["value"]-target
             case["within_measurement"] = abs(case["residual"]) <= uncertainty
     valid = [case for case in cases if "value" in case]
-    out = dict(cases=cases, paths=paths, observed=observed, complete=len(valid)==len(cases))
+    complete = len(valid)==len(cases) and all(
+        row.get("simulation_verdict",row["verdict"])!="ERROR"
+        and metrics.keys() <= row.get("metrics",{}).keys() for row in cases)
+    out = dict(cases=cases, paths=paths, observed=observed, complete=complete)
     summarize_cases(out, nominal, paths, paired or bool(weights), paired)
     if "modes" in base:
         states = {}
@@ -354,7 +357,7 @@ def campaign(job, options):
         job.gate["limits"].append("Metric intervals cover evaluated cases only. Weights describe the declared "
             "input distribution. No extrapolation, confidence level or model error bound. Verify units.")
         for name,metric in metrics.items():
-            if not all(name in row.get("metrics",{}) and row["verdict"]!="ERROR" for row in cases):
+            if not complete:
                 job.gate["skipped"]["metric "+name] = "Incomplete cases. No interval inferred."
                 continue
             values = [row["metrics"][name] for row in cases]

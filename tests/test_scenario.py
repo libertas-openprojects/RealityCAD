@@ -1856,7 +1856,9 @@ def test_multi_metric_fit_envelopes(study):
     campaign["metrics"]["gap"]["observe"]=["fit","missing"]
     r = study(fit=fit,campaign=campaign)
     assert r["gate"]["verdict"]=="ERROR"
-    assert "gap" not in r["scenario"]["studies"]["campaign"]["envelopes"]
+    sweep = r["scenario"]["studies"]["campaign"]
+    assert not sweep["complete"] and not sweep["envelopes"]
+    assert "distribution" not in sweep
 
 
 @pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
