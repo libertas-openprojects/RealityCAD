@@ -4666,3 +4666,75 @@ def test_die_limits_and_feedback(study):
     assert hot[-1]["electrical"]["current_A"] != pytest.approx(
         other[-1]["electrical"]["current_A"]
     )
+
+
+def nonlinear_bridge_inputs():
+    spec = bridge_inputs()
+    mech = spec["mechanism"]
+    mech.update(dt_s=1e-5, refine=False)
+    b = mech["inductive"]["bridge"]
+    b.update(
+        max_step_s=1e-8,
+        nonlinear=dict(
+            source="Synthetic VDMOS bridge",
+            gate_ohm=10,
+            cgs_F=1e-9,
+            cgd_min_F=50e-12,
+            cgd_max_F=500e-12,
+            slope_per_V=0.5,
+            cjo_F=300e-12,
+            diode=dict(
+                saturation_A=1e-9, series_ohm=0.1, transit_s=50e-9, cjo_F=100e-12
+            ),
+            breakdown=dict(
+                voltage_V=4.3, reference_A=0.001, saturation_A=1e-14, series_ohm=0.1
+            ),
+            feedback_rise_s=1e-7,
+            replay_tolerance_A=1e-6,
+        ),
+    )
+    return spec
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_continuous_bridge(study):
+    pytest.importorskip("mujoco")
+    r = study(**nonlinear_bridge_inputs())
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    import numpy as np
+
+    out = r["scenario"]["studies"]["mechanism"]
+    trace = out["switching_history"]
+    assert np.all(np.diff([s["time_s"] for s in trace]) > 0)
+    assert max(s["AL_diode_A"] for s in trace) > 0 > min(s["AL_diode_A"] for s in trace)
+    assert max(s["AH_breakdown_W"] for s in trace) > 0
+    assert max(abs(s["back_emf_V"]) for s in trace) > 0
+    assert max(abs(s["AH_command_V"] - s["AH_Vgs"]) for s in trace) > 0
+    last = out["history"][-1]["electrical"]
+    assert not last["powered"] and last["current_A"] > 0
+    assert last["replay_error_A"] < 1e-6 and last["breakdown_J"]["AH"] > 1e-7
+    spec = nonlinear_bridge_inputs()
+    device = spec["mechanism"]["inductive"]["bridge"]["nonlinear"]
+    device.update(max_reverse_A=1e-4, max_breakdown_J=1e-7)
+    device["diode"]["transit_s"] = 0
+    fast = study(**spec)
+    assert fast["gate"]["verdict"] == "FAIL", fast["gate"]["failures"]
+    hits = [f for f in fast["findings"] if f["check"] == "bridge limit"]
+    for key in ("max_reverse_A", "max_breakdown_J"):
+        assert any(key in f["message"] for f in hits)
+    other = fast["scenario"]["studies"]["mechanism"]["history"][-1]["electrical"]
+    assert other["reverse_charge_C"]["AL"] < last["reverse_charge_C"]["AL"]
+    spec = nonlinear_bridge_inputs()
+    mech = spec["mechanism"]
+    mech.update(steps=2)
+    del mech["power_loss_step"]
+    device = mech["inductive"]["bridge"]["nonlinear"]
+    device["cgd_max_F"] = device["cgd_min_F"]
+    linear = study(**spec)
+    assert linear["gate"]["verdict"] == "REVIEW_REQUIRED", linear["gate"]["failures"]
+    initial = out["history"][1]["electrical"]
+    assert linear["scenario"]["studies"]["mechanism"]["history"][1]["electrical"][
+        "current_A"
+    ] != pytest.approx(initial["current_A"])

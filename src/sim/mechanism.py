@@ -439,6 +439,7 @@ def mechanism(job, spec):
         shutdown = (
             "gate commands off, capacitors discharging, bus connected"
             if feedback.drive.bridge.charge
+            or getattr(feedback.drive.bridge, "continuous", False)
             else "gates disabled, bus connected"
         )
     if loss < steps:

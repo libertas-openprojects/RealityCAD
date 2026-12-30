@@ -99,6 +99,8 @@ class Bridge:
         self.previous = set()
         self.history = []
         self.summary = self.state()
+        if getattr(self, "continuous", False):
+            return
         if not self.charge:
             job.gate["limits"].append("Ideal gate voltage sources without gate charge.")
         if not self.thermal:

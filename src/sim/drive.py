@@ -52,6 +52,15 @@ class InductiveDrive:
 
             if "driver_ohm" in spec:
                 raise ValueError("Use the MOSFET bridge or driver_ohm, not both")
+            if "nonlinear" in spec["bridge"]:
+                from .continuous_bridge import ContinuousBridge
+
+                if ring or any(node.get("bridge_heat") for node in nodes.values()):
+                    raise ValueError(
+                        "Continuous bridge excludes passive loops and bridge_heat"
+                    )
+                self.bridge = ContinuousBridge(job, spec["bridge"], dt)
+                return
             self.bridge = Bridge(job, spec["bridge"], dt)
             if self.joule is not None:
                 self.joule["bridge_W"] = [0.0]
@@ -71,6 +80,8 @@ class InductiveDrive:
         """Integrate the preceding interval before sampling the next control action."""
         if not step:
             return 0.0
+        if getattr(self.bridge, "continuous", False):
+            return self.bridge.advance(step, self)
         lines = ["Winding current"]
         signals = {"current_A": "i(lmotor)"}
         if self.bridge:
@@ -168,7 +179,11 @@ class InductiveDrive:
             back_emf_V=self.emf,
             effort=number(self.current * motor.gain),
             previous_peak_A=self.peak,
-            previous_driver_loss_W=self.driver_loss,
+            **(
+                {}
+                if getattr(self.bridge, "continuous", False)
+                else dict(previous_driver_loss_W=self.driver_loss)
+            ),
             stored_J=number(stored),
             **(self.bridge.summary if self.bridge else {}),
         )
