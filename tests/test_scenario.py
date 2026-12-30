@@ -4764,3 +4764,31 @@ def test_unresolved_maxwell(study):
     report = study(electromagnetic=dict(em_inputs(), residual_tolerance=1e-25))
     assert report["gate"]["verdict"] == "ERROR"
     assert "Unresolved Maxwell residual" in str(report["gate"]["failures"])
+
+
+def test_maxwell_example_refinement(tmp_path):
+    """Compare integrated loss separately from mesh-dependent cell peaks."""
+    require_fields()
+    spec = json.loads(Path("docs/examples/maxwell.json").read_text())
+
+    def solve(mesh_mm, order):
+        spec["electromagnetic"].update(mesh_mm=mesh_mm, order=order)
+        config = tmp_path / f"maxwell-{mesh_mm}-{order}.json"
+        config.write_text(json.dumps(spec))
+        report, gate = run(
+            "docs/examples/slide.step", tmp_path, contract="generic", scenario=config
+        )
+        record = json.loads(report.read_text())
+        validate(record)
+        assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+        return record["scenario"]["studies"]["electromagnetic"]
+
+    settings = spec["electromagnetic"]
+    example = solve(settings["mesh_mm"], settings["order"])
+    coarse = solve(0.8, 3)
+    lower = solve(0.45, 2)
+    for result in (coarse, lower):
+        assert result["eddy_total_W"] == pytest.approx(
+            example["eddy_total_W"], rel=0.005
+        )
+    assert max(coarse["current_rms_A_m2"]) < max(example["current_rms_A_m2"])

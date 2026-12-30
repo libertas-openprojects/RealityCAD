@@ -103,6 +103,7 @@ acceptance criteria are numerical regression checks, without hardware calibratio
 | Capability | Evidence |
 |---|---|
 | 3D Maxwell | `test_volume_maxwell` requires positive loss. `test_unresolved_maxwell` requires ERROR when the residual exceeds tolerance. |
+| Example resolution | `test_maxwell_example_refinement` compares integrated eddy loss at the example settings against separate changes to mesh size and order. The acceptance band is 0.5% for this fixture only. Peak cell RMS current density still changes with cell size. |
 | Eddy heating | `test_spherical_eddy_limit` requires refinement to reduce error below 5% against its low-induction sphere integral. `test_field_thermal_limits` checks current, touch and internal temperature findings. |
 | Local hysteresis | `test_volume_hysteresis` checks distinct cell paths, closure, saturated loop work within 1% of the analytical area and combined heat rejection. |
 | Switching and motion | `test_continuous_bridge` checks back EMF, shutdown current, replay, sensitivity to diode transit time and gate capacitance, and both reverse-branch limits. |
