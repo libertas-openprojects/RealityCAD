@@ -4738,3 +4738,29 @@ def test_continuous_bridge(study):
     assert linear["scenario"]["studies"]["mechanism"]["history"][1]["electrical"][
         "current_A"
     ] != pytest.approx(initial["current_A"])
+
+
+def test_field_thermal_limits(study):
+    require_fields()
+    spec = dict(
+        em_inputs(), heat=dict(field_heat(), ambient_C=80, max_C=70), max_density_A_m2=1
+    )
+    report = study(electromagnetic=spec)
+    assert report["gate"]["verdict"] == "FAIL"
+    assert {"field temperature", "touch temperature", "electromagnetic limit"} <= {
+        f["check"] for f in report["findings"]
+    }
+    spec["heat"]["touchable"] = False
+    report = study(electromagnetic=spec)
+    assert any(
+        "electromagnetic touch" in str(item) for item in report["gate"]["skipped"]
+    )
+    assert "touch temperature" not in {f["check"] for f in report["findings"]}
+    assert report["gate"]["verdict"] == "FAIL"
+
+
+def test_unresolved_maxwell(study):
+    require_fields()
+    report = study(electromagnetic=dict(em_inputs(), residual_tolerance=1e-25))
+    assert report["gate"]["verdict"] == "ERROR"
+    assert "Unresolved Maxwell residual" in str(report["gate"]["failures"])

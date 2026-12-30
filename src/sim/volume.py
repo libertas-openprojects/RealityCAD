@@ -163,7 +163,9 @@ def electromagnetic(job, spec):
 def temperature(job, spec, data, load, total):
     heat = spec["heat"]
     check_keys(
-        heat, "source conductivity_W_mK film_W_m2K ambient_C power_tolerance_W", "max_C"
+        heat,
+        "source conductivity_W_mK film_W_m2K ambient_C power_tolerance_W",
+        "max_C touchable",
     )
     label(heat["source"])
     ambient = number(heat["ambient_C"])
@@ -184,6 +186,25 @@ def temperature(job, spec, data, load, total):
                 parts=[spec["part"]],
                 message=f"Thermal power imbalance {mismatch:g} W",
             )
+        )
+    if type(heat.get("touchable", True)) is not bool:
+        raise ValueError("touchable must be boolean")
+    if heat.get("touchable", True):
+        # A P1 surface reaches its maximum at a boundary vertex.
+        surface = np.flatnonzero(data["surface"].diagonal() > 0)
+        hottest = int(surface[temp[surface].argmax()])
+        limit = job.policy["maxima"]["touch_C"]
+        if temp[hottest] > limit:
+            job.findings.append(
+                dict(
+                    check="touch temperature",
+                    parts=[spec["part"]],
+                    message=f"{spec['part']} surface node {hottest} reached {temp[hottest]:g} °C above {limit:g} °C",
+                )
+            )
+    else:
+        job.gate["skipped"]["electromagnetic touch " + spec["part"]] = (
+            "Declared inaccessible"
         )
     if "max_C" in heat and temp[peak] > number(heat["max_C"]):
         job.findings.append(
