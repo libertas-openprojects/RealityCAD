@@ -85,6 +85,17 @@ class Bridge:
                         message=f"Initial junction temperature {self.thermal.ambient:g} °C above {self.thermal.limit:g} °C",
                     )
                 )
+        if self.thermal and self.thermal.sink and self.thermal.sink.limit is not None:
+            self.limits["sink_limit_C"] = self.thermal.sink.limit
+            if self.thermal.ambient > self.thermal.sink.limit:
+                job.findings.append(
+                    dict(
+                        check="bridge limit",
+                        device="sink",
+                        time_s=0.0,
+                        message=f"Initial sink temperature {self.thermal.ambient:g} °C above {self.thermal.sink.limit:g} °C",
+                    )
+                )
         self.previous = set()
         self.history = []
         self.summary = self.state()
@@ -108,6 +119,8 @@ class Bridge:
         if self.charge:
             state["gate_stored_J"] = self.charge.energy()
         if self.thermal:
+            if self.thermal.sink:
+                state.update(self.thermal.sink.summary)
             state["junction_C"] = self.thermal.temperature.copy()
             state["hottest_junction_C"] = max(self.thermal.temperature.values())
         return state
@@ -180,6 +193,7 @@ class Bridge:
         gate_before = self.charge.energy() if self.charge else 0.0
         gate_power = np.zeros_like(t)
         gate_loss = np.zeros_like(t)
+        devices = {}
         vds, gate_current, gate_voltage, temperatures, extra = {}, {}, {}, {}, {}
 
         for name, (d, s) in self.devices.items():
@@ -191,8 +205,7 @@ class Bridge:
             dissipated = drop * raw[name + "_A"]
             loss += dissipated
             if self.thermal:
-                temperatures[name] = self.thermal.observe(name, t, dissipated)
-                extra[name + "_junction_C"] = temperatures[name]
+                devices[name] = dissipated
                 extra[name + "_device_W"] = dissipated
             if self.charge:
                 source = np.asarray(raw[s + "_V"]) if s != "0" else 0.0
@@ -206,12 +219,23 @@ class Bridge:
                 )
                 extra[name + "_gate_A"] = current
                 extra[name + "_command_V"] = command
+        snubber_loss = np.zeros_like(t)
         before = self.capacitor_energy()
         for node in self.initial:
-            loss += (
+            snubber_loss += (
                 np.subtract(raw[node + "_V"], raw["c" + node + "_V"]) ** 2 / self.esr
             )
             self.initial[node] = raw["c" + node + "_V"][-1]
+
+        loss += snubber_loss
+        sink = {}
+        if self.thermal:
+            temperatures, readings = self.thermal.observe(
+                step, t, devices, snubber_loss + gate_loss
+            )
+            extra.update(readings)
+            if self.thermal.sink:
+                sink["sink"] = readings["sink_C"]
 
         def average(values):
             return number(float((t[0] * values[0] + np.trapezoid(values, t)) / self.dt))
@@ -238,6 +262,7 @@ class Bridge:
             ("max_abs_vgs_V", gate_voltage),
             ("max_gate_A", gate_current),
             ("limit_C", temperatures),
+            ("sink_limit_C", sink),
         ]:
             if key not in self.limits:
                 continue

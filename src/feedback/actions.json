@@ -25,6 +25,7 @@
   "FMI": ["The coupled result is unresolved", "Check exchange units, step refinement and the analytic reference."],
   "bridge limit": ["A switching peak exceeds a declared limit", "Inspect the switching traces, device ratings and gate timing."],
   "flux balance": ["Flux change and integrated voltage disagree", "Refine the circuit time step and verify the core dimensions and turns."],
+  "bridge thermal energy": ["The bridge heat balance is unresolved", "Check the shared sink, junction data and energy tolerance. Compare electrical and motion time steps."],
   "bridge energy": ["The electrical energy balance is unresolved", "Check circuit parameters, reduce the maximum circuit time step and compare energy residuals."],
   "sleeve density": ["Sleeve current density exceeds its declared limit", "Inspect the affected cells, refine the grid and electrical step, and verify resistivity and excitation."],
   "device limit": ["A switching pulse exceeded a declared device limit", "Inspect the raw pulse traces and verify gate drive, diode and load parameters against measured data."],

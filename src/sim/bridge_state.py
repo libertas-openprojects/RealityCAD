@@ -1,7 +1,7 @@
 """Explicit state carried across successive ngspice bridge intervals."""
 
 import numpy as np
-from scipy.special import hyp1f1
+from .bridge_cooling import SharedSink, junction_trace
 
 from .study import check_keys, number
 from .evidence import label
@@ -57,27 +57,6 @@ class GateCharge:
         return command, (command - gs) / self.resistance
 
 
-def junction_trace(t, power, initial, ambient, resistance, capacity):
-    """Solve C dT/dt = P - (T-Ta)/R exactly for each linear power segment.
-
-    Hold the first power sample back to t=0 like the electrical work integral.
-    The ramp integral uses 1F1(1;3;-x)/2 to avoid cancellation at small x.
-    """
-    dt = np.diff(t, prepend=0.0)
-    x = dt / (resistance * capacity)
-    start = np.r_[power[0], power[:-1]]
-    change = -np.expm1(-x)
-    forcing = resistance * start * change + np.diff(
-        power, prepend=power[0]
-    ) * dt / capacity * 0.5 * hyp1f1(1, 3, -x)
-    rise = initial - ambient
-    temperatures = np.empty_like(t, dtype=float)
-    for i in range(len(t)):
-        rise += forcing[i] - change[i] * rise
-        temperatures[i] = ambient + rise
-    return temperatures
-
-
 class Junctions:
     """One local thermal RC per device. Parameters held during each motion step."""
 
@@ -85,7 +64,7 @@ class Junctions:
         check_keys(
             spec,
             "source ambient_C reference_C thermal_K_W capacity_J_K resistance_per_K threshold_V_K min_C max_C",
-            "limit_C",
+            "limit_C shared_sink",
         )
         label(spec["source"])
         self.ambient = number(spec["ambient_C"])
@@ -105,10 +84,17 @@ class Junctions:
             )
         self.limit = number(spec["limit_C"]) if "limit_C" in spec else None
         self.temperature = dict.fromkeys(devices, self.ambient)
+        self.sink = None
+        if "shared_sink" in spec:
+            self.sink = SharedSink(job, spec["shared_sink"], self)
+        else:
+            job.gate["limits"].append(
+                "Independent junction RCs to fixed ambient. No die coupling."
+            )
         job.gate["limits"].append(
-            "Independent junction RCs initially at fixed ambient. Linear power between circuit samples. "
+            "Junctions start at ambient. Linear power between circuit samples. "
             "Device branch power includes series losses, excludes snubbers and gate resistors. Threshold and drain/source "
-            "resistances update at motion boundaries. Fixed diode parameters and transconductance. No die coupling. "
+            "resistances update at motion boundaries. Fixed diode parameters and transconductance. "
             "bridge_heat independently projects total losses onto the selected node. Its temperature does not feed back."
         )
 
@@ -117,22 +103,31 @@ class Junctions:
         factor = number(1 + self.alpha * delta, positive=True)
         return number(vt + self.slope * delta, positive=True), rd * factor, rs * factor
 
-    def observe(self, name, t, power):
-        trace = junction_trace(
-            t,
-            power,
-            self.temperature[name],
-            self.ambient,
-            self.resistance,
-            self.capacity,
-        )
-        if (
-            not np.isfinite(trace).all()
-            or trace.min() < self.low
-            or trace.max() > self.high
-        ):
-            raise ValueError(
-                f"{name} junction outside sourced temperature range [{self.low:g}, {self.high:g}] °C"
-            )
-        self.temperature[name] = float(trace[-1])
-        return trace
+    def observe(self, step, t, power, auxiliary):
+        if self.sink:
+            traces, extra = self.sink.advance(step, t, power, auxiliary)
+        else:
+            extra = {}
+            traces = {
+                name: junction_trace(
+                    t,
+                    watts,
+                    self.temperature[name],
+                    self.ambient,
+                    self.resistance,
+                    self.capacity,
+                )
+                for name, watts in power.items()
+            }
+        for name, trace in traces.items():
+            if (
+                not np.isfinite(trace).all()
+                or trace.min() < self.low
+                or trace.max() > self.high
+            ):
+                raise ValueError(
+                    f"{name} junction outside sourced temperature range [{self.low:g}, {self.high:g}] °C"
+                )
+            self.temperature[name] = float(trace[-1])
+            extra[name + "_junction_C"] = trace
+        return traces, extra

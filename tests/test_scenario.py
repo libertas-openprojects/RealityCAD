@@ -4329,3 +4329,150 @@ def test_bridge_model_range_and_resolution(study):
     assert r["gate"]["verdict"] == "ERROR" and "outside sourced" in str(
         r["gate"]["failures"]
     )
+
+
+def shared_sink_inputs():
+    spec = electrothermal_inputs()
+    spec["mechanism"]["inductive"]["bridge"]["junctions"]["shared_sink"] = dict(
+        source="Synthetic common mount and direct thermal path",
+        thermal_K_W=10,
+        capacity_J_K=2e-5,
+        energy_tolerance_J=1e-14,
+        include_auxiliary=True,
+        links=[{"from": "AH", "to": "AL", "thermal_K_W": 5}],
+    )
+    return spec
+
+
+def test_shared_sink_reference():
+    from types import SimpleNamespace
+    import numpy as np
+    from scipy.linalg import expm
+    from src.sim.bridge_state import Junctions
+    from src.sim.bridge import Bridge
+
+    job = SimpleNamespace(gate={"limits": []}, findings=[])
+    spec = shared_sink_inputs()["mechanism"]["inductive"]["bridge"]["junctions"]
+    model = Junctions(job, spec, Bridge.devices)
+    # Independent state-space solution under constant and ramped loads,
+    # including integrated heat leaving the common node.
+    times = np.array([0.0, 1e-10, 1e-6, 5e-5, 1e-4])
+    loads = {name: np.zeros_like(times) for name in Bridge.devices}
+    loads["AH"][:] = 1.0
+    loads["BH"][:] = times * 2000
+    aux = np.full_like(times, 0.2)
+    traces, extra = model.observe(1, times, loads, aux)
+    network = np.zeros((8, 8))
+    # states AH, AL, BH, BL, sink, rejected heat, time, constant
+    for i in range(4):
+        network[i, i] = -1 / 50
+        network[i, 4] = network[4, i] = 1 / 50
+    network[4, 4] = -4 / 50 - 1 / 10
+    network[:2, :2] += np.array([[-1, 1], [1, -1]]) / 5
+    network[0, 7] = 1.0
+    network[2, 6] = 2000
+    network[4, 7] = 0.2
+    network[:4] /= 1e-5
+    network[4] /= 2e-5
+    network[5, 4] = 1 / 10
+    network[6, 7] = 1.0
+    expected = np.array([expm(network * t)[:, -1] for t in times])
+    for i, name in enumerate(Bridge.devices):
+        assert traces[name] == pytest.approx(25 + expected[:, i], abs=1e-11)
+    assert extra["sink_C"] == pytest.approx(25 + expected[:, 4], abs=1e-11)
+    assert model.sink.summary["previous_rejected_J"] == pytest.approx(
+        expected[-1, 5], abs=1e-15
+    )
+    assert extra["BL_to_sink_W"][-1] < 0 < extra["AH_to_AL_W"][-1]
+    assert not job.findings
+    # Carry every node into the cooling interval.
+    cold = {k: np.zeros_like(times) for k in loads}
+    end, readings = model.observe(2, times, cold, np.zeros_like(times))
+    assert readings["sink_C"][0] == pytest.approx(extra["sink_C"][-1])
+    assert end["AH"][0] == pytest.approx(traces["AH"][-1])
+    assert model.sink.summary["previous_thermal_input_J"] == 0
+    assert not job.findings
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_shared_sink_feedback(study):
+    pytest.importorskip("mujoco")
+    spec = shared_sink_inputs()
+    sink = spec["mechanism"]["inductive"]["bridge"]["junctions"]["shared_sink"]
+    sink["limit_C"] = 25.001
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert any(
+        f["check"] == "bridge limit" and f["device"] == "sink" for f in r["findings"]
+    )
+    assert not any(f["check"] == "bridge thermal energy" for f in r["findings"])
+    out = r["scenario"]["studies"]["mechanism"]
+    rows = [row["electrical"] for row in out["history"]]
+    assert len(rows) == 7 and rows[-1]["sink_C"] > 25
+    assert max(x["AH_to_AL_W"] for x in out["switching_history"]) > 0
+    for a, b in zip(rows, rows[1:]):
+        assert b["previous_thermal_input_J"] == pytest.approx(
+            b["previous_driver_loss_W"] * spec["mechanism"]["dt_s"], abs=1e-15
+        )
+        assert b["thermal_stored_J"] - a["thermal_stored_J"] == pytest.approx(
+            b["previous_thermal_input_J"] - b["previous_rejected_J"],
+            abs=sink["energy_tolerance_J"],
+        )
+    independent = study(**electrothermal_inputs())["scenario"]["studies"]["mechanism"][
+        "history"
+    ]
+    assert rows[1]["current_A"] == pytest.approx(
+        independent[1]["electrical"]["current_A"]
+    )
+    assert rows[-1]["current_A"] != pytest.approx(
+        independent[-1]["electrical"]["current_A"]
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        dict(capacity_J_K=0),
+        dict(include_auxiliary=1),
+        dict(links={}),
+        dict(thermal_K_W=-1),
+        dict(links=[{"from": "AH", "to": "XX", "thermal_K_W": 5}]),
+        dict(
+            links=[
+                {"from": "AH", "to": "AL", "thermal_K_W": 5},
+                {"from": "AL", "to": "AH", "thermal_K_W": 5},
+            ]
+        ),
+    ],
+)
+def test_shared_sink_bad_paths(bad):
+    from types import SimpleNamespace
+    from src.sim.bridge_state import Junctions
+    from src.sim.bridge import Bridge
+
+    spec = shared_sink_inputs()["mechanism"]["inductive"]["bridge"]["junctions"]
+    spec["shared_sink"].update(bad)
+    with pytest.raises(ValueError):
+        Junctions(SimpleNamespace(gate={"limits": []}), spec, Bridge.devices)
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_shared_sink_energy_gate(study):
+    pytest.importorskip("mujoco")
+    spec = shared_sink_inputs()
+    sink = spec["mechanism"]["inductive"]["bridge"]["junctions"]["shared_sink"]
+    sink.update(energy_tolerance_J=1e-30, include_auxiliary=False, links=[])
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "ERROR"
+    assert any(f["check"] == "bridge thermal energy" for f in r["findings"])
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert len(rows) == 7
+    first = rows[1]["electrical"]
+    assert (
+        first["previous_thermal_input_J"]
+        < first["previous_driver_loss_W"] * spec["mechanism"]["dt_s"]
+    )

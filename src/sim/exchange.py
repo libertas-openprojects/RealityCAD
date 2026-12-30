@@ -378,6 +378,8 @@ def refine(job, base):
             "snubber_stored_J",
             "gate_stored_J",
             "hottest_junction_C",
+            "sink_C",
+            "thermal_stored_J",
             "differential_H",
             "external_linkage_Wb",
             "flux_residual_Wb",
