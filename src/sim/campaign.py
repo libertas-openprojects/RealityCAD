@@ -114,7 +114,7 @@ def fault_cases(base, scan):
 
 def campaign(job, options):
     from src.gate.runner import run
-    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan joint_weights holdout calibration")
+    check_keys(options, "observe source", "measurement axes scan_sensor_freezes fault_scan joint_weights holdout calibration metrics")
     if "calibration" in options and options.keys() & {"measurement","holdout"}:
         raise ValueError("Choose single measurement or multi-point calibration")
     if len(options.keys() & {"axes","scan_sensor_freezes","fault_scan"}) != 1:
@@ -190,6 +190,18 @@ def campaign(job, options):
             "Probabilities describe model verdicts only. No allowance for model error or unlisted inputs.")
     job.gate["limits"].append("Minimal failures compare tested input substitutions to the original case. "
         "Review is unresolved. A change set does not establish physical causality.")
+    metrics = options.get("metrics",{})
+    if not isinstance(metrics,dict):
+        raise ValueError("Metrics must map names to output definitions")
+    for name,metric in metrics.items():
+        label(name)
+        check_keys(metric,"observe unit","minimum maximum")
+        label(metric["unit"])
+        for bound in ("minimum","maximum"):
+            if bound in metric:
+                number(metric[bound])
+        if "minimum" in metric and "maximum" in metric and metric["minimum"]>metric["maximum"]:
+            raise ValueError("Reversed metric limits")
     observed = options["observe"]
     measurement = options.get("measurement")
     if measurement is not None:
@@ -268,6 +280,25 @@ def campaign(job, options):
             job.findings.append(dict(check="campaign", severity="ERROR", child=child["run_id"],
                 message=f"Case {i} has no numeric observation at {observed}"))
             continue
+        if metrics:
+            case["metrics"] = {}
+            for name,m in metrics.items():
+                try:
+                    value = number(lookup(child["scenario"]["studies"],m["observe"]))
+                except (KeyError,ValueError,TypeError,IndexError):
+                    case.setdefault("simulation_verdict",case["verdict"])
+                    if case["verdict"]!="FAIL":
+                        case["verdict"] = "ERROR"
+                    job.findings.append(dict(check="campaign metric",severity="ERROR",child=child["run_id"],
+                        message=f"Case {i} missing {name} at {m['observe']}"))
+                    continue
+                case["metrics"][name] = value
+                if value<m.get("minimum",value) or value>m.get("maximum",value):
+                    case.setdefault("simulation_verdict",case["verdict"])
+                    case["verdict"] = "FAIL"
+                    job.findings.append(dict(check="campaign metric",child=child["run_id"],
+                        message=f"Case {i} {name} = {value:g} {m['unit']} outside limits "
+                                f"[{m.get('minimum','open')}, {m.get('maximum','open')}] at {values}"))
         if measurement is not None:
             case["residual"] = case["value"]-target
             case["within_measurement"] = abs(case["residual"]) <= uncertainty
@@ -316,6 +347,25 @@ def campaign(job, options):
                 groups.setdefault(key, []).append(row["value"])
             out["effects"].append(dict(path=path, largest_observed_change=max(
                 max(group)-min(group) for group in groups.values())))
+    if metrics:
+        out["envelopes"] = envelopes = {}
+        job.gate["limits"].append("Metric intervals cover evaluated cases only. Weights describe the declared "
+            "input distribution. No extrapolation, confidence level or model error bound. Verify units.")
+        for name,metric in metrics.items():
+            if not all(name in row.get("metrics",{}) and row["verdict"]!="ERROR" for row in cases):
+                job.gate["skipped"]["metric "+name] = "Incomplete cases. No interval inferred."
+                continue
+            values = [row["metrics"][name] for row in cases]
+            low,high = min(values),max(values)
+            entry = envelopes[name] = dict(unit=metric["unit"],observed=[low,high],
+                low_cases=[i for i,v in enumerate(values) if v==low],
+                high_cases=[i for i,v in enumerate(values) if v==high])
+            if paired or weights:
+                mean = fsum(row["probability"]*v for row,v in zip(cases,values))
+                entry.update(mean=mean, standard_deviation=sqrt(fsum(
+                    row["probability"]*(v-mean)**2 for row,v in zip(cases,values))))
+        job.record["results"]["uncertainty"]["sampled_metrics"] = dict(
+            method="Finite input cases only. No calibrated error bound.",outputs=envelopes)
     job.counts["campaign_cases"] = len(cases)
     if "calibration" in options:
         calibration(job,out,options["calibration"])

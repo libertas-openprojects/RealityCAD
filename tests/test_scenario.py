@@ -1837,3 +1837,23 @@ def test_thermal_fit(study):
             nodes={"solid_1":dict(initial_C=20,capacity_J_K=1,loss_W_K=0,watts=50)}))
     assert "fit" in r["scenario"]["studies"],r["gate"]["failures"]
     assert r["scenario"]["studies"]["fit"]["minimum_gap_mm"]==pytest.approx(1.8,rel=.001)
+
+
+def test_multi_metric_fit_envelopes(study):
+    fit = dict(source="synthetic",adjustments={"solid_1":dict(faces_mm={"X+":0})})
+    campaign = dict(source="synthetic",observe=["fit","minimum_gap_mm"],
+        axes=[dict(path=["fit","adjustments","solid_1","faces_mm","X+"],values=[0,1,1.5],weights=[1,2,1])],
+        metrics=dict(gap=dict(observe=["fit","minimum_gap_mm"],unit="mm",minimum=.75),
+                     overlap=dict(observe=["fit","largest_overlap_mm3"],unit="mm³")))
+    r = study(fit=fit,campaign=campaign)
+    assert r["gate"]["verdict"]=="FAIL", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["campaign"]["envelopes"]
+    assert out["gap"]["observed"] == pytest.approx([.5,2])
+    assert out["gap"]["mean"] == pytest.approx(1.125)
+    assert out["gap"]["low_cases"] == [2]
+    assert out["overlap"]["high_cases"] == [0,1,2]
+    assert r["results"]["uncertainty"]["sampled_metrics"]["outputs"]==out
+    campaign["metrics"]["gap"]["observe"]=["fit","missing"]
+    r = study(fit=fit,campaign=campaign)
+    assert r["gate"]["verdict"]=="ERROR"
+    assert "gap" not in r["scenario"]["studies"]["campaign"]["envelopes"]

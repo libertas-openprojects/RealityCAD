@@ -668,6 +668,9 @@ def highlights(record):
             yield "Case inputs in order · " + ", ".join(axes)
             yield "Observation · " + ".".join(map(str, sweep["observed"]))
         yield f"Observed range · {sweep.get('observed_range', 'unavailable')}"
+        for name,metric in sweep.get("envelopes",{}).items():
+            low,high = metric["observed"]
+            yield f"{name} · {low:.6g} to {high:.6g} {metric['unit']} · low cases {metric['low_cases']} · high cases {metric['high_cases']}"
         if "holdout" in sweep:
             test = sweep["holdout"]
             status = "within interval" if test["within_measurement"] else "outside interval"

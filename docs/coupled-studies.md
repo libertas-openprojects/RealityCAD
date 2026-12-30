@@ -135,3 +135,16 @@ Insert **As-built fit**, confirm the two part IDs and enter the required gap in 
 - `rotation_deg` gives successive world X, Y and Z rotations around the datum, which defaults to the model origin. `offset_mm` translates the result last.
 
 Use a campaign to compare combinations of deviations. **Summary** reports the adjusted clearances. The viewport and other studies retain nominal geometry. The [regression examples](../tests/test_scenario.py) use synthetic dimensions and temperatures.
+
+## Compare several outputs in one campaign
+
+Keep `campaign.observe` for the main chart. Add a `metrics` object to the campaign to track more outputs. For an [as-built fit](#check-as-built-dimensions) sweep, use the following synthetic example from the [scenario tests](../tests/test_scenario.py).
+
+```json
+{
+  "gap": {"observe": ["fit", "minimum_gap_mm"], "unit": "mm", "minimum": 0.75},
+  "overlap": {"observe": ["fit", "largest_overlap_mm3"], "unit": "mm³"}
+}
+```
+
+**Summary** lists the extrema and case numbers. Optional minimum and maximum bounds are inclusive. Exceeding a bound fails the case and campaign. `simulation_verdict` preserves the original child verdict when the campaign changes it. Missing measurements prevent a complete range. With supplied input weights, the manifest also reports the weighted mean and standard deviation. These results cover sampled inputs only. They do not measure solver error or confidence in the physical model.
