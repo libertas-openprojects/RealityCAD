@@ -117,3 +117,19 @@ Set `mechanism.from_components` to true. A single motor’s `feed`, `kind`, `axi
 With the [FMI dependencies](technical-reference.md#m5-thermal-and-structural-co-simulation) installed, calculate the SHA-256 digest of each approved archive and place a copy at `.venv/trusted-fmus/<digest>.fmu`. In the `fmi` study, add `models` mapping each model alias to its lowercase `sha256` and a `source` label. Use the same aliases in the port routes and output tolerances. Omit `models` to build the bundled examples.
 
 The [library adapter](../src/sim/fmi/library.py) accepts repeatable FMI 2.0 co-simulation units with Linux x86-64 binaries and unit-bearing real ports. Each iteration starts fresh. This path does not support Model Exchange, discrete events or motion feedback into the FMU. The [regression test](../tests/test_scenario.py) imports the bundled models as local archives and checks that altered files are rejected.
+
+## Model a sampled controller and delayed messages
+
+Within `mechanism.signals.blocks`, place a `link` between the encoder and a `pid` controller. The following entries use the synthetic values from the [control tests](../tests/test_scenario.py).
+
+```json
+{
+  "wire": {"kind":"link","input":"encoder","period_steps":2,"delay_steps":1,"initial":0,"drop_steps":[2]},
+  "driver": {"kind":"pid","input":"wire","setpoint":0.001,"unit":"m","output_unit":"V",
+             "kp":1000,"ki":1,"kd":0,"maximum":4,"period_steps":2}
+}
+```
+
+Route `driver` to `motor.voltage`. The link sends a sample every `period_steps`, starting at zero. The receiver holds `initial` until the first delivery. Dropping a transmission leaves any earlier messages in flight. **Summary** reports the missed transmissions. The model omits bus arbitration, packet contents and physical signaling.
+
+The PID controller holds its last command between updates. It uses derivative on measurement and a rectangular integral in seconds. The first update has no derivative or integral increment. The symmetric output limit blocks integration further into saturation. Half-step comparisons retain the controller period, transmission delay and dropped-message times.

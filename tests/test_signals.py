@@ -34,3 +34,17 @@ def test_unconnected_sensor_cannot_be_scanned_as_a_working_connection():
                 routes={"drive":"x"})
     with pytest.raises(ValueError, match="no path"):
         Signals(spec, {"x":"V"}, {"drive":"V"}, 1)
+
+
+def test_pid_hold_and_drop():
+    link = dict(kind="link", input="x", period_steps=2,delay_steps=1,initial=0,drop_steps=[2])
+    pid = dict(kind="pid",input="wire",setpoint=1,unit="m",output_unit="V",kp=1,ki=2,kd=.1,
+               maximum=2,period_steps=2)
+    spec = dict(source="synthetic",blocks=dict(wire=link,control=pid),routes=dict(drive="control"))
+    graph = Signals(spec,{"x":"m"},{"drive":"V"},6,.1)
+    rows = [graph.evaluate(i,dict(x=i/4))[0] for i in range(7)]
+    assert [r["wire"] for r in rows]==[0,0,0,0,0,1,1]
+    assert [r["control"] for r in rows]==pytest.approx([1,1,1.4,1.4,1.8,1.8,.3])
+    link["drop_steps"]=[1]
+    with pytest.raises(ValueError):
+        Signals(spec,{"x":"m"},{"drive":"V"},6,.1)

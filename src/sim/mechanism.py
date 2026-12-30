@@ -299,6 +299,9 @@ def mechanism(job, spec):
             if ports:
                 readings, commands = ports.sample(k, data, history)
                 for name, block in ports.graph.blocks.items():
+                    if k in block.get("drop_steps",[]):
+                        events.append(dict(step=k,time_s=k*dt,cause=f"{name} message dropped",
+                                           effect="transmission skipped",affected=[name]))
                     if block.get("freeze_step") == k:
                         events.append(dict(step=k, time_s=k*dt, cause=f"{name} sensor frozen",
                                            effect="hold sampled reading", affected=[name]))

@@ -145,17 +145,18 @@ def refine(job, base):
     mechanism["dt_s"] /= 2
     mechanism["steps"] *= 2
     if "signals" in mechanism:
-        for block in mechanism["signals"]["blocks"].values():
-            for key in ("delay_steps", "freeze_step"):
-                if key in block:
-                    block[key] *= 2
+        def refine_signals(control):
+            for block in control["blocks"].values():
+                for key in ("delay_steps","freeze_step","period_steps"):
+                    if key in block:
+                        block[key] *= 2
+                if "drop_steps" in block:
+                    block["drop_steps"] = [2*i for i in block["drop_steps"]]
+        refine_signals(mechanism["signals"])
         if "fmi" in request:
             spec["fmi"] = deepcopy(request["fmi"])
             spec["fmi"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])
-            for block in spec["fmi"]["signals"]["blocks"].values():
-                for key in ("delay_steps", "freeze_step"):
-                    if key in block:
-                        block[key] *= 2
+            refine_signals(spec["fmi"]["signals"])
         if "transient" in request:
             spec["transient"] = deepcopy(request["transient"])
             spec["transient"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])

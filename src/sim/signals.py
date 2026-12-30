@@ -6,7 +6,7 @@ from .evidence import label
 
 
 class Signals:
-    def __init__(self, spec, sources, sinks, steps):
+    def __init__(self, spec, sources, sinks, steps, dt=None):
         check_keys(spec, "source blocks routes")
         label(spec["source"])
         self.blocks = spec["blocks"]
@@ -25,6 +25,7 @@ class Signals:
             raise ValueError("Instantaneous signal cycle") from exc
         self.order = []
         self.steps = steps
+        self.dt = dt
         self.memory = {}
         for name in order:
             if name in sources:
@@ -62,6 +63,28 @@ class Signals:
                     raise ValueError(f"Invalid {key} for {name}")
             self.memory[name] = []
             return unit
+        if block["kind"] == "link":
+            check_keys(block,"kind input period_steps delay_steps initial","drop_steps")
+            period,delay = block["period_steps"],block["delay_steps"]
+            if type(period) is not int or period<=0 or type(delay) is not int or delay<0:
+                raise ValueError("Invalid link sampling or delay")
+            drops = block.get("drop_steps",[])
+            if not isinstance(drops,list) or any(type(i) is not int or not 0<=i<=self.steps or i%period for i in drops):
+                raise ValueError("Dropped messages must coincide with transmission samples")
+            self.memory[name] = dict(last=number(block["initial"]),pending={})
+            return unit
+        if block["kind"] == "pid":
+            check_keys(block,"kind input setpoint kp ki kd maximum unit output_unit period_steps")
+            if block["unit"]!=unit or block["output_unit"] not in ("V","N","Nm"):
+                raise ValueError("Invalid controller units")
+            for key in ("kp","ki","kd","setpoint"):
+                number(block[key])
+            number(block["maximum"],positive=True)
+            number(self.dt,positive=True)
+            if type(block["period_steps"]) is not int or block["period_steps"]<=0:
+                raise ValueError("Choose a positive controller period")
+            self.memory[name] = dict(integral=0.,last=None,output=0.)
+            return block["output_unit"]
         if block["kind"] == "proportional":
             check_keys(block, "kind input setpoint gain maximum unit output_unit")
             if block["unit"] != unit or block["output_unit"] not in ("V", "N", "Nm"):
@@ -97,6 +120,28 @@ class Signals:
             history.append(signal)
             index = min(step, block.get("freeze_step", step))-block.get("delay_steps", 0)
             return history[max(0, index)]
+        if kind == "link":
+            state = self.memory[name]
+            if step%block["period_steps"]==0 and step not in block.get("drop_steps",[]):
+                state["pending"][step+block["delay_steps"]] = x
+            state["last"] = state["pending"].pop(step,state["last"])
+            return state["last"]
+        if kind == "pid":
+            state = self.memory[name]
+            if step%block["period_steps"]:
+                return state["output"]
+            period = self.dt*block["period_steps"]
+            error = number(block["setpoint"]-x)
+            slope = 0. if state["last"] is None else (x-state["last"])/period
+            state["last"] = x
+            delta = number(block["ki"]*period*error) if step else 0.
+            base = number(block["kp"]*error-block["kd"]*slope+state["integral"])
+            command = number(base+delta)
+            maximum = block["maximum"]
+            if abs(command)<=maximum or command*delta<0:
+                state["integral"] = number(state["integral"]+delta)
+            state["output"] = max(-maximum,min(command,maximum))
+            return state["output"]
         if kind == "threshold":
             return int(abs(x) > block["maximum"])
         if kind == "proportional":
@@ -154,7 +199,7 @@ class MotionPorts:
                     row["time_s"] != i*spec["dt_s"] for i,row in enumerate(self.fmi)):
                 raise ValueError("FMI signals require identical time grids")
             sources.update({"fmi."+k:v for k,v in study["port_units"].items()})
-        self.graph = Signals(control, sources, sinks, spec["steps"])
+        self.graph = Signals(control, sources, sinks, spec["steps"],spec["dt_s"])
         scenario["signal_units"] = self.graph.units
         job.gate["limits"].append("Explicit signal exchange before each motion step. Previous load ports "
             "start at zero, temperature at the winding initial value. Sensor delays hold the first sample. "

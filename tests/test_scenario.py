@@ -1949,3 +1949,20 @@ def test_trusted_fmu_exchange(study, tmp_path, monkeypatch):
     assert r["scenario"]["studies"]["fmi"]["history"]==baseline["scenario"]["studies"]["fmi"]["history"]
     (tmp_path/(digest+".fmu")).write_bytes(b"modified")
     assert study(fmi=fmi,clock=clock)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_pid_message_refinement(study):
+    pytest.importorskip("mujoco")
+    spec = encoder_spec()
+    spec["mechanism"]["refine"]=True
+    blocks = spec["mechanism"]["signals"]["blocks"]
+    blocks.update(wire=dict(kind="link",input="encoder",period_steps=2,delay_steps=1,initial=0,drop_steps=[2]),
+        driver=dict(kind="pid",input="wire",setpoint=.001,unit="m",output_unit="V",kp=1000,ki=1,kd=0,
+                    maximum=4,period_steps=2))
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    child = json.loads(Path(r["scenario"]["refinement"]["manifest"]).read_text())
+    for record in (r,child):
+        event, = record["scenario"]["studies"]["mechanism"]["events"]
+        assert event["time_s"]==.0002 and event["cause"]=="wire message dropped"

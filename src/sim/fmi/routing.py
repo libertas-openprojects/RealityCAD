@@ -44,7 +44,7 @@ def exchange(job, spec):
     report = job.record["scenario"]["fmi_exchange"] = dict(residuals=[], units=sources, converged=False)
     previous = [dict.fromkeys(sources, 0.) for _ in range(steps+1)]
     for iteration in range(limit):
-        router = Signals(spec["signals"], sources, sinks, steps)
+        router = Signals(spec["signals"], sources, sinks, steps, dt)
         inputs = [router.evaluate(i, row)[1] for i,row in enumerate(previous)]
         current = [dict(time_s=i*dt) for i in range(steps+1)]
         for model, instance in models.items():
