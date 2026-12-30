@@ -15,6 +15,7 @@ from src.sim.rarefied import rarefied
 from src.sim.flex import flex
 from src.sim.fit import fit
 from src.sim.rotor import rotor
+from src.sim.volume import electromagnetic
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe, fatigue, wear
 from src.sim.transport import transport, MATERIALS
@@ -207,6 +208,7 @@ ADAPTERS = {
     "circuit": circuit,
     "transient": transient,
     "magnetic": magnetic,
+    "electromagnetic": electromagnetic,
     "mechanism": mechanism,
     "flex": flex,
     "rarefied": rarefied,

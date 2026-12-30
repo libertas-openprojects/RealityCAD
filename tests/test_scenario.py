@@ -4476,3 +4476,126 @@ def test_shared_sink_energy_gate(study):
         first["previous_thermal_input_J"]
         < first["previous_driver_loss_W"] * spec["mechanism"]["dt_s"]
     )
+
+
+def em_inputs():
+    return dict(
+        part="solid_1",
+        source="Synthetic conductor",
+        mesh_mm=0.8,
+        order=1,
+        frequency_Hz=10000,
+        conductivity_S_m=1e6,
+        mu_r=1,
+        epsilon_r=1,
+        surface_H_A_m=[0, 0, 100],
+        volume_tolerance_rel=0.01,
+        residual_tolerance=1e-8,
+    )
+
+
+def test_volume_maxwell(study):
+    require_fields()
+    r = study(electromagnetic=em_inputs())
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["electromagnetic"]
+    assert out["eddy_total_W"] > 0
+
+
+def require_fields():
+    from importlib.util import find_spec
+
+    if not find_spec("ngsolve"):
+        pytest.skip("Optional NGSolve")
+
+
+def field_heat():
+    return dict(
+        source="Synthetic film",
+        conductivity_W_mK=2,
+        ambient_C=20,
+        film_W_m2K=5,
+        power_tolerance_W=1e-10,
+    )
+
+
+def cell_loop():
+    return dict(
+        source="Synthetic uniaxial path",
+        axis=[0, 0, 1],
+        slope_span_A_m=100,
+        offset_A_m=10,
+        saturation_T=0.1,
+        smoothing_A_m=1,
+        steps_per_cycle=128,
+        closure_T=1e-5,
+    )
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_volume_hysteresis(study):
+    require_fields()
+    spec = dict(em_inputs(), heat=field_heat(), hysteresis=cell_loop())
+    r = study(electromagnetic=spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]["electromagnetic"]
+    assert out["heat"]["released_W"] == pytest.approx(out["total_W"])
+    # Saturated symmetric path area approaches 4*offset*saturation.
+    import numpy as np
+
+    loop = out["hysteresis"]
+    assert loop["total_W"] == pytest.approx(
+        4 * 10 * 0.1 * 8e-9 * spec["frequency_Hz"], rel=0.01
+    )
+    assert np.ptp(np.array(loop["B_T"])[:, 30]) > 0
+    assert max(loop["closure_T"]) <= spec["hysteresis"]["closure_T"]
+    assert out["heat"]["peak_C"] > 20
+
+
+def test_spherical_eddy_limit(tmp_path):
+    require_fields()
+    from build123d import Sphere
+    from scipy.constants import mu_0
+    import numpy as np
+
+    path = tmp_path / "sphere.step"
+    save_step(Sphere(1), path)
+    spec = dict(
+        em_inputs(),
+        frequency_Hz=1000,
+        volume_tolerance_rel=0.05,
+        heat=field_heat(),
+        max_loss_W=1e-14,
+    )
+    # Low induction limit. E=-dB/dt cross r / 2 and mean transverse r²=2R²/5.
+    r = 0.001
+    expected = (
+        spec["conductivity_S_m"]
+        * (2 * np.pi * 1000 * mu_0 * 100) ** 2
+        * (4 * np.pi * r**3 / 3)
+        * r**2
+        / 20
+    )
+    errors = []
+    for size in [0.25, 0.15]:
+        spec["mesh_mm"] = size
+        config = tmp_path / "em.json"
+        config.write_text(
+            json.dumps(
+                dict(
+                    version=1,
+                    model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                    electromagnetic=spec,
+                )
+            )
+        )
+        report, gate = run(path, tmp_path, contract="generic", scenario=config)
+        record = json.loads(report.read_text())
+        validate(record)
+        assert gate["verdict"] == "FAIL", gate["failures"]
+        assert any(f["check"] == "electromagnetic limit" for f in record["findings"])
+        out = record["scenario"]["studies"]["electromagnetic"]
+        errors.append(abs(out["eddy_total_W"] / expected - 1))
+    assert errors[1] < errors[0] and errors[1] < 0.05, errors

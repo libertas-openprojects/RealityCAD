@@ -104,3 +104,92 @@ def audit(job, out, core, i):
         "stored energy changes unless the magnetic state returns to its starting point. "
         "Initial state from XSPICE DC operating point. Minor loops and remanence need measured validation."
     )
+
+
+def spatial(job, spec, frequency, H, volumes):
+    """Drive independent mode-2 XSPICE paths by projected local phasors."""
+    from .networks import solve
+    from .study import vector
+
+    check_keys(
+        spec,
+        "source axis slope_span_A_m offset_A_m saturation_T smoothing_A_m steps_per_cycle closure_T",
+    )
+    label(spec["source"])
+    axis = np.array(vector(spec["axis"]))
+    if not np.linalg.norm(axis):
+        raise ValueError("Hysteresis axis must be nonzero")
+    axis = axis / np.linalg.norm(axis)
+    span, offset, sat, smoothing, tolerance = (
+        number(spec[key], positive=True)
+        for key in (
+            "slope_span_A_m",
+            "offset_A_m",
+            "saturation_T",
+            "smoothing_A_m",
+            "closure_T",
+        )
+    )
+    if 2 * max(smoothing, offset) >= span or smoothing / span < 1e-12:
+        raise ValueError("Invalid XSPICE hysteresis path")
+    steps = spec["steps_per_cycle"]
+    if type(steps) is not int or steps < 4:
+        raise ValueError("At least four phase samples required")
+    dt = 1 / (steps * frequency)
+    phasors = H @ axis
+    signals = {}
+    lines = [
+        "Cell hysteresis",
+        ".control",
+        "pre_codemodel ./xtradev.cm",
+        ".endc",
+        f".model path core (mode=2 area=1 length=1 h_array=[{-span / 2} {span / 2}] b_array=[{-sat} {sat}] in_low={-span / 2} in_high={span / 2} out_lower_limit={-sat} out_upper_limit={sat} hyst={offset} input_domain={smoothing / span} fraction=true)",
+    ]
+    # Unit area and path length make mmf and flux numerically H and B.
+    for i, angle in enumerate(phasors):
+        lines.extend(
+            [
+                f"Vh{i} h{i} 0 SIN(0 {abs(angle)} {frequency} 0 0 {90 + np.angle(angle, deg=True)})",
+                f"Apath{i} (h{i} m{i}) path",
+                f"Vb{i} m{i} 0 0",
+            ]
+        )
+        signals[f"B{i}"] = f"i(vb{i})"
+        signals[f"H{i}"] = f"v(h{i})"
+    trace = solve(
+        job,
+        "cell-loops",
+        dict(dt_s=dt, steps=steps * 3),
+        lines,
+        signals,
+        max_step=dt,
+        magnetic_models=True,
+    )
+    b, h = (
+        np.array(
+            [
+                [row[f"{key}{i}"] for row in trace["history"][-steps - 1 :]]
+                for i in range(len(H))
+            ]
+        )
+        for key in "BH"
+    )
+    mismatch = abs(b[:, -1] - b[:, 0])
+    if mismatch.max() > tolerance:
+        raise ValueError(
+            f"Local loop did not close in cell {mismatch.argmax()} ({mismatch.max():g} T)"
+        )
+    work = np.trapezoid(h, b, axis=1)
+    if np.any(work < 0):
+        raise ValueError(f"Negative local hysteresis work in cell {work.argmin()}")
+    watts = work * frequency * volumes
+    job.gate["limits"].append(
+        "One-way XSPICE uniaxial hysteresis at cell-average harmonic H. Two conditioning cycles then trapezoidal loop work on uniform phase samples. Check phase resolution and loop closure. Magnetic memory does not alter the linear Maxwell solution. No vector rotation loss or domain-wall resolution."
+    )
+    return dict(
+        B_T=b.tolist(),
+        H_A_m=h.tolist(),
+        closure_T=mismatch.tolist(),
+        loss_W=watts.tolist(),
+        total_W=float(watts.sum()),
+    )
