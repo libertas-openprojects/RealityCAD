@@ -366,6 +366,12 @@ def test_motion_playback(tmp_path, monkeypatch):
     panel.seek(8)
     panel.jump.click()
     assert panel.slider.value() == 3
+    panel.steps.setValue(1)
+    panel.run.click()
+    wait()
+    assert panel.result["verdict"] == "FAIL"
+    assert panel.last == panel.slider.maximum() == 2
+    assert panel.slider.markers == [1]
     panel.close_btn.click()
     assert window.view.visible == [0]
     assert window.view.motion is None
