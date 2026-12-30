@@ -2,7 +2,7 @@
 import numpy as np
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QPainter, QColor
-from PySide6.QtWidgets import (QWidget, QComboBox, QVBoxLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QWidget, QPushButton, QComboBox, QVBoxLayout, QHBoxLayout, QLabel,
                                QSlider, QTableWidget, QTableWidgetItem)
 from .theme import COLORS
 
@@ -61,6 +61,10 @@ def channels(scenario):
                                  "bearing_C": "Bearing temperature (°C)", "clearance_um": "Bearing clearance (µm)",
                                  "bearing_loss_W": "Bearing drag loss (W)", "damping_SI": "Bearing damping (SI)",
                                  "winding_to_bearing_W": "Winding to bearing (W)"}.get(key, "Motor "+key)
+                        if "switching_history" in study:
+                            title = {"applied_V":"Bridge command (V)", "previous_terminal_V":"Mean terminal voltage (V)",
+                                     "previous_bus_W":"Mean bus power (W)", "previous_driver_loss_W":"Mean bridge loss (W)",
+                                     "energy_residual_J":"Electrical energy residual (J)"}.get(key,title)
                         values[title] = value
             elif name == "fmi":
                 for key, unit in study["port_units"].items():
@@ -120,10 +124,10 @@ class Trace(QWidget):
         p.end()
 
 
-class Timeline(QWidget):
-    def __init__(self, scenario):
+class TracePanel(QWidget):
+    def __init__(self, rows):
         super().__init__()
-        self.rows = list(channels(scenario))
+        self.rows = rows
         layout = QVBoxLayout(self)
         self.signal = QComboBox()
         self.keys = sorted({key for _, values in self.rows for key in values})
@@ -160,3 +164,54 @@ class Timeline(QWidget):
             value = f"{readings[key]:.8g}" if key in readings else "—"
             self.readings.setItem(i, 1, QTableWidgetItem(value))
         self.plot.update()
+
+
+class Timeline(TracePanel):
+    def __init__(self,scenario):
+        super().__init__(list(channels(scenario)))
+
+
+class Switching(TracePanel):
+    """Inspect raw ngspice samples without resampling on the motion clock."""
+    def __init__(self,mechanism):
+        from bisect import bisect_right
+        labels = dict(terminal_V="Terminal voltage (V)", bus_A="Bus current (A)",
+                      winding_A="Winding current (A)", loss_W="Bridge loss (W)")
+        for name in ("AH","AL","BH","BL"):
+            labels[name+"_Vgs"] = name+" gate-source (V)"
+            labels[name+"_Vds_abs"] = name+" |drain-source| (V)"
+            labels[name+"_A"] = name+" drain current (A)"
+        rows = [(row["time_s"],{title:row[k] for k,title in labels.items()})
+                for row in mechanism["switching_history"]]
+        super().__init__(rows)
+        self.signal.setCurrentText(labels["terminal_V"])
+        self.intervals = QComboBox()
+        self.intervals.addItem("All switching samples")
+        self.segments = [(0,len(rows))]
+        times = [t for t,_ in rows]
+        first = 0
+        for i,sample in enumerate(mechanism["history"][1:],1):
+            end = bisect_right(times,sample["time_s"])
+            if end>first:
+                self.segments.append((first,end))
+                self.intervals.addItem(f"Interval {i} · ends at {sample['time_s']:.7g} s")
+            first = end
+        self.all_rows = rows
+        self.peak = QPushButton("Peak magnitude")
+        controls = QHBoxLayout()
+        controls.addWidget(self.intervals,1)
+        controls.addWidget(self.peak)
+        self.layout().insertLayout(0,controls)
+        self.intervals.currentIndexChanged.connect(self.select)
+        self.peak.clicked.connect(self.jump)
+
+    def select(self,index):
+        start,end = self.segments[index]
+        self.rows = self.plot.rows = self.all_rows[start:end]
+        self.slider.setMaximum(len(self.rows)-1)
+        self.slider.setValue(0)
+        self.refresh()
+
+    def jump(self):
+        key = self.signal.currentText()
+        self.slider.setValue(max(range(len(self.rows)),key=lambda i:abs(self.rows[i][1][key])))

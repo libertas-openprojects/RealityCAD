@@ -80,7 +80,43 @@ Open [slide.step](examples/slide.step) and load [pwm.json](examples/pwm.json) in
 
 Add `mechanism.inductive` to a feedback motor with a sourced `inductance_H`. Optional `period_steps` and `on_steps` set the switching pattern in motion samples. Set `driver_ohm` for the total conducting bridge resistance. The [ngspice adapter](../src/sim/drive.py) starts at zero current and carries current between intervals. During off steps and shutdown, an ideal synchronous bridge shorts the winding. Current can persist or reverse as the moving joint generates back EMF. The drive can exert braking force after power loss.
 
-For protection use `inductive.limit_A` and `mechanism.trip_on_overcurrent`. The reference DC calculation is a separate stationary estimate. The trip uses the previous interval’s adaptive peak at the next control sample. Optional winding heat uses the interval average of resistive loss. Switching transients and bridge temperature are excluded. Compare the half-step run and check sensitivity to sampling before interpreting the result. See the [synthetic regression cases](../tests/test_scenario.py).
+For protection use `inductive.limit_A` and `mechanism.trip_on_overcurrent`. The reference DC calculation is a separate stationary estimate. The trip uses the previous interval’s adaptive peak at the next control sample. Optional winding heat uses the interval average of resistive loss. The ideal bridge omits gate transitions and bridge temperature. Compare the half-step run and check sensitivity to sampling before interpreting the result. See the [synthetic regression cases](../tests/test_scenario.py).
+
+## Inspect a MOSFET bridge
+
+Open [slide.step](examples/slide.step) with [bridge.json](examples/bridge.json).
+In **Switching**, choose an interval to zoom in. AH and AL are the high and
+low switches on output A. BH and BL serve output B. Compare gate-source
+voltage, absolute drain-source voltage, terminal voltage and current.
+The slider follows ngspice samples, which can be much closer together
+during transitions. **Timeline** follows motion steps. Its averages refer
+to the preceding interval. Negative mean bus power indicates energy returned
+to the ideal voltage source.
+
+Choose **MOSFET bridge** for a new scenario. Verify the driven magnet,
+supply, winding and thermal destination. Under `mechanism.inductive`, use
+`bridge` in place of `driver_ohm`. Replace the synthetic values with sourced
+device and circuit parameters. Commands select either bus polarity or zero.
+Both low switches conduct during PWM off time. Shutdown disables the gates
+and leaves the bus connected through the device body diodes.
+
+The [adapter](../src/sim/bridge.py) uses four identical [ngspice VDMOS
+devices](https://ngspice.sourceforge.io/docs/ngspice-manual.pdf#page=171)
+with prescribed gate ramps. Each output has a series RC path to ground
+initially charged to half the supply. `dead_s` separates the end of gate
+fall from the start of gate rise. The transition must fit in the motion step,
+including the finer grid if refinement is on. Repeat with smaller
+`max_step_s` to check sensitivity to electrical sampling.
+
+- Set `max_vds_V` and `max_bus_A` to flag sampled peaks above your limits.
+- Set `energy_tolerance_J` for the maximum absolute difference between terminal
+  work and each side of the electrical energy balance per interval. Excess
+  imbalance makes the calculation incomplete.
+- Set `bridge_heat` on one thermal node to receive device and snubber losses.
+
+The model assumes an ideal supply that can absorb returned power. It omits
+gate charge, diode recovery, wiring parasitics, avalanche and temperature
+feedback. The [tests](../tests/test_scenario.py) use synthetic inputs.
 
 ## Trip a drive when a connection breaks
 

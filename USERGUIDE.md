@@ -155,6 +155,12 @@ ring near the winding. Compare **Ring current** with **Coil 1** in **Timeline**.
 The [ring example](docs/high-priority-studies.md#shorted-ring) routes the
 resulting heat to the second part.
 
+Load [bridge.json](docs/examples/bridge.json) to inspect a PWM drive.
+In **Switching**, choose the final interval and **Bus current (A)**.
+**Peak magnitude** jumps to the largest absolute reading. Compare it with
+**Mean bus power** in **Timeline** to see whether the supply received energy
+during [shutdown](docs/control-and-faults.md#inspect-a-mosfet-bridge).
+
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**

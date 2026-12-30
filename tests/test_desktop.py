@@ -748,6 +748,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    bridge = preset("MOSFET bridge")
+    assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
+    assert bridge["magnetic"]["target"]["part"]=="axis"
     ring = preset("Shorted ring")
     assert ring["heat"]["nodes"]["base"]["ring_heat"]
     assert ring["magnetic"]["target"]["part"]=="axis"
@@ -789,7 +792,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
 
 
-@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive","shorted-ring"])
+@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive","shorted-ring","bridge"])
 def test_high_priority_fields(tmp_path,name):
     import json
     from pathlib import Path
@@ -801,7 +804,7 @@ def test_high_priority_fields(tmp_path,name):
     if name=="magnet-slide":
         pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
-    elif name in ("coil","field-drive","shorted-ring"):
+    elif name in ("coil","field-drive","shorted-ring","bridge"):
         pytest.importorskip("mujoco")
         pytest.importorskip("magpylib")
         if not Path(".venv/physics/usr/bin/ngspice").exists():
@@ -824,6 +827,18 @@ def test_high_priority_fields(tmp_path,name):
         assert not np.any(plot.field[1])
         traces.slider.setValue(1)
         assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
+    elif name=="bridge":
+        from src.desktop.timeline import Switching
+        wave = dialog.findChild(Switching)
+        assert wave.intervals.count()==7
+        wave.intervals.setCurrentIndex(6)
+        wave.signal.setCurrentText("Bus current (A)")
+        wave.peak.click()
+        values = [row["Bus current (A)"] for _,row in wave.rows]
+        assert min(values)<0<max(values)
+        assert abs(values[wave.slider.value()])==max(map(abs,values))
+        assert traces.rows[-1][1]["Mean bus power (W)"]<0
+        assert len(wave.rows)<len(wave.all_rows)
     elif name=="shorted-ring":
         assert traces.rows[1][1]["Ring current (A)"]<0
         assert traces.rows[1][1]["Ring loss, previous interval (W)"]>0
