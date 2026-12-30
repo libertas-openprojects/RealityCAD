@@ -1968,3 +1968,17 @@ def test_pid_message_refinement(study):
     for record in (r,child):
         event, = record["scenario"]["studies"]["mechanism"]["events"]
         assert event["time_s"]==.0002 and event["cause"]=="wire message dropped"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice")
+@pytest.mark.parametrize("example,expected", [("components","REVIEW_REQUIRED"), ("pwm","FAIL")])
+def test_slide_feedback_examples(tmp_path, example, expected):
+    pytest.importorskip("mujoco")
+    manifest, gate = run("docs/examples/slide.step", tmp_path, contract="generic",
+                         scenario=f"docs/examples/{example}.json")
+    report = json.loads(manifest.read_text())
+    validate(report)
+    assert gate["verdict"] == expected, gate["failures"]
+    assert report["scenario"]["studies"]["mechanism"]["history"]
+    if example == "pwm":
+        assert any(row["check"] == "operating mode" for row in report["findings"])
