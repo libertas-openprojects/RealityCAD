@@ -7,6 +7,11 @@ STEP model, move its parts, and see where they collide. You can also simulate
 a drive under load, watch a motor overheat, or check how a component deforms
 on impact.
 
+> **Use RealityCAD as a sanity check only.** Its simulations are not certified
+> for design approval. Treat every result with skepticism, even a **PASS**.
+> Never use RealityCAD as the final go-ahead to build. Have a qualified person
+> review the design and independently verify the results before building.
+
 ![Motion playback paused with the orange rail overlapping the red base.](docs/program-playback.png)
 
 ## Start on Linux
