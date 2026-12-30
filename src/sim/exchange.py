@@ -49,10 +49,18 @@ class MotorExchange:
             self.bearing = Bearing(job, self.part, spec["bearing"])
         self.limit = self.spec.get("limit_A")
         self.protect = spec.get("trip_on_overcurrent", False)
-        job.gate["limits"].append(
-            "Explicit DC motor exchange at each MuJoCo sample. Ideal reciprocal SI transducer, "
-            "resistive winding, no inductance or switching electronics. Disconnect opens the drive. "
-            "No convergence or calibration claim.")
+        self.drive = None
+        if "inductive" in spec:
+            from .drive import InductiveDrive
+            if self.limit is not None:
+                raise ValueError("Use inductive.limit_A for winding current instead of a static circuit limit")
+            self.drive = InductiveDrive(job,spec["inductive"],spec["dt_s"])
+            if self.protect and self.drive.limit is None:
+                raise ValueError("Overcurrent trip needs inductive.limit_A")
+        else:
+            job.gate["limits"].append("Explicit DC motor exchange at each MuJoCo sample. Ideal reciprocal "
+                "SI transducer, resistive winding, no inductance or switching electronics. Disconnect opens the drive.")
+        job.gate["limits"].append("No convergence or calibration claim.")
         order = ["velocity", "ngspice", "effort", "MuJoCo"]
         if self.winding:
             order.insert(0, "previous losses to thermal network")
@@ -68,6 +76,8 @@ class MotorExchange:
             if abs(voltage) > abs(spec["voltage_V"]):
                 raise ValueError("Routed motor voltage exceeds declared supply magnitude")
             spec = dict(spec, voltage_V=voltage)
+        if self.drive:
+            self.power = self.drive.advance(step)
         if self.winding is None:
             return self.electrical(step, velocity, powered, spec)
         from .networks import solve
@@ -97,11 +107,14 @@ class MotorExchange:
             result.update(trip=True, cause="winding temperature trip")
             self.job.findings.append(dict(check="winding", parts=[self.part], interface=self.key,
                 message=f"{self.part} winding reaches {self.temperature:g} °C at step {step}, drive disconnected"))
-        self.power = number(result["current_A"]**2*resistance)
+        if not self.drive:
+            self.power = number(result["current_A"]**2*resistance)
         result.update(winding_C=self.temperature, resistance_ohm=resistance, loss_W=self.power, **bearing)
         return result
 
     def electrical(self, step, velocity, powered, spec):
+        if self.drive:
+            return self.drive.command(self, step, velocity, powered, spec)
         if not powered:
             return dict(powered=False, current_A=0, effort=0, trip=False, back_emf_V=None, applied_V=0)
         result = circuit(self.job, spec, motor=(step, velocity, self.gain))
@@ -148,6 +161,10 @@ def refine(job, base):
             spec["transient"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])
         job.gate["limits"].append("Refinement preserves declared sensor delays and fault times. "
                                   "Previous-sample ports retain a single step of latency on each grid.")
+    pwm = mechanism.get("inductive",{})
+    if "period_steps" in pwm:
+        pwm["period_steps"] *= 2
+        pwm["on_steps"] *= 2
     if "power_loss_step" in mechanism:
         mechanism["power_loss_step"] *= 2
     for target in mechanism.get("targets", []):

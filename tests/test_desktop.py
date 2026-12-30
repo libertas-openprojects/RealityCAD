@@ -738,6 +738,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Edge crack")["fracture"]["part"] == "axis"
     assert preset("Flexible rotor")["rotor"]["part"] == "axis"
     assert preset("Turbulent channel")["flow"]["turbulence"]["k_m2_s2"] > 0
+    assert preset("PWM motor")["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
     assert preset("Flexible impact")["flex"]["striker"]["part"] == "base"
     assert preset("Breakable bond")["mechanism"]["bonds"][0]["parts"] == ["axis","base"]
     assert preset("Breakable link")["mechanism"]["links"][0]["parts"] == ["axis","base"]

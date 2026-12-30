@@ -1736,3 +1736,41 @@ def test_moving_core_rejected_for_coupled_drive(study):
             joints=[dict(part=name,kind="slide",axis="Z") for name in ("solid_1","solid_2")]))
     assert r["gate"]["verdict"]=="ERROR"
     assert any("core fixed" in msg for msg in r["gate"]["failures"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_inductive_motor(study):
+    pytest.importorskip("mujoco")
+    import math
+    spec = motor_inputs()
+    mech = spec["mechanism"]
+    mech.update(inductive=dict(inductance_H=.001,source="synthetic",period_steps=4,on_steps=2),
+                power_loss_step=5, refine=True)
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    trace = [s["electrical"] for s in rows]
+    assert [s["applied_V"] for s in trace]==[4,4,0,0,4,0,0]
+    assert trace[0]["current_A"]==0
+    assert trace[1]["current_A"]==pytest.approx(1-math.exp(-.4),rel=.005)
+    assert trace[2]["current_A"]>trace[3]["current_A"]>0
+    assert trace[5]["current_A"]>trace[6]["current_A"]>0 and not trace[6]["powered"]
+    assert rows[-1]["drive"][0]==pytest.approx(.2*trace[-1]["current_A"])
+    assert "samples" in r["scenario"]["refinement"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_inductive_trip_heating(study):
+    pytest.importorskip("mujoco")
+    spec = motor_inputs()
+    mech = spec["mechanism"]
+    mech.update(inductive=dict(inductance_H=.001,source="synthetic",driver_ohm=.1,limit_A=.2),
+                trip_on_overcurrent=True,winding=dict(initial_C=20,ambient_C=20,capacity_J_K=.0001,
+                loss_W_K=.01,alpha_per_K=.01,source="synthetic"))
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="FAIL", r["gate"]["failures"]
+    sim = r["scenario"]["studies"]["mechanism"]
+    row = sim["history"][1]["electrical"]
+    assert row["trip"] and row["previous_driver_loss_W"]>0 and row["winding_C"]>20
+    assert sim["events"][0]["effect"]=="shorted winding"
+    assert sim["history"][-1]["electrical"]["stored_J"]<row["stored_J"]

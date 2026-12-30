@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "static": true,
+  "interfaces": {
+    "source": "Synthetic example only",
+    "physical": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "agent": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "simulation": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    }
+  },
+  "circuit": {
+    "voltage_V": 4,
+    "supply_class": "SELV",
+    "resistors": [
+      [
+        1,
+        0,
+        4
+      ]
+    ]
+  },
+  "mechanism": {
+    "steps": 12,
+    "dt_s": 0.0001,
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0.3,
+    "motor_interface": "auto",
+    "joints": [
+      {
+        "part": "solid_1",
+        "kind": "slide",
+        "axis": "Y",
+        "per_amp": 0.2
+      }
+    ],
+    "signals": {
+      "source": "Synthetic controller and travel limit",
+      "blocks": {
+        "encoder": {
+          "kind": "sensor",
+          "input": "solid_1.position"
+        },
+        "driver": {
+          "kind": "proportional",
+          "input": "encoder",
+          "unit": "m",
+          "output_unit": "V",
+          "setpoint": 0.001,
+          "gain": 4000,
+          "maximum": 4
+        },
+        "travel": {
+          "kind": "threshold",
+          "input": "solid_1.position",
+          "unit": "m",
+          "maximum": 0.003
+        }
+      },
+      "routes": {
+        "motor.voltage": "driver",
+        "trip": "travel"
+      }
+    },
+    "inductive": {
+      "inductance_H": 0.001,
+      "driver_ohm": 0.1,
+      "period_steps": 4,
+      "on_steps": 2,
+      "source": "Synthetic PWM drive"
+    },
+    "power_loss_step": 9,
+    "refine": true
+  },
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  }
+}

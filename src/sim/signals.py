@@ -151,7 +151,7 @@ class MotionPorts:
         scenario["signal_units"] = self.graph.units
         job.gate["limits"].append("Explicit signal exchange before each motion step. Previous load ports "
             "start at zero, temperature at the winding initial value. Sensor delays hold the first sample. "
-            "Transient ports use aligned samples only. No algebraic loop or switching drive model.")
+            "Transient ports use aligned samples only. No algebraic loop. PWM requires an explicit inductive bridge.")
 
     def sample(self, step, data, history):
         last = history[-1] if history else {}

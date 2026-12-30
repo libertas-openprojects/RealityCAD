@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -296,7 +296,7 @@ class ScenarioEditor(QDialog):
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
             return
-        if kind in ("Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
+        if kind in ("PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
                     "Encoder fault scan", "Combined fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
@@ -308,18 +308,19 @@ class ScenarioEditor(QDialog):
                 doc = self.read()
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
-                encoder = kind in ("Encoder fault scan","Combined fault scan")
+                encoder = kind in ("Encoder fault scan","Combined fault scan","PWM motor")
                 if encoder or self.kind.currentText() == "Bearing tolerance sweep":
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    filename = {"Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
+                    filename = {"PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
                     path = Path(__file__).resolve().parents[2]/"docs/examples"/filename.get(kind,"bearing.json")
                     template = json.loads(path.read_text())
                     for key in ("mechanism", "clock", "campaign", "circuit"):
                         if key in template:
                             doc[key] = template[key]
                     if encoder:
-                        doc["mechanism"]["targets"][0]["part"] = part
+                        for target in doc["mechanism"].get("targets",[]):
+                            target["part"] = part
                         for block in doc["mechanism"]["signals"]["blocks"].values():
                             if block["input"] == "solid_1.position":
                                 block["input"] = part+".position"

@@ -73,3 +73,11 @@ The slide receives the converged force history through `fmi.Spring.force`. The s
 - `max_reaction_N` optionally limits the final axial support reaction. **Summary** reports the reaction and each body's peak stress. **Fields** shows displacement and stress across both meshes.
 
 Only the selected planar faces interact. The calculation uses geometric nonlinearity and frictionless penalty contact with elastic materials. It excludes other contacts, friction, plasticity and intermediate peak loads. See the [compression and separation regression](../tests/test_scenario.py).
+
+## Watch a PWM motor coast and brake
+
+Open [slide.step](examples/slide.step) and load [pwm.json](examples/pwm.json) in **Validate → Simulation scenario…**. This synthetic example uses encoder feedback and a pulse-width modulated supply. In **Timeline**, compare applied voltage, winding current, stored energy and motion before and after the power cut.
+
+Add `mechanism.inductive` to a feedback motor with a sourced `inductance_H`. Optional `period_steps` and `on_steps` set the switching pattern in motion samples. Set `driver_ohm` for the total conducting bridge resistance. The [ngspice adapter](../src/sim/drive.py) starts at zero current and carries current between intervals. During off steps and shutdown, an ideal synchronous bridge shorts the winding. Current can persist or reverse as the moving joint generates back EMF. The drive can exert braking force after power loss.
+
+For protection use `inductive.limit_A` and `mechanism.trip_on_overcurrent`. The reference DC calculation is a separate stationary estimate. The trip uses the previous interval’s adaptive peak at the next control sample. Optional winding heat uses the interval average of resistive loss. Switching transients and bridge temperature are excluded. Compare the half-step run and check sensitivity to sampling before interpreting the result. See the [synthetic regression cases](../tests/test_scenario.py).

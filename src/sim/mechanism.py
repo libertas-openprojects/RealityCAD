@@ -82,7 +82,7 @@ def resolve_connections(job, spec):
 
 def mechanism(job, spec):
     from src.gate.scenario import trajectories
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds inductive")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -95,7 +95,9 @@ def mechanism(job, spec):
     cause = "drive power lost"
     if type(spec.get("trip_on_overcurrent", False)) is not bool:
         raise ValueError("trip_on_overcurrent must be boolean")
-    if spec.get("trip_on_overcurrent"):
+    if "inductive" in spec and "motor_interface" not in spec:
+        raise ValueError("Inductive drive requires a feedback motor")
+    if spec.get("trip_on_overcurrent") and "inductive" not in spec:
         scenario = job.record["scenario"]
         current = scenario["studies"]["circuit"]["current_A"]
         limit = scenario["request"]["circuit"]["limit_A"]
@@ -274,10 +276,11 @@ def mechanism(job, spec):
     history, events, measurements = [], [], []
     if not targets:
         job.gate["skipped"]["joint targets"] = "No required position and time supplied"
+    shutdown = "shorted winding" if feedback and feedback.drive else "zero actuator input"
     if loss < steps:
         affected = list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])]))
         events.append(dict(step=loss, time_s=loss*dt, cause=cause,
-                           effect="zero actuator input", affected=affected))
+                           effect=shutdown, affected=affected))
     def samples():
         nonlocal loss, cause
         for k in range(steps+1):
@@ -294,7 +297,7 @@ def mechanism(job, spec):
                     source = ports.graph.routes["trip"]
                     cause = f"latched trip from {source}"
                     events.append(dict(step=k, time_s=k*dt, cause=cause,
-                                       effect="zero actuator input", affected=list(motors)))
+                                       effect=shutdown, affected=list(motors)))
                     job.findings.append(dict(check="signal trip", parts=list(motors),
                         message=f"{cause} at step {k}, drive disconnected"))
                 for name in motors:
@@ -311,7 +314,7 @@ def mechanism(job, spec):
                     loss = k
                     cause = electrical.get("cause", "overcurrent trip")
                     events.append(dict(step=k, time_s=k*dt, cause=cause,
-                                       effect="zero actuator input", affected=list(motors)))
+                                       effect=shutdown, affected=list(motors)))
                 motors[feedback.part] = electrical["effort"]
             for name, effort in motors.items():
                 data.actuator(name).ctrl[0] = effort if k < loss else 0
@@ -319,6 +322,11 @@ def mechanism(job, spec):
                 # A position actuator with zero setpoint still produces force.
                 model.actuator_gainprm[:] = 0
                 model.actuator_biasprm[:] = 0
+                if feedback and feedback.drive:
+                    # Removing supply voltage cannot instantly clear winding current.
+                    actuator = model.actuator(feedback.part)
+                    model.actuator_gainprm[actuator.id,0] = 1
+                    data.actuator(feedback.part).ctrl[0] = electrical["effort"]
             wrench = np.zeros(6)
             if target is not None:
                 mj.mj_kinematics(model, data)
