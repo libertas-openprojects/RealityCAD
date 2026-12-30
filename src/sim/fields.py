@@ -57,6 +57,17 @@ def magnetic(job, spec):
     if not len(points):
         raise ValueError("Supply at least one field probe")
     scenario = job.record["scenario"]
+    mechanism = scenario["request"].get("mechanism",{})
+    spatial = [j for j in mechanism.get("joints",[]) if j.get("per_amp")=="magnetic"]
+    if spatial:
+        if (len(spatial)!=1 or "motor_interface" not in mechanism
+                or spatial[0]["part"]!=spec.get("target",{}).get("part")
+                or spatial[0]["kind"] not in ("slide","hinge") or "parent" in spatial[0]):
+            raise ValueError("Field drive requires a single world-mounted slide or hinge target with a motor interface")
+        if "core" in spec:
+            raise ValueError("The reciprocal winding requires an air core")
+        if any("current_A" in coil or "transient_A" in coil for coil in coils):
+            raise ValueError("Series winding current comes from motor feedback only")
     loops, currents = [], []
     trace = None
     for coil in coils:
@@ -64,7 +75,9 @@ def magnetic(job, spec):
         turns = coil.get("turns",1)
         if type(turns) is not int or turns < 1:
             raise ValueError("Positive integer turns required")
-        if "transient_A" in coil:
+        if spatial:
+            values = [turns]  # Series winding reference at one ampere.
+        elif "transient_A" in coil:
             key = coil["transient_A"]
             if "current_A" in coil or not key.endswith("_A"):
                 raise ValueError("Select exactly one coil current in amperes")
@@ -175,10 +188,21 @@ def magnetic(job, spec):
             if not np.isfinite(result).all():
                 raise ValueError("Invalid magnetic wrench")
             return result, field
+        if spatial:
+            from .spatial_drive import SpatialDrive
+            job.spatial_drive = SpatialDrive(spatial[0],wrench,loops,magnet,points)
+            result.update(reference_only=True,reference_current_A=1)
+            job.gate["limits"].append("Magnetic reference is the series winding at one ampere without the target. "
+                "Mechanism samples contain the driven field and permanent magnet. "
+                "Reciprocal air-core conversion at sampled poses. Constant winding parameters except declared "
+                "thermal feedback. No eddy currents, hysteresis, leakage circuit or moving coils. "
+                "Ideal filaments must remain outside the magnet. No conductor clearance check.")
         job.magnet = (target["part"], wrench)
     job.gate["limits"].append("Superposed ideal circular filaments in free space. Coincident turns. Aligned currents drive quasi-static source fields. "
-                              "Prescribed target polarization. No induction into the circuit.")
-    if target and not coupled:
+                              "Prescribed target polarization.")
+    if not spatial:
+        job.gate["limits"].append("No motion-induced voltage in the circuit.")
+    if target and not coupled and not spatial:
         job.gate["limits"].append("Drive shutdown disables the applied wrench. Target field omitted from source solution.")
     return result
 

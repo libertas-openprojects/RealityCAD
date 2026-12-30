@@ -2012,3 +2012,78 @@ def test_moving_target_magnetizes_core(study):
     assert [row["coupled_field"]["ampere_turns"][0] for row in rows]==[1,1,0,0,0]
     assert rows[-1]["magnetic_N_Nm"][0]<0
     assert study(magnetic=field)["gate"]["verdict"]=="ERROR"
+
+
+def spatial_inputs():
+    spec = motor_inputs()
+    spec["mechanism"]["joints"][0].update(axis="Z", per_amp="magnetic")
+    spec["magnetic"] = dict(coils=[dict(center_mm=[0,0,-4],diameter_mm=10,turns=100)],
+        probes_mm=[[0,0,-2],[2,0,-2]],
+        target=dict(part="solid_1",polarization_T=[0,0,1],mesh=64,epsilon_m=1e-8))
+    return spec
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_spatial_winding_generation(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = spatial_inputs()
+    spec["circuit"]["voltage_V"] = 0
+    spec["mechanism"].update(gravity_m_s2=[0,0,10],power_loss_step=4)
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert rows[0]["electrical"]["current_A"]==0
+    for row in rows[1:4]:
+        e = row["electrical"]
+        assert e["induced_V"] == pytest.approx(e["back_emf_V"])
+        assert e["current_A"] == pytest.approx(-e["induced_V"]/4)
+        assert e["converted_W"] < 0
+        assert row["magnetic_N_Nm"][2]*row["velocity"][0] == pytest.approx(e["converted_W"])
+        assert row["drive"]==[0]
+    assert rows[4]["electrical"]["induced_V"]!=0
+    assert rows[4]["electrical"]["current_A"]==0
+    assert rows[-1]["magnetic_N_Nm"]==[0]*6
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_spatial_winding_pwm_and_refinement(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = spatial_inputs()
+    spec["mechanism"].update(inductive=dict(inductance_H=.001,source="synthetic",period_steps=3,on_steps=2),
+                             power_loss_step=4,refine=True,motor_interface="auto")
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert rows[0]["electrical"]["current_A"]==0
+    assert rows[4]["electrical"]["applied_V"]==0
+    assert rows[4]["electrical"]["current_A"]>0
+    assert rows[4]["magnetic_N_Nm"][2]!=0
+    assert rows[-1]["electrical"]["field_gain_SI"]!=rows[0]["electrical"]["field_gain_SI"]
+    for row in rows:
+        e = row["electrical"]
+        assert row["coupled_field"]["ampere_turns"]==pytest.approx([100*e["current_A"]])
+        assert row["magnetic_N_Nm"][2]==pytest.approx(e["effort"])
+        assert e["back_emf_V"]==pytest.approx(e["induced_V"])
+    assert "induced_V" in r["scenario"]["refinement"]["samples"][-1]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_spatial_winding_offset_hinge(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = spatial_inputs()
+    spec["mechanism"]["joints"][0].update(kind="hinge",axis="Y",pivot_mm=[-1,0,0])
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    first = rows[0]
+    force = first["magnetic_N_Nm"]
+    assert first["electrical"]["effort"]==pytest.approx(force[4]-.001*force[2])
+    assert rows[1]["electrical"]["induced_V"]>0
+    spec["magnetic"]["coils"][0]["current_A"]=1
+    assert study(**spec)["gate"]["verdict"]=="ERROR"
+    del spec["magnetic"]["coils"][0]["current_A"]
+    spec["magnetic"]["core"] = dict(part="solid_2")
+    assert study(**spec)["gate"]["verdict"]=="ERROR"

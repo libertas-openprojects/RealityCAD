@@ -211,8 +211,13 @@ def mechanism(job, spec):
         if "per_amp" in joint:
             if "effort" in joint:
                 raise ValueError("Choose only one motor input")
-            current = job.record["scenario"]["studies"]["circuit"]["current_A"]
-            effort = current * number(joint["per_amp"])
+            if joint["per_amp"]=="magnetic":
+                if not feedback or not feedback.spatial:
+                    raise ValueError("A spatial winding needs a matching motor interface")
+                effort = 0.
+            else:
+                current = job.record["scenario"]["studies"]["circuit"]["current_A"]
+                effort = current * number(joint["per_amp"])
         else:
             effort = number(joint.get("effort", 0))
         motors[name] = effort
@@ -317,6 +322,10 @@ def mechanism(job, spec):
                     if name+".effort" in commands:
                         motors[name] = commands[name+".effort"]
             if feedback:
+                if feedback.spatial:
+                    mj.mj_kinematics(model,data)
+                    body = data.body(feedback.part)
+                    feedback.gain = feedback.spatial.sample(body.xpos,body.xmat.reshape(3,3),k)
                 velocity = float(data.joint(feedback.part).qvel[0])
                 electrical = feedback.exchange(k, velocity, k < loss, commands.get("motor.voltage"))
                 if feedback.bearing:
@@ -328,14 +337,16 @@ def mechanism(job, spec):
                     cause = electrical.get("cause", "overcurrent trip")
                     events.append(dict(step=k, time_s=k*dt, cause=cause,
                                        effect=shutdown, affected=list(motors)))
-                motors[feedback.part] = electrical["effort"]
+                # Spatial drives apply the full force and torque at the magnet.
+                # Do not also actuate the projected joint effort.
+                motors[feedback.part] = 0. if feedback.spatial else electrical["effort"]
             for name, effort in motors.items():
                 data.actuator(name).ctrl[0] = effort if k < loss else 0
             if k >= loss:
                 # A position actuator with zero setpoint still produces force.
                 model.actuator_gainprm[:] = 0
                 model.actuator_biasprm[:] = 0
-                if feedback and feedback.drive:
+                if feedback and feedback.drive and not feedback.spatial:
                     # Removing supply voltage cannot instantly clear winding current.
                     actuator = model.actuator(feedback.part)
                     model.actuator_gainprm[actuator.id,0] = 1
@@ -348,7 +359,10 @@ def mechanism(job, spec):
                 data.qfrc_applied[model.joint(piston.part).dofadr[0]] = gas["force_N"]
             wrench = np.zeros(6)
             field = None
-            if target is not None:
+            if feedback and feedback.spatial:
+                wrench,field = feedback.spatial.apply(electrical,velocity)
+                data.xfrc_applied[model.body(feedback.part).id] = wrench
+            elif target is not None:
                 mj.mj_kinematics(model, data)
                 name, load = job.magnet
                 body = data.body(name)

@@ -559,8 +559,9 @@ def fields(record):
         rows = studies.get("mechanism",{}).get("history",[])
         if rows and "coupled_field" in rows[0]:
             field = rows[0]["coupled_field"]
-            yield "Coupled core · T", (np.array(studies["magnetic"]["core_xyz_mm"]),
-                                       np.linalg.norm(field["core_B_T"],axis=1),None)
+            if "core_B_T" in field:
+                yield "Coupled core · T", (np.array(studies["magnetic"]["core_xyz_mm"]),
+                                           np.linalg.norm(field["core_B_T"],axis=1),None)
             yield "Coupled probes · T", (np.array(spec["magnetic"]["probes_mm"]),
                                          np.linalg.norm(field["B_T"],axis=1),None)
         reference = " (reference)" if studies["magnetic"].get("reference_only") else ""
@@ -650,11 +651,15 @@ def highlights(record):
         b = np.linalg.norm(studies["magnetic"]["B_T"], axis=1)
         peak = max((row["peak_T"] for row in studies["magnetic"].get("history",[])),default=max(b))
         if studies["magnetic"].get("reference_only"):
-            yield f"Reference probe peak without target · {peak:.6g} T"
+            label = "Unit-current reference" if "reference_current_A" in studies["magnetic"] else "Reference"
+            yield f"{label} probe peak without target · {peak:.6g} T"
             rows = studies.get("mechanism",{}).get("history",[])
-            if rows:
+            if rows and "core_peak_T" in rows[0]["coupled_field"]:
                 peak = max(row["coupled_field"]["core_peak_T"] for row in rows)
                 yield f"Core peak with moving magnet · {peak:.6g} T"
+            elif rows:
+                emf = max(abs(row["electrical"]["induced_V"]) for row in rows)
+                yield f"Peak induced voltage magnitude · {emf:.6g} V"
         else:
             yield f"Highest field at a probe · {peak:.6g} T"
     if "wear" in studies:

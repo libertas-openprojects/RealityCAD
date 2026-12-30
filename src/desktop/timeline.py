@@ -43,14 +43,18 @@ def channels(scenario):
                         values["Magnetic "+axis] = value
                 if "coupled_field" in sample:
                     field = sample["coupled_field"]
-                    values["Coupled core peak (T)"] = field["core_peak_T"]
+                    if "core_peak_T" in field:
+                        values["Coupled core peak (T)"] = field["core_peak_T"]
                     values["Coupled probe peak (T)"] = field["peak_T"]
                     for n, excitation in enumerate(field["ampere_turns"],1):
                         values[f"Coil {n} (A·turn)"] = excitation
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):
-                        title = {"bearing_C": "Bearing temperature (°C)", "clearance_um": "Bearing clearance (µm)",
+                        title = {"induced_V": "Induced voltage (V)", "converted_W": "Converted power (W)",
+                                 "field_gain_SI": "Force per ampere (N/A)" if scenario.get("exchange",{}).get("position_unit")=="m"
+                                                  else "Torque per ampere (Nm/A)",
+                                 "bearing_C": "Bearing temperature (°C)", "clearance_um": "Bearing clearance (µm)",
                                  "bearing_loss_W": "Bearing drag loss (W)", "damping_SI": "Bearing damping (SI)",
                                  "winding_to_bearing_W": "Winding to bearing (W)"}.get(key, "Motor "+key)
                         values[title] = value

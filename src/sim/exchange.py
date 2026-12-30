@@ -16,10 +16,16 @@ class MotorExchange:
         motors = [j for j in spec["joints"] if "per_amp" in j]
         if len(motors) != 1 or motors[0]["part"] != self.part:
             raise ValueError(f"{key} must supply the single per_amp joint on {self.part}")
-        self.gain = number(motors[0]["per_amp"])
-        if not self.gain:
-            raise ValueError("A motor requires a nonzero SI effort constant")
-        if "circuit" not in scenario["studies"] or "magnetic" in scenario["request"]:
+        self.spatial = getattr(job,"spatial_drive",None)
+        if motors[0]["per_amp"]=="magnetic":
+            if self.spatial is None:
+                raise ValueError("Missing or incomplete magnetic winding study")
+            self.gain = None  # Updated from the solved pose before each exchange.
+        else:
+            self.gain = number(motors[0]["per_amp"])
+            if not self.gain:
+                raise ValueError("A motor requires a nonzero SI effort constant")
+        if "circuit" not in scenario["studies"] or ("magnetic" in scenario["request"] and not self.spatial):
             raise ValueError("Feedback requires a solved circuit and excludes separate magnetic loads")
         self.spec = scenario["request"]["circuit"]
         resistors = self.spec["resistors"]
@@ -62,6 +68,8 @@ class MotorExchange:
                 "SI transducer, resistive winding, no inductance or switching electronics. Disconnect opens the drive.")
         job.gate["limits"].append("No convergence or calibration claim.")
         order = ["velocity", "ngspice", "effort", "MuJoCo"]
+        if self.spatial:
+            order.insert(0,"pose to magnetic effort per ampere")
         if self.winding:
             order.insert(0, "previous losses to thermal network")
         if self.bearing:
@@ -139,7 +147,7 @@ def refine(job, base):
     record = job.record
     request = record["scenario"]["request"]
     spec = {k: deepcopy(v) for k, v in request.items() if k in (
-        "version", "model_sha256", "interfaces", "materials", "circuit", "mechanism")}
+        "version", "model_sha256", "interfaces", "materials", "circuit", "magnetic", "mechanism")}
     mechanism = spec["mechanism"]
     del mechanism["refine"]
     mechanism["dt_s"] /= 2
@@ -212,6 +220,9 @@ def refine(job, base):
                                 current_A=sorted([a["current_A"], b["current_A"]]),
                                 position=sorted([a["position"], b["position"]]),
                                 power_agrees=a["powered"] == b["powered"]))
+        if "field_gain_SI" in a:
+            for name in ("field_gain_SI","induced_V","effort"):
+                comparisons[-1][name] = sorted([a[name],b[name]])
         for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI"):
             if name in a:
                 comparisons[-1][name] = sorted([a[name], b[name]])
