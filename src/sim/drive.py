@@ -9,6 +9,12 @@ from .networks import solve
 class InductiveDrive:
     def __init__(self, job, spec, dt, ring=None):
         self.ring = ring
+        nodes = job.record["scenario"]["request"].get("heat",{}).get("nodes",{})
+        self.joule = None
+        if any(node.get("ring_heat") or node.get("motor") for node in nodes.values()):
+            self.joule = dict(time_s=[0.], winding_W=[0.])
+            if ring:
+                self.joule["ring_W"] = [0.]
         check_keys(spec, "inductance_H source", "period_steps on_steps driver_ohm limit_A")
         label(spec["source"])
         self.job, self.dt = job, dt
@@ -47,6 +53,16 @@ class InductiveDrive:
             raise ValueError("Incomplete motor current interval")
         if self.ring:
             self.ring.advance(t,result["raw"]["ring_A"])
+        if self.joule is not None:
+            # The initial sample already belongs to the previous interval.
+            times = [(step-1)*self.dt+offset for offset in result["raw_time_s"]]
+            times[-1] = step*self.dt
+            if any(a>=b for a,b in zip([self.joule["time_s"][-1],*times],times)):
+                raise ValueError("Unresolved thermal timestamps in current trace")
+            self.joule["time_s"].extend(times)
+            self.joule["winding_W"].extend((current[1:]**2*self.ohms).tolist())
+            if self.ring:
+                self.joule["ring_W"].extend(self.ring.resistance*i*i for i in result["raw"]["ring_A"])
         self.current = float(current[-1])
         self.peak = float(np.abs(current).max())
         mean_square = number(float(np.trapezoid(current**2,t)/self.dt))

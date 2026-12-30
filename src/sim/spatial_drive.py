@@ -84,7 +84,7 @@ class ShortedRing:
         self.current = self.emf = self.loss = 0.
         job.gate["limits"].append("Shorted ring starts at zero current. One fixed filament and a "
             "sourced lumped RL loop with declared mutual coupling. No distributed eddy currents, "
-            "skin or proximity effects, ring temperature or conductor clearance. Verify orientation "
+            "skin or proximity effects, temperature-dependent ring resistance or conductor clearance. Verify orientation "
             "and coupling independently. Loss is averaged over the preceding ngspice interval.")
 
     def sample(self,magnet):

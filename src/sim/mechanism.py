@@ -461,6 +461,8 @@ def mechanism(job, spec):
                 message=f"{pair} at step {loads.index(peak)}: normal load {peak:g} N exceeds {maximum:g} N"))
     if peaks:
         result["contact_peaks"] = peaks
+    if feedback and feedback.drive and feedback.drive.joule is not None:
+        result["joule_history"] = feedback.drive.joule
     if feedback and feedback.bearing:
         worst = min(history, key=lambda row: row["electrical"]["clearance_um"])
         result["minimum_clearance_um"] = worst["electrical"]["clearance_um"]

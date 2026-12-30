@@ -2125,3 +2125,27 @@ def test_shorted_ring_induction(study):
     assert moving[2]["electrical"]["ring_previous_loss_W"]>0
     ring["coupling"] = 1
     assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_ring_and_winding_heat_balance(study):
+    import numpy as np
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = spatial_inputs()
+    spec["magnetic"]["shorted_ring"] = dict(center_mm=[0,0,-2],diameter_mm=6,
+        resistance_ohm=.01,inductance_H=1e-6,coupling=.3,source="synthetic loop")
+    spec["mechanism"].update(inductive=dict(inductance_H=.001,source="synthetic",period_steps=2,on_steps=1))
+    node = dict(initial_C=0,capacity_J_K=.001,loss_W_K=0)
+    spec["heat"]=dict(dt_s=.0001,steps=6,ambient_C=0,links=[],source="synthetic",
+                      nodes=dict(solid_1=dict(node,motor=True),solid_2=dict(node,ring_heat=True)))
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    raw = out["mechanism"]["joule_history"]
+    for part,key in [("solid_1","winding_W"),("solid_2","ring_W")]:
+        energy = np.trapezoid(raw[key],raw["time_s"])
+        assert energy>0
+        assert out["heat"]["history"][-1][part]*.001 == pytest.approx(energy,rel=1e-4)
+    spec["heat"]["nodes"]["solid_1"]["ring_heat"]=True
+    assert study(**spec)["gate"]["verdict"]=="ERROR"

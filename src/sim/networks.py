@@ -234,6 +234,18 @@ def resistor_losses(job, spec, indices, destination, assigned, lines):
         "over constant resistance. No return temperature dependence or switch losses.")
 
 
+def winding_losses(job,spec,destination,key,lines):
+    scenario = job.record["scenario"]
+    raw = scenario["studies"].get("mechanism",{}).get("joule_history",{})
+    if key+"_W" not in raw or grid(spec)!=grid(scenario["request"]["mechanism"]):
+        raise ValueError(f"{key} heat requires a solved inductive path and matching clocks")
+    lines.append(f"I{key}heat 0 {destination} PWL(")
+    lines.extend(f"+ {time} {power}" for time,power in zip(raw["time_s"],raw[key+"_W"],strict=True))
+    lines.append("+ )")
+    job.gate["limits"].append(f"{key} heat applied to one declared node. Linear interpolation of "
+                              "adaptive ngspice Joule power samples. No temperature feedback from this network.")
+
+
 def network(job, spec, thermal):
     kind = "heat" if thermal else "vacuum"
     check_keys(spec, "steps dt_s nodes links source", "ambient_C radiation_links" if thermal else "valves")
@@ -253,7 +265,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat dry_friction_heat transient_resistors dew_point_C")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat dry_friction_heat ring_heat transient_resistors dew_point_C")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -261,7 +273,7 @@ def network(job, spec, thermal):
             sink = number(node["loss_W_K"])
             power = number(node.get("watts", 0))
             studies = job.record["scenario"]["studies"]
-            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat", "dry_friction_heat")):
+            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat", "dry_friction_heat", "ring_heat")):
                 raise ValueError("Expected boolean heat options")
             if "transient_resistors" in node:
                 resistor_losses(job, spec, node["transient_resistors"], i, assigned, lines)
@@ -284,15 +296,24 @@ def network(job, spec, thermal):
                     "is interpolated between samples. Collision friction, wear and heat partition excluded.")
             if node.get("circuit"):
                 power += studies["circuit"]["supply_W"]
+            if node.get("ring_heat"):
+                if "ring" in assigned:
+                    raise ValueError("Assign shorted-ring heat to only one node")
+                winding_losses(job,spec,i,"ring",lines)
+                assigned.add("ring")
             if node.get("motor"):
                 if "winding" in job.record["scenario"]["request"]["mechanism"] or node.get("circuit") or job.record["scenario"]["exchange"]["motor"] != part:
                     raise ValueError("Use motor losses only on the driven part")
                 trace = studies["mechanism"]["history"]
                 if len(trace) != steps+1 or trace[1]["time_s"] != dt:
                     raise ValueError("Motor and heat clocks must match")
-                resistance = job.record["scenario"]["request"]["circuit"]["resistors"][0][2]
-                points = [f"{r['time_s']} {resistance*r['electrical']['current_A']**2}" for r in trace]
-                lines.append(f"Imotor{i} 0 {i} PWL("+" ".join(points)+")")
+                if "inductive" in job.record["scenario"]["request"]["mechanism"]:
+                    winding_losses(job,spec,i,"winding",lines)
+                    assigned.add("winding")
+                else:
+                    resistance = job.record["scenario"]["request"]["circuit"]["resistors"][0][2]
+                    points = [f"{r['time_s']} {resistance*r['electrical']['current_A']**2}" for r in trace]
+                    lines.append(f"Imotor{i} 0 {i} PWL("+" ".join(points)+")")
             if "radiation_W_K4" in node:
                 factor = number(node["radiation_W_K4"], positive=True)
                 lines.append(f"Brad{i} {i} 0 I={factor}*((v({i})+273.15)^4-(v(ambient)+273.15)^4)")
