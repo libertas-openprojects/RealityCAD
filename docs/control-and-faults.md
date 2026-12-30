@@ -60,7 +60,7 @@ After [staging OpenModelica](technical-reference.md#m5-thermal-and-structural-co
 
 `fmi.signals` uses the same block and route format as the controller. Connect every input. Supply positive absolute `tolerances` for every output in its declared unit. Each pass restarts both models and holds the preceding pass's routed interval-end inputs through each step. The initial guess is zero. Every output must change by at most its tolerance across all samples. If `max_iterations` runs out, the gate records the residuals and withholds the unconverged signals.
 
-The slide receives the converged force history through `fmi.Spring.force`. The slide does not feed its displacement back to the spring. Convergence checks agreement between passes only. Test a finer time grid before interpreting the result. The application builds its bundled models and accepts no external executable FMUs.
+The slide receives the converged force history through `fmi.Spring.force`. The slide does not feed its displacement back to the spring. Convergence checks agreement between passes only. Test a finer time grid before interpreting the result. The example builds the bundled models. To use your own models, see [Use trusted local FMUs](#use-trusted-local-fmus).
 
 ## Inspect fastener deformation and contact
 
