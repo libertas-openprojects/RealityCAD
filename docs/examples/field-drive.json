@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "static": true,
+  "interfaces": {
+    "source": "Synthetic example only",
+    "physical": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "agent": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    },
+    "simulation": {
+      "feed": [
+        "solid_2",
+        "solid_1",
+        "electrical"
+      ]
+    }
+  },
+  "circuit": {
+    "voltage_V": 4,
+    "supply_class": "SELV",
+    "resistors": [
+      [
+        1,
+        0,
+        4
+      ]
+    ]
+  },
+  "mechanism": {
+    "steps": 12,
+    "dt_s": 0.0001,
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0.3,
+    "motor_interface": "auto",
+    "joints": [
+      {
+        "part": "solid_1",
+        "kind": "slide",
+        "axis": "Z",
+        "per_amp": "magnetic"
+      }
+    ],
+    "inductive": {
+      "inductance_H": 0.001,
+      "driver_ohm": 0.1,
+      "period_steps": 4,
+      "on_steps": 2,
+      "source": "Synthetic PWM drive"
+    },
+    "power_loss_step": 9,
+    "refine": true
+  },
+  "materials": {
+    "solid_1": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  },
+  "magnetic": {
+    "coils": [
+      {
+        "center_mm": [
+          0,
+          0,
+          -4
+        ],
+        "diameter_mm": 10,
+        "turns": 100
+      }
+    ],
+    "probes_mm": [
+      [
+        -2,
+        0,
+        -3
+      ],
+      [
+        -2,
+        0,
+        -2
+      ],
+      [
+        -2,
+        0,
+        2
+      ],
+      [
+        -2,
+        0,
+        3
+      ],
+      [
+        0,
+        0,
+        -3
+      ],
+      [
+        0,
+        0,
+        -2
+      ],
+      [
+        0,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        3
+      ],
+      [
+        2,
+        0,
+        -3
+      ],
+      [
+        2,
+        0,
+        -2
+      ],
+      [
+        2,
+        0,
+        2
+      ],
+      [
+        2,
+        0,
+        3
+      ]
+    ],
+    "target": {
+      "part": "solid_1",
+      "polarization_T": [
+        0,
+        0,
+        1
+      ],
+      "mesh": 64,
+      "epsilon_m": 1e-08
+    }
+  }
+}

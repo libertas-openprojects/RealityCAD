@@ -144,6 +144,12 @@ To see a permanent magnet move after coil shutdown, load
 Compare **Magnetic Fx** and coil current in **Timeline**. Scrub **Coupled core**
 in **Fields** to see how the [magnet affects the core](docs/high-priority-studies.md#magnet-and-core).
 
+To see motion change the winding current, load
+[field-drive.json](docs/examples/field-drive.json). Compare **Induced voltage**,
+**Motor current_A** and **Converted power** in **Timeline**. The
+[air-core drive](docs/high-priority-studies.md#air-core-drive) uses the magnet's
+position and speed to calculate the voltage opposing the supply.
+
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**

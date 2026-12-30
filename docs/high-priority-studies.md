@@ -101,6 +101,37 @@ Choose a fixed rectangular STEP core. In **Spatial core**, check the coil locati
 
 The solver computes each cuboid’s polarization in response to the coils and other cells. The resulting field contributes to probe readings and to the force on a separate moving target. With a transient coil, the solver repeats this calculation at each time sample. By default the target does not magnetize the core in return. The field solution does not update the circuit. A sectioned circuit core and a spatial core are separate inputs. See the [static and transient tests](../tests/test_scenario.py).
 
+### Air-core drive
+
+Open [slide.step](examples/slide.step) and load [field-drive.json](examples/field-drive.json).
+Use **Timeline** to compare induced voltage, coil excitation and the force along Z.
+Watch what happens to current when the PWM supply turns off. Select **Coupled probes**
+in **Fields** to see the winding and moving magnet together. The reference plot
+shows the fixed winding alone at unit current.
+
+For a new study, select the moving rectangular magnet, insert **Air-core drive**
+and assign its material. Verify the electrical feed and winding resistance.
+Set the coil positions, orientations, diameters and turns, magnet polarization,
+joint axis and force evaluation mesh. The fixed coils share one series current.
+Omit individual current settings. Replace the example winding inductance and
+driver parameters with sourced values. Keep the ideal wire paths outside the
+moving magnet throughout travel. RealityCAD does not check wire clearance.
+
+With `per_amp` set to `"magnetic"`, [Magpylib supplies the force and torque
+per ampere](../src/sim/spatial_drive.py) at each pose. A slide uses the axial
+force. A hinge uses the torque about its pivot, including the moment of the
+force. Multiplying that coefficient by joint speed gives the opposing voltage
+for ngspice. See [MIT 6.007, lecture 3](https://ocw.mit.edu/courses/6-007-electromagnetic-energy-from-motors-to-lasers-spring-2011/b4132ccb7c2a99ab241ce8c934003642_MIT6_007S11_lec03.pdf#page=23)
+for the reciprocal motor relationship. Positive converted power drives
+motion. Negative power means motion is supplying electrical energy.
+
+The [tests](../tests/test_scenario.py) cover generation, shutdown, an offset
+hinge and half-step comparison. Force and voltage are held over each step.
+The model assumes a single world-mounted slide or hinge, fixed magnet
+polarization and no magnetizable core. It does not predict eddy currents,
+hysteresis or switching transients. The time-step comparison cannot establish
+physical accuracy.
+
 ### Magnet and core
 
 Open [slide.step](examples/slide.step) and load [magnet-slide.json](examples/magnet-slide.json).

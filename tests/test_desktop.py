@@ -748,6 +748,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    drive = preset("Air-core drive")
+    assert drive["magnetic"]["target"]["part"]==drive["mechanism"]["joints"][0]["part"]=="axis"
+    assert drive["interfaces"]["physical"]["feed"]==["base","axis","electrical"]
     magnet = preset("Magnet and core")
     assert magnet["magnetic"]["core"]["part"]=="base"
     assert magnet["magnetic"]["target"]["part"]==magnet["mechanism"]["joints"][0]["part"]=="axis"
@@ -783,7 +786,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
 
 
-@pytest.mark.parametrize("name",["vibration","coil","magnet-slide"])
+@pytest.mark.parametrize("name",["vibration","coil","magnet-slide","field-drive"])
 def test_high_priority_fields(tmp_path,name):
     import json
     from pathlib import Path
@@ -795,7 +798,7 @@ def test_high_priority_fields(tmp_path,name):
     if name=="magnet-slide":
         pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
-    elif name == "coil":
+    elif name in ("coil","field-drive"):
         pytest.importorskip("mujoco")
         pytest.importorskip("magpylib")
         if not Path(".venv/physics/usr/bin/ngspice").exists():
@@ -818,6 +821,12 @@ def test_high_priority_fields(tmp_path,name):
         assert not np.any(plot.field[1])
         traces.slider.setValue(1)
         assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
+    elif name=="field-drive":
+        assert traces.rows[0][1]["Induced voltage (V)"]==0
+        assert traces.rows[-1][1]["Induced voltage (V)"]>0
+        assert traces.rows[-1][1]["Converted power (W)"]!=0
+        traces.slider.setValue(6)
+        assert np.max(plot.field[1])==pytest.approx(traces.rows[6][1]["Coupled probe peak (T)"])
     elif name=="magnet-slide":
         assert traces.rows[0][1]["Coil 1 (A·turn)"] == 1
         assert traces.rows[-1][1]["Coil 1 (A·turn)"] == 0

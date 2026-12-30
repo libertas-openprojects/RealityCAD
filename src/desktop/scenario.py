@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -312,7 +312,7 @@ class ScenarioEditor(QDialog):
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
             return
-        if kind in ("PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
+        if kind in ("Air-core drive", "PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
                     "Encoder fault scan", "Combined fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
@@ -325,15 +325,17 @@ class ScenarioEditor(QDialog):
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
                 encoder = kind in ("Encoder fault scan","Combined fault scan","PWM motor")
-                if encoder or self.kind.currentText() == "Bearing tolerance sweep":
+                if encoder or kind in ("Bearing tolerance sweep","Air-core drive"):
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    filename = {"PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
+                    filename = {"Air-core drive":"field-drive.json", "PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
                     path = Path(__file__).resolve().parents[2]/"docs/examples"/filename.get(kind,"bearing.json")
                     template = json.loads(path.read_text())
-                    for key in ("mechanism", "clock", "campaign", "circuit"):
+                    for key in ("mechanism", "clock", "campaign", "circuit", "magnetic"):
                         if key in template:
                             doc[key] = template[key]
+                    if kind=="Air-core drive":
+                        doc["magnetic"]["target"]["part"] = part
                     if encoder:
                         for target in doc["mechanism"].get("targets",[]):
                             target["part"] = part
@@ -343,6 +345,9 @@ class ScenarioEditor(QDialog):
                     doc["mechanism"]["joints"][0]["part"] = part
                     doc["interfaces"] = inventory
                     self.write(doc)
+                    if kind=="Air-core drive":
+                        self.error.setText("Assign density. Check coil location, magnet polarization, joint axis and supply.")
+                        return
                     self.error.setText("Assign density and check the wiring, controller and travel limits." if encoder
                                        else "Assign density and replace the synthetic dimensions, drag curve and heat inputs.")
                     return
