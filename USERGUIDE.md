@@ -173,6 +173,14 @@ In **Switching**, choose the final interval and **Bus current (A)**.
 **Mean bus power** in **Timeline** to see whether the supply received energy
 during [shutdown](docs/control-and-faults.md#inspect-a-mosfet-bridge).
 
+Load [electrothermal-bridge.json](docs/examples/electrothermal-bridge.json)
+to see how switching heats each transistor. In **Switching**, compare
+**AH gate command** with **AH gate-source** during turn-on. Select
+**AH junction** and click **Peak magnitude** to find its hottest sample.
+**Summary** identifies the hottest device in the whole bridge. The
+[bridge guide](docs/control-and-faults.md#electrothermal-bridge) explains
+how those temperatures affect the motor.
+
 To inspect a single transistor, open [double-pulse.json](docs/examples/double-pulse.json).
 In **Device pulses**, select **Freewheel current (A)** and click **Peak magnitude**.
 The negative spike shows current reversing as the transistor turns on again.

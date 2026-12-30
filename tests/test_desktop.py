@@ -874,6 +874,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     core_drive = preset("Nonlinear core drive")
     assert core_drive["magnetic"]["core"]["part"] == "base"
     assert core_drive["magnetic"]["target"]["part"] == "axis"
+    coupled = preset("Electrothermal bridge")
+    assert coupled["heat"]["nodes"]["base"]["bridge_heat"]
+    assert "junctions" in coupled["mechanism"]["inductive"]["bridge"]
     bridge = preset("MOSFET bridge")
     assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
     assert bridge["magnetic"]["target"]["part"] == "axis"
@@ -950,6 +953,7 @@ def test_contact_and_exchange_presets(monkeypatch):
         "field-drive",
         "shorted-ring",
         "eddy-sleeve",
+        "electrothermal-bridge",
         "bridge",
         "core-drive",
     ],
@@ -971,6 +975,7 @@ def test_high_priority_fields(tmp_path, name):
         "field-drive",
         "shorted-ring",
         "eddy-sleeve",
+        "electrothermal-bridge",
         "bridge",
         "core-drive",
     ):
@@ -1009,6 +1014,22 @@ def test_high_priority_fields(tmp_path, name):
         assert np.max(plot.field[1]) == pytest.approx(
             traces.rows[3][1]["Coupled core peak (T)"]
         )
+    elif name == "electrothermal-bridge":
+        from src.desktop.timeline import Switching
+        from src.desktop.scenario import highlights
+
+        wave = dialog.findChild(Switching)
+        wave.signal.setCurrentText("AH junction (°C)")
+        wave.peak.click()
+        assert wave.rows[wave.slider.value()][1]["AH junction (°C)"] > 25
+        assert any("Hottest junction" in line for line in highlights(r))
+        assert traces.rows[1][1]["Stored gate energy (J)"] > 0
+        assert traces.rows[-1][1]["Hottest junction (°C)"] > 25
+        assert traces.rows[-1][1]["Mean gate supply power (W)"] < 0
+        assert "gate_stored_J" in r["scenario"]["refinement"]["samples"][-1]
+        assert "BL gate current (A)" in wave.keys
+        assert "BH gate charge (C)" in wave.keys
+        assert r["scenario"]["studies"]["heat"]["history"][-1]["solid_2"] > 20
     elif name == "bridge":
         from src.desktop.timeline import Switching
 

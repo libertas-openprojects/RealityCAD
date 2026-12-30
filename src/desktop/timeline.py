@@ -91,6 +91,11 @@ def channels(scenario):
                         if "switching_history" in study:
                             title = {
                                 "applied_V": "Bridge command (V)",
+                                "gate_stored_J": "Stored gate energy (J)",
+                                "previous_gate_W": "Mean gate supply power (W)",
+                                "previous_gate_loss_W": "Mean gate resistor loss (W)",
+                                "gate_residual_J": "Gate energy residual (J)",
+                                "hottest_junction_C": "Hottest junction (°C)",
                                 "previous_terminal_V": "Mean terminal voltage (V)",
                                 "previous_bus_W": "Mean bus power (W)",
                                 "previous_driver_loss_W": "Mean bridge loss (W)",
@@ -277,6 +282,15 @@ class Switching(PeakTracePanel):
             labels[name + "_Vgs"] = name + " gate-source (V)"
             labels[name + "_Vds_abs"] = name + " |drain-source| (V)"
             labels[name + "_A"] = name + " drain current (A)"
+            for suffix, title in (
+                ("_command_V", "gate command (V)"),
+                ("_gate_A", "gate current (A)"),
+                ("_charge_C", "gate charge (C)"),
+                ("_junction_C", "junction (°C)"),
+                ("_device_W", "device loss (W)"),
+            ):
+                if name + suffix in mechanism["switching_history"][0]:
+                    labels[name + suffix] = name + " " + title
         rows = [
             (row["time_s"], {title: row[k] for k, title in labels.items()})
             for row in mechanism["switching_history"]

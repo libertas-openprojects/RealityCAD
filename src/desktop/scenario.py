@@ -153,6 +153,7 @@ class ScenarioEditor(QDialog):
                 "Shorted ring",
                 "Eddy-current sleeve",
                 "MOSFET bridge",
+                "Electrothermal bridge",
                 "Hysteretic core",
                 "Nonlinear core drive",
                 "Double pulse",
@@ -687,6 +688,7 @@ class ScenarioEditor(QDialog):
         if kind in (
             "Nonlinear core drive",
             "MOSFET bridge",
+            "Electrothermal bridge",
             "Shorted ring",
             "Eddy-current sleeve",
             "Air-core drive",
@@ -725,11 +727,18 @@ class ScenarioEditor(QDialog):
                     "Shorted ring",
                     "Eddy-current sleeve",
                     "MOSFET bridge",
+                    "Electrothermal bridge",
                     "Nonlinear core drive",
                 )
                 if encoder or spatial or kind == "Bearing tolerance sweep":
                     if (
-                        kind in ("Shorted ring", "Eddy-current sleeve", "MOSFET bridge")
+                        kind
+                        in (
+                            "Shorted ring",
+                            "Eddy-current sleeve",
+                            "MOSFET bridge",
+                            "Electrothermal bridge",
+                        )
                         and "heat" in doc
                     ):
                         raise ValueError("This preset needs an empty heat study.")
@@ -740,6 +749,7 @@ class ScenarioEditor(QDialog):
                     filename = {
                         "Nonlinear core drive": "core-drive.json",
                         "MOSFET bridge": "bridge.json",
+                        "Electrothermal bridge": "electrothermal-bridge.json",
                         "Shorted ring": "shorted-ring.json",
                         "Eddy-current sleeve": "eddy-sleeve.json",
                         "Air-core drive": "field-drive.json",
@@ -782,6 +792,11 @@ class ScenarioEditor(QDialog):
                     if kind == "Nonlinear core drive":
                         self.error.setText(
                             "Assign density. Check the fixed core, B–H data, air inductance and coil geometry."
+                        )
+                        return
+                    if kind == "Electrothermal bridge":
+                        self.error.setText(
+                            "Assign density. Check driver resistance, effective gate capacitance, junction data, wiring and heat destination."
                         )
                         return
                     if kind == "MOSFET bridge":
@@ -1350,6 +1365,19 @@ def highlights(record):
                 f"Motion · {counts['frames']} poses · {counts['collisions']} overlaps · "
                 f"{counts['uncertain_intervals']} unresolved intervals"
             )
+            trace = motion.get("switching_history")
+            if trace and "AH_junction_C" in trace[0]:
+                temperature, device, time = max(
+                    (row[key], key.split("_")[0], row["time_s"])
+                    for row in trace
+                    for key in (
+                        "AH_junction_C",
+                        "AL_junction_C",
+                        "BH_junction_C",
+                        "BL_junction_C",
+                    )
+                )
+                yield f"Hottest junction · {device} reached {temperature:.6g} °C at {time:.6g} s"
             if "minimum_clearance_um" in motion:
                 yield (
                     f"Minimum bearing clearance · {motion['minimum_clearance_um']:.6g} µm "
@@ -1717,6 +1745,8 @@ class ScenarioResults(QDialog):
             }
             for key, title in (
                 ("winding_C", "Winding (°C)"),
+                ("hottest_junction_C", "Hottest junction (°C)"),
+                ("gate_stored_J", "Stored gate energy (J)"),
                 ("bearing_C", "Bearing (°C)"),
                 ("clearance_um", "Clearance (µm)"),
                 ("damping_SI", "Damping (SI)"),

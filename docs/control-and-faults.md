@@ -114,9 +114,60 @@ including the finer grid if refinement is on. Repeat with smaller
   imbalance makes the calculation incomplete.
 - Set `bridge_heat` on one thermal node to receive device and snubber losses.
 
-The model assumes an ideal supply that can absorb returned power. It omits
-gate charge, diode recovery, wiring parasitics, avalanche and temperature
-feedback. The [tests](../tests/test_scenario.py) use synthetic inputs.
+The model assumes an ideal supply that can absorb returned power.
+The basic preset uses ideal gate voltages and fixed device parameters.
+Both bridge presets omit reverse recovery, wiring parasitics and avalanche.
+
+## Electrothermal bridge
+
+Open [slide.step](examples/slide.step) with
+[electrothermal-bridge.json](examples/electrothermal-bridge.json), or select
+**Electrothermal bridge** in the scenario editor. The example uses synthetic
+values. Replace them with data for your driver, devices and cooling conditions.
+
+**Switching** shows command voltage, gate-source voltage, gate current,
+stored charge, device loss and junction temperature for each transistor.
+Compare the two switches on the same side during a transition. The command
+can reach zero while the gate is still discharging. Command dead time alone
+does not establish that the outgoing transistor has stopped conducting.
+
+**Timeline** shows the hottest junction at each motion step. Use **Summary**
+for the highest temperature recorded between steps. Compare **Mean gate
+supply power** and **Mean gate resistor loss** during shutdown. The isolated
+gate supply can receive energy as the gate discharges. The [energy check](../src/sim/bridge.py)
+compares gate supply work with resistor heat and the change in stored charge
+energy separately from the winding and bus checks.
+
+Under `mechanism.inductive.bridge`, the two options can be used independently.
+
+- **`gate_charge`** uses `gate_ohm` and a constant effective `input_F`.
+  Gates start discharged. The [driver](../src/sim/bridge_state.py) solves
+  the response to each voltage ramp and carries the final voltage into
+  the next interval. Set `max_gate_A` and `max_abs_vgs_V` to check sampled
+  magnitudes. Keep `max_step_s` within the gate RC time and command edge
+  durations. The model omits current limiting and drain-to-gate feedback.
+  See [TI's gate driver guide](https://www.ti.com/lit/eb/slyy169/slyy169.pdf#page=10)
+  for the distinction between input capacitance and a full gate-charge curve.
+- **`junctions`** gives each transistor a separate thermal resistance
+  (`thermal_K_W`) and heat capacity (`capacity_J_K`) to fixed `ambient_C`.
+  Each starts at ambient. The model integrates the device's electrical
+  losses between circuit samples. At the next motion step, `resistance_per_K`
+  changes its drain and source resistances by a fraction per kelvin and
+  `threshold_V_K` shifts its threshold from the value at `reference_C`.
+  Set `limit_C` to flag overheating. Leaving the supplied `min_C` to
+  `max_C` range makes the calculation incomplete. See [Nexperia's thermal
+  network overview](https://efficiencywins.nexperia.com/efficient-products/nexperia-s-foster-and-cauer-thermal-models-accelerate-thermal-design).
+
+The separate `bridge_heat` node receives total losses including gate
+resistors and snubbers. Its temperature does not change the junctions'
+ambient boundary. Do not add its temperature rise to the reported junction
+temperatures. The model omits thermal coupling between devices and keeps
+the diode parameters and transconductance fixed.
+
+Use **Time-step comparison** to inspect the effect of halving the motion
+step. Reduce `max_step_s` separately to check electrical sampling. The
+[regression tests](../tests/test_scenario.py) check charge continuity,
+thermal response, motor feedback and limit violations.
 
 ## Test a switching device
 
