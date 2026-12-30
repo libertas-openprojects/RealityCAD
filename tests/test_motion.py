@@ -151,3 +151,38 @@ def test_sweep_relative_velocity_and_grazing(model,tmp_path):
     assert result["results"]["frames"][2]["time_s"] == 1.05
     grazing = move(2)
     assert not grazing["results"]["box_overlap_windows"] and not grazing["findings"]
+
+
+def test_curved_step_translation(tmp_path):
+    from build123d import Cylinder
+    path = tmp_path / "cylinder.step"
+    save_step(Compound(children=[Cylinder(.25,2),Pos(13,0,0)*Box(.2,1,1)]),path)
+    record = run(path,"solid_1","X",100,1,output=tmp_path)
+    validate(record)
+    assert record["gate"]["verdict"]=="FAIL"
+    assert record["results"]["bounds_probe_times_s"] == pytest.approx([.013])
+    assert record["results"]["frames"][1]["hits"][0]["volume_mm3"]>0
+
+
+def test_arc_crossing_and_clearance(tmp_path):
+    from build123d import Cylinder
+    from src.sim.program import Move,Program
+    source = Program([Move("solid_1","Z",180,0,1,1,"Rotate")])
+    for z,expected in [(0,"FAIL"),(4,"PASS")]:
+        path = tmp_path / f"arc{z}.step"
+        save_step(Compound(children=[Pos(10,0,0)*Cylinder(.1,1),
+                  Pos(50**.5,50**.5,z)*Box(.1,.1,1)]),path)
+        result = run(path,program=source.encode(),output=tmp_path)
+        validate(result)
+        assert result["gate"]["verdict"]==expected
+        if not z:
+            assert .25 in result["results"]["bounds_probe_times_s"]
+            assert result["results"]["frames"][1]["hits"]
+
+
+def test_shared_translation_separates_in_time(model,tmp_path):
+    from src.sim.program import Move,Program
+    program = Program([Move(part,"X",100,0,1,1) for part in ("solid_1","solid_2")])
+    record = run(model,program=program.encode(),output=tmp_path)
+    assert record["gate"]["verdict"]=="PASS"
+    assert record["counts"]["uncertain_intervals"]==0

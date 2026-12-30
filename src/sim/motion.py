@@ -13,14 +13,8 @@ def disjoint(a, b):
     return any(a[i+3] < b[i] or b[i+3] < a[i] for i in range(3))
 
 
-def envelope(a, b):
-    # For pure translation every intermediate point lies between its endpoints.
-    return tuple((min if i < 3 else max)(x, y) for i, (x, y) in enumerate(zip(a, b)))
-
-
 def scan(parts, samples, job, emit, cancelled, *, legacy=False):
-    from build123d import Location
-    from OCP.gp import gp_Trsf
+    from .intervals import locations, rational, window
     from src.cad.interference import bounds, common
 
     bodies = [(name, i, s) for name, part in parts.items() for i, s in enumerate(part.solids())]
@@ -37,29 +31,27 @@ def scan(parts, samples, job, emit, cancelled, *, legacy=False):
                      nonlinear=sorted(sample.nonlinear), possible_since_previous=[])
         if legacy:
             frame["offset_mm"] = [row[3] for row in next(iter(sample.poses.values()))]
-        locations = {}
-        for name, matrix in sample.poses.items():
-            transform = gp_Trsf()
-            transform.SetValues(*(x for row in matrix for x in row))
-            locations[name] = Location(transform)
+        transforms = locations(sample.poses)
         placed = []
         for name, i, body in bodies:
-            solid = body.moved(locations[name]) if name in locations else body
+            solid = body.moved(transforms[name]) if name in transforms else body
             box = bounds(solid)
-            sweep = envelope(previous[name, i], box) if k else None
-            previous[name, i] = box
+            current = rational(box)
+            turn = (sample.turns or {}).get(name)
+            unknown = name in sample.nonlinear and turn is None
+            sweep = (previous[name,i],current,turn) if k and not unknown else None
+            previous[name,i] = current
             placed.append((name, i, solid, box, sweep))
         # Moving bodies first, so every moving-moving pair occurs exactly once.
-        placed.sort(key=lambda item: item[0] not in locations)
+        placed.sort(key=lambda item: item[0] not in transforms)
         for n, (moving, i, moved, box, swept) in enumerate(placed):
-            if moving not in locations:
+            if moving not in transforms:
                 break
             for name, j, other, target, other_sweep in placed[n+1:]:
                 if moving == name:
                     continue
                 counts["pairs"] += 1
-                curved = moving in sample.nonlinear or name in sample.nonlinear
-                if k and (curved or not disjoint(swept, other_sweep)):
+                if k and (swept is None or other_sweep is None or window(swept,other_sweep) is not None):
                     frame["possible_since_previous"].append([moving, i, name, j])
                 if disjoint(box, target):
                     continue
@@ -100,7 +92,7 @@ def run(path, moving=None, axis=None, travel=None, steps=None, *, program=None, 
         job.gate["limits"].extend([
             "Prescribed rigid motion in model mm and degrees. Zero-volume contact is allowed.",
             "Only sampled positions receive Boolean checks. Swept bounds flag intervals "
-            "where inter-sample overlap cannot be excluded. All rotating intervals remain uncertain.",
+            "where inter-sample overlap cannot be excluded.",
             "Times are commanded, with constant rates and no acceleration model.",
         ])
         job.gate["skipped"].update(

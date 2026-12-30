@@ -65,11 +65,23 @@ The worker compares every driven solid against other parts, including other
 driven solids, once per pair per sample. Solids belonging to the same part
 share a rigid transform. The STEP kernel checks candidate pairs for positive
 common volume. Face seating is allowed. Bounding boxes covering both endpoints
-enclose the linear path of each point during a translation interval. A curved
-path can leave those boxes, even when its endpoints coincide. The checker
-therefore records every interval involving rotation as uncertain for those
-pairs. Any sampled collision fails the study. An unresolved Boolean prevents
-a pass. Otherwise uncertain intervals require review.
+enclose the linear path of each point during a translation interval.
+
+For [arbitrary STEP solids](../src/sim/intervals.py), the checker interpolates
+each body's bounding box over the same time interval. For rotation it expands
+the two coordinates perpendicular to the pivot axis by a bound on the arc's
+deviation from its chord. The derivation is in the implementation. A pair
+can be cleared if the boxes cannot overlap at a common time.
+
+For disjoint endpoint boxes the checker also probes intermediate poses.
+It tests the middle of the possible crossing window for translation. For
+turns it bisects candidate intervals up to the [implemented search depth](../src/sim/intervals.py).
+The manifest lists added times in `results.bounds_probe_times_s`. Only
+a positive STEP intersection confirms a collision. A short crossing can still
+be missed, particularly when endpoint boxes already overlap. Any remaining
+possible interval requires review in the absence of a failure or error.
+Dynamic solver samples lack a prescribed path and remain uncertain between
+poses. See the [crossing, clearance and shared-motion tests](../tests/test_motion.py).
 
 Each run starts with an incomplete manifest. Completed records contain the
 model digest, instructions, timed transforms, interval warnings, overlap

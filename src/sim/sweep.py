@@ -73,4 +73,11 @@ def samples(job, parts, program, cancelled=lambda:False):
     job.gate["limits"].append("Continuous slab intervals for translating STEP boxes before any rotation. "
         "Windows clipped to command intervals. Added interior poses receive ordinary Boolean checks. "
         "Other shapes and rotations remain sampled. No acceleration or impact response.")
-    yield from program.samples(sorted(set(program.times)|extra))
+    from .intervals import witnesses
+    times = sorted(set(program.times)|extra)
+    added = witnesses(parts,program,times,cancelled)
+    job.record["results"]["bounds_probe_times_s"] = sorted(map(float,added))
+    job.gate["limits"].append("Continuous chord bounds on prescribed solid motion. For disjoint "
+        "endpoint bounds, probe interior linear crossings and bisect possible turns up to eight "
+        "levels. Bounds alone never prove collision. Unresolved intervals require review.")
+    yield from program.samples(sorted(set(times)|added))

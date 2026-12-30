@@ -183,9 +183,9 @@ programmed part against all other parts, including hidden ones.
 
 - **Fail.** Use **First overlap** to inspect a motion failure. Touching is
   allowed. Overlap volume (mm³) tells you how much space the solids share.
-- **Review required.** Translating rectangular boxes get extra checks between frames. Other shapes can still cross a thin obstacle unseen. Increase
-  **Steps** to check more positions. Rotation always leaves uncertainty
-  between frames, even if a full turn ends where it began.
+- **Review required.** The checker adds poses where a part may cross an obstacle,
+  including during a turn. A brief overlap can still fall between checked
+  poses. Increase **Steps** on the flagged move and inspect the replay.
 - **Pass.** Read **Skipped** and **Limits** before relying on a result.
 - **Error / Incomplete.** Check the message for a failed or stopped calculation.
 

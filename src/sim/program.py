@@ -59,6 +59,7 @@ class Sample:
     time_s: float
     poses: dict   # Part ID -> 3x4 world transform from original STEP coordinates.
     nonlinear: frozenset  # Parts with non-linear point paths since the previous sample.
+    turns: dict | None = None  # Unknown for dynamics. Never infer rotation from endpoints.
 
 
 class Program:
@@ -83,7 +84,9 @@ class Program:
 
     def samples(self, times=None):
         # Every segment boundary is present, even when two clocks differ.
+        previous = None
         for t in self.times if times is None else times:
+            turns = {}
             poses, nonlinear = {}, set()
             for part, track in self.tracks.items():
                 pose = np.eye(4)
@@ -92,10 +95,14 @@ class Program:
                         break
                     if t <= move.end and move.kind == "Rotate":
                         nonlinear.add(part)
+                        if previous is not None and previous >= move.start:
+                            angle = Fraction(str(move.amount))*(t-previous)/(move.end-move.start)
+                            turns[part] = ("XYZ".index(move.axis),move.pivot_mm,angle)
                     fraction = min(1, (t-move.start)/(move.end-move.start))
                     pose = move.transform(fraction) @ pose
                 poses[part] = pose[:3].tolist()
-            yield Sample(float(t), poses, frozenset(nonlinear))
+            yield Sample(float(t), poses, frozenset(nonlinear), turns)
+            previous = t
 
     def encode(self):
         return {"version": 1, "moves": [asdict(m) for m in self.moves]}

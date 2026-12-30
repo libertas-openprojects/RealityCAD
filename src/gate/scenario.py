@@ -127,7 +127,7 @@ def prescribed(job, program):
     if not source.tracks.keys() <= job.parts.keys() or len(job.parts) < 2:
         raise ValueError("Motion requires matching parts in a multi-part STEP file")
     job.gate["limits"].append("Rigid prescribed motion. Only sampled poses have exact Boolean checks. "
-                              "Unresolved swept intervals require review, including all rotation.")
+                              "Unresolved swept intervals require review.")
     job.gate["skipped"]["impact response"] = "Prescribed path, no contact dynamics"
     from src.sim.sweep import samples
     return trajectories(job, samples(job,job.parts,source))
