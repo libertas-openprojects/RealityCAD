@@ -150,6 +150,11 @@ To see motion change the winding current, load
 [air-core drive](docs/high-priority-studies.md#air-core-drive) uses the magnet's
 position and speed to calculate the voltage opposing the supply.
 
+Load [shorted-ring.json](docs/examples/shorted-ring.json) to add a conducting
+ring near the winding. Compare **Ring current** with **Coil 1** in **Timeline**.
+The [ring example](docs/high-priority-studies.md#shorted-ring) routes the
+resulting heat to the second part.
+
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**

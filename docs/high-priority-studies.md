@@ -128,9 +128,40 @@ motion. Negative power means motion is supplying electrical energy.
 The [tests](../tests/test_scenario.py) cover generation, shutdown, an offset
 hinge and half-step comparison. Force and voltage are held over each step.
 The model assumes a single world-mounted slide or hinge, fixed magnet
-polarization and no magnetizable core. It does not predict eddy currents,
+polarization and no magnetizable core. It does not predict distributed eddy currents,
 hysteresis or switching transients. The time-step comparison cannot establish
 physical accuracy.
+
+### Shorted ring
+
+Open [slide.step](examples/slide.step) with [shorted-ring.json](examples/shorted-ring.json).
+In **Timeline**, compare **Ring current**, **Ring force** and **Ring loss, previous
+interval**. The first current pulse comes from the changing winding current.
+As the magnet moves, it also induces a voltage in the ring. Set
+`magnetic.shorted_ring.coupling` to zero and rerun to isolate the effect of
+motion. **Coupled probes** includes the ring field.
+
+The **Shorted ring** preset extends the air-core drive with a fixed circular
+conducting path. Set its location, orientation, resistance, inductance and
+coupling to the series winding. Supply the source for those values. Orient
+the loops so positive currents correspond to positive mutual coupling.
+The [adapter](../src/sim/spatial_drive.py) accepts zero for independent
+inductors and positive coefficients below unity for the [ngspice coupled
+inductors](https://ngspice.sourceforge.io/docs/ngspice-46-manual.pdf#page=87).
+It does not derive coupling from geometry. Stored energy includes both
+inductors and their mutual term. **Converted power** includes both forces.
+
+Check which STEP part receives heat. Set `ring_heat` on a single thermal
+node to deposit all ring losses there. The winding and heat study must share
+a clock. The [thermal adapter](../src/sim/networks.py) interpolates Joule
+power from the circuit solver's internal time samples. This also applies
+to `motor` heat from an inductive drive. See the [insulated energy balance
+test](../tests/test_scenario.py).
+
+Use this model for a known closed conducting path. It cannot resolve current
+distribution in a metal plate, skin effects or changes in ring resistance
+with temperature. The selected thermal node represents the heat destination.
+Its shape does not define the ring geometry.
 
 ### Magnet and core
 

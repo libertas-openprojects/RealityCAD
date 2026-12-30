@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -312,7 +312,7 @@ class ScenarioEditor(QDialog):
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
             return
-        if kind in ("Air-core drive", "PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
+        if kind in ("Shorted ring", "Air-core drive", "PWM motor", "Assembly interfaces", "Motor with feedback", "Bearing tolerance sweep",
                     "Encoder fault scan", "Combined fault scan"):
             if not other:
                 self.error.setText("Choose a model with at least two solids.")
@@ -325,17 +325,24 @@ class ScenarioEditor(QDialog):
                 if doc.keys() & {"interfaces", "circuit", "mechanism", "program", "magnetic"}:
                     raise ValueError("This template needs an empty circuit, motion and interface setup.")
                 encoder = kind in ("Encoder fault scan","Combined fault scan","PWM motor")
-                if encoder or kind in ("Bearing tolerance sweep","Air-core drive"):
+                spatial = kind in ("Air-core drive","Shorted ring")
+                if encoder or spatial or kind=="Bearing tolerance sweep":
+                    if kind=="Shorted ring" and "heat" in doc:
+                        raise ValueError("This preset needs an empty heat study.")
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError("This preset needs an empty clock and campaign.")
-                    filename = {"Air-core drive":"field-drive.json", "PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
+                    filename = {"Shorted ring":"shorted-ring.json", "Air-core drive":"field-drive.json", "PWM motor":"pwm.json", "Encoder fault scan":"encoder.json", "Combined fault scan":"combined-faults.json"}
                     path = Path(__file__).resolve().parents[2]/"docs/examples"/filename.get(kind,"bearing.json")
                     template = json.loads(path.read_text())
                     for key in ("mechanism", "clock", "campaign", "circuit", "magnetic"):
                         if key in template:
                             doc[key] = template[key]
-                    if kind=="Air-core drive":
+                    if spatial:
                         doc["magnetic"]["target"]["part"] = part
+                        if kind=="Shorted ring":
+                            doc["heat"] = template["heat"]
+                            nodes = doc["heat"]["nodes"]
+                            nodes[other] = nodes.pop("solid_2")
                     if encoder:
                         for target in doc["mechanism"].get("targets",[]):
                             target["part"] = part
@@ -345,8 +352,10 @@ class ScenarioEditor(QDialog):
                     doc["mechanism"]["joints"][0]["part"] = part
                     doc["interfaces"] = inventory
                     self.write(doc)
-                    if kind=="Air-core drive":
-                        self.error.setText("Assign density. Check coil location, magnet polarization, joint axis and supply.")
+                    if spatial:
+                        self.error.setText("Assign density. Check the ring path, coupling, heat node and winding."
+                                           if kind=="Shorted ring" else
+                                           "Assign density. Check coil location, magnet polarization, joint axis and supply.")
                         return
                     self.error.setText("Assign density and check the wiring, controller and travel limits." if encoder
                                        else "Assign density and replace the synthetic dimensions, drag curve and heat inputs.")
