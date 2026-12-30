@@ -32,9 +32,11 @@ def test_motion_stream_and_manifest(model, tmp_path):
 
 def test_swept_gap_and_separation(model, tmp_path):
     skipped = run(model, "solid_1", "X", 8, 1, output=tmp_path)
-    assert not skipped["findings"]
-    assert skipped["gate"]["verdict"] == "REVIEW_REQUIRED"
-    assert skipped["counts"]["uncertain_intervals"] == 1
+    assert skipped["gate"]["verdict"] == "FAIL"
+    assert skipped["results"]["frames"][1]["hits"][0]["volume_mm3"] == pytest.approx(8)
+    window, = skipped["results"]["box_overlap_windows"]
+    assert window["start_s"] == pytest.approx(.025)
+    assert window["end_s"] == pytest.approx(.075)
     away = run(model, "solid_1", "X", -8, 2, output=tmp_path)
     assert away["gate"]["verdict"] == "PASS"
 
@@ -103,7 +105,7 @@ def test_rotation_about_world_pivot(model, tmp_path):
         source = Program([Move("solid_2", "Z", 360, 0, 3, steps, "Rotate", (2, 0, 0))])
         return run(model, program=source.encode(), output=tmp_path)
 
-    assert turn(1)["gate"]["verdict"] == "REVIEW_REQUIRED"
+    assert turn(1)["gate"]["verdict"] == "FAIL"
     result = turn(2)
     assert result["gate"]["verdict"] == "FAIL"
     assert result["findings"][0]["volume_mm3"] == pytest.approx(8)
@@ -133,3 +135,19 @@ def test_reference_door_and_rail(tmp_path):
     assert first["time_s"] == pytest.approx(2.2)
     assert first["hits"][0]["parts"] == ["track_rail", "ma_base"]
     assert frames[-1]["time_s"] == 3
+
+
+def test_sweep_relative_velocity_and_grazing(model,tmp_path):
+    from src.sim.program import Move, Program
+    def move(y):
+        program = Program([Move("solid_2","Y",y,0,1,1),Move("solid_1","X",40,1,1,1),
+                           Move("solid_2","X",-40,1,1,1)])
+        return run(model,program=program.encode(),output=tmp_path)
+    result = move(1)
+    window, = result["results"]["box_overlap_windows"]
+    assert window["start_s"] == pytest.approx(1.025)
+    assert window["end_s"] == pytest.approx(1.075)
+    assert result["gate"]["verdict"]=="FAIL"
+    assert result["results"]["frames"][2]["time_s"] == 1.05
+    grazing = move(2)
+    assert not grazing["results"]["box_overlap_windows"] and not grazing["findings"]

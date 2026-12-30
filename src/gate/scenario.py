@@ -127,7 +127,8 @@ def prescribed(job, program):
     job.gate["limits"].append("Rigid prescribed motion. Only sampled poses have exact Boolean checks. "
                               "Unresolved swept intervals require review, including all rotation.")
     job.gate["skipped"]["impact response"] = "Prescribed path, no contact dynamics"
-    return trajectories(job, source.samples())
+    from src.sim.sweep import samples
+    return trajectories(job, samples(job,job.parts,source))
 
 
 

@@ -44,6 +44,16 @@ rejects totals above 10,000 requested intervals without reducing resolution.
 
 ### Pose and evidence contract
 
+For translating axis-aligned STEP boxes, [the sweep check](../src/sim/sweep.py)
+intersects the intervals of strict overlap along all three axes using relative travel.
+The manifest records each positive interval in `results.box_overlap_windows` in
+seconds, clipped at command sample boundaries. If neither endpoint overlaps,
+the scanner adds the midpoint of the overlap interval to the replay for an
+OpenCASCADE intersection check. Face contact alone does not count. A turn
+exceeding half a revolution within one interval gets an extra pose at its first
+half-turn. This does not resolve rotation continuously. After a part rotates it
+leaves the box calculation. All original samples and conservative checks remain.
+
 A sample carries time in seconds, a mapping from every driven part ID to
 a 3 × 4 rigid transform and the IDs whose point paths may be nonlinear since
 the preceding sample. For each original model point, the transformed point

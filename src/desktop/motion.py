@@ -310,7 +310,7 @@ class MotionPanel(QFrame):
             if frame["hits"]:
                 self.slider.markers.append(index)
                 self.jump.setEnabled(True)
-            self.progress.setText(f"Testing {index} / {self.last}")
+            self.progress.setText(f"Testing frame {index}")
             if not index:
                 self.play.setEnabled(True)
                 self.slider.setEnabled(True)
@@ -328,6 +328,8 @@ class MotionPanel(QFrame):
             widget.setEnabled(True)
         self.run.setText("Test motion")
         self.owner.controls()
+        if self.result.get("frame_count",0) >= self.last+1:
+            self.last = self.result["frame_count"]-1
         if code or "verdict" not in self.result or len(self.frames) != self.last+1:
             self.pause()
             self.verdict.setText("Motion test · Incomplete")

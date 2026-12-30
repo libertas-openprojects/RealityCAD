@@ -81,9 +81,9 @@ class Program:
             times.update(move.start + i*step for i in range(move.steps+1))
         self.times = sorted(times)
 
-    def samples(self):
+    def samples(self, times=None):
         # Every segment boundary is present, even when two clocks differ.
-        for t in self.times:
+        for t in self.times if times is None else times:
             poses, nonlinear = {}, set()
             for part, track in self.tracks.items():
                 pose = np.eye(4)

@@ -38,7 +38,7 @@ def test_combined_gate(study):
     assert report["counts"]["completed"] == 0
     assert len(report["results"]["frames"]) == 9
     program["moves"][0]["steps"] = 1
-    assert study(program=program)["gate"]["verdict"] == "REVIEW_REQUIRED"
+    assert study(program=program)["gate"]["verdict"] == "FAIL"
     program["moves"][0]["amount"] = -2
     assert study(program=program)["gate"]["verdict"] == "PASS"
 

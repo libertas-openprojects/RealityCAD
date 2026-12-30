@@ -171,7 +171,7 @@ programmed part against all other parts, including hidden ones.
 
 - **Fail.** Use **First overlap** to inspect a motion failure. Touching is
   allowed. Overlap volume (mm³) tells you how much space the solids share.
-- **Review required.** A thin obstacle can fall between frames. Increase
+- **Review required.** Translating rectangular boxes get extra checks between frames. Other shapes can still cross a thin obstacle unseen. Increase
   **Steps** to check more positions. Rotation always leaves uncertainty
   between frames, even if a full turn ends where it began.
 - **Pass.** Read **Skipped** and **Limits** before relying on a result.

@@ -124,7 +124,8 @@ def run(path, moving=None, axis=None, travel=None, steps=None, *, program=None, 
         with job.stage("Motion interference"):
             if len(parts) < 2 or not source.tracks.keys() <= parts.keys():
                 raise ValueError("Choose existing parts in a multi-part STEP file")
-            scan(parts, source.samples(), job, emit, cancelled, legacy=program is None)
+            from .sweep import samples
+            scan(parts, samples(job,parts,source,cancelled), job, emit, cancelled, legacy=program is None)
     return job.record
 
 
@@ -143,4 +144,4 @@ if __name__ == "__main__":
     except Exception as exc:
         send(error=str(exc) or type(exc).__name__)
         sys.exit(1)
-    send(run_id=record["run_id"], verdict=record["gate"]["verdict"])
+    send(frame_count=len(record["results"]["frames"]),run_id=record["run_id"], verdict=record["gate"]["verdict"])
