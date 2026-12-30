@@ -1886,3 +1886,26 @@ def test_component_inference(study):
     ports["solid_2"]["ports"]["feed"]["role"]="in"
     r = study(**spec)
     assert r["gate"]["verdict"]=="FAIL" and "mechanism" not in r["scenario"]["studies"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_pressure_feedback(study):
+    pytest.importorskip("mujoco")
+    gas = dict(joint="solid_1",area_m2=1e-6,initial_m3=1e-9,initial_Pa=1000,outside_Pa=0,source="synthetic")
+    spec = dict(dt_s=.0001,steps=6,gravity_m_s2=[0,0,0], friction=0,
+        joints=[dict(part="solid_1",kind="slide",axis="Y")],piston=gas)
+    def simulate():
+        r = study(materials=dict(solid_1=MATERIAL),mechanism=spec)
+        assert "mechanism" in r["scenario"]["studies"], r["gate"]["failures"]
+        return r["scenario"]["studies"]["mechanism"]["history"]
+    rows = simulate()
+    assert rows[-1]["q"][0]>0
+    assert rows[-1]["piston"]["pressure_Pa"] < 1000
+    for row in rows:
+        gas_state = row["piston"]
+        assert gas_state["volume_m3"]*gas_state["pressure_Pa"] == pytest.approx(1e-6,rel=1e-6)
+    gas["pump_m3_s"]=1e-6
+    pumped = simulate()
+    assert pumped[-1]["q"][0]<rows[-1]["q"][0]
+    gas["pump_off_step"]=0
+    assert simulate()[-1]["q"]==pytest.approx(rows[-1]["q"])

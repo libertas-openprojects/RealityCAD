@@ -85,7 +85,7 @@ def mechanism(job, spec):
     if "from_components" in spec:
         from src.systems.components import infer
         spec = infer(job,spec)
-    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "from_components power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds inductive")
+    check_keys(spec, "steps dt_s gravity_m_s2 joints friction", "from_components power_loss_step trip_on_overcurrent targets motor_interface refine transmissions winding bearing rigid_interfaces placement_mm contact_limits signals links bonds inductive piston")
     spec = resolve_connections(job, spec)
     mj = python_solver(job, "mujoco")
     dt = number(spec["dt_s"], positive=True)
@@ -113,6 +113,8 @@ def mechanism(job, spec):
         raise ValueError("A thermal winding requires a feedback motor")
     if "bearing" in spec and "winding" not in spec:
         raise ValueError("Bearing feedback requires a motor winding")
+    from .piston import Piston
+    piston = Piston(job,spec) if "piston" in spec else None
     feedback = None
     if "motor_interface" in spec:
         from .exchange import MotorExchange
@@ -335,6 +337,12 @@ def mechanism(job, spec):
                     actuator = model.actuator(feedback.part)
                     model.actuator_gainprm[actuator.id,0] = 1
                     data.actuator(feedback.part).ctrl[0] = electrical["effort"]
+            if piston:
+                if k==piston.stop and "pump_off_step" in spec["piston"]:
+                    events.append(dict(step=k,time_s=k*dt,cause="piston pump shutdown",
+                                       effect="zero pumping speed",affected=[piston.part]))
+                gas = piston.sample(k,float(data.joint(piston.part).qpos[0]))
+                data.qfrc_applied[model.joint(piston.part).dofadr[0]] = gas["force_N"]
             wrench = np.zeros(6)
             if target is not None:
                 mj.mj_kinematics(model, data)
@@ -378,6 +386,8 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            if piston:
+                history[-1]["piston"] = gas
             if bonds:
                 history[-1]["bonds"] = bond_values
             if links:

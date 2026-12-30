@@ -148,3 +148,11 @@ Keep `campaign.observe` for the main chart. Add a `metrics` object to the campai
 ```
 
 **Summary** lists the extrema and case numbers. Optional minimum and maximum bounds are inclusive. Exceeding a bound fails the case and campaign. `simulation_verdict` preserves the original child verdict when the campaign changes it. Missing measurements prevent a complete range. With supplied input weights, the manifest also reports the weighted mean and standard deviation. These results cover sampled inputs only. They do not measure solver error or confidence in the physical model.
+
+## Couple a piston to pressure
+
+Select a moving part, assign its density and insert **Gas piston**. The chosen axis points in the direction of increasing gas volume. Set the effective area, initial chamber volume, inside and outside pressures, pump speed and optional leak throughput. The [example inputs](../tests/test_scenario.py) are synthetic.
+
+**Timeline** shows the chamber pressure, volume, force and pump speed. The model updates gas inventory with ngspice and applies pressure force to the MuJoCo slide. Compare a pump running normally with a `pump_off_step` shutdown. Set `max_Pa` to check a pressure limit. The `pump_off` fault scan also covers piston pumps.
+
+This is a single isothermal chamber with uniform pressure. It does not exchange gas with separate vacuum nodes. Check shorter motion steps for sensitivity to the held load and the assumed linear volume change.

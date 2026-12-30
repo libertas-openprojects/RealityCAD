@@ -168,6 +168,8 @@ def refine(job, base):
     if "period_steps" in pwm:
         pwm["period_steps"] *= 2
         pwm["on_steps"] *= 2
+    if "pump_off_step" in mechanism.get("piston",{}):
+        mechanism["piston"]["pump_off_step"] *= 2
     if "power_loss_step" in mechanism:
         mechanism["power_loss_step"] *= 2
     for target in mechanism.get("targets", []):

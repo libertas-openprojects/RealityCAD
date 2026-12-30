@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -166,6 +166,11 @@ class ScenarioEditor(QDialog):
         if kind == "Aperture diffraction":
             return self.add("diffraction", dict(source="synthetic", wavelength_nm=500, diameter_mm=.2,
                 distance_mm=50, window_mm=2, samples=128, detector_radius_mm=.1))
+        if kind == "Gas piston":
+            return self.add("mechanism",dict(steps=6,dt_s=.0001,gravity_m_s2=[0,0,0],friction=0,
+                joints=[dict(part=part,kind="slide",axis="Y")],
+                piston=dict(joint=part,area_m2=1e-6,initial_m3=1e-9,initial_Pa=1000,
+                            outside_Pa=0,pump_m3_s=1e-6,source="synthetic")))
         if kind == "As-built fit":
             if not other:
                 return self.error.setText("Select two parts for the clearance check.")

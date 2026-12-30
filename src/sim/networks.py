@@ -40,7 +40,7 @@ def solve(job, name, spec, lines, signals, initial=False):
     # With UIC the first raw sample follows t=0. Never display extrapolated initial values.
     history = [dict(time_s=i*dt, **dict(zip(signals, row[1:].tolist(), strict=True)))
                for i, row in enumerate(aligned) if i or not initial]
-    if not name.startswith("winding-"):
+    if not name.startswith(("winding-","piston-")):
         job.gate["limits"].append(f"{name} uses ngspice linearize for display. Raw adaptive samples retained for checks.")
     return dict(history=history, raw_time_s=raw[:, 0].tolist(),
                 raw={key: raw[:, i+1].tolist() for i, key in enumerate(signals)})
