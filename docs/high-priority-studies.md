@@ -28,7 +28,7 @@ Set `max_exposure_Pa_s` to integrate pressure over time and compare against a su
 
 **Transient coil** connects ngspice current samples to Magpylib and applies the resulting force and torque to a moving cuboid magnet in MuJoCo. Assign its density and check `polarization_T`. Coil centers and diameters use millimetres. Each circular filament starts in the XY plane. Optional `rotation_deg` gives extrinsic X, Y, Z rotations in degrees. `turns` represents coincident turns. Choose a constant `current_A` or name a transient current such as `supply_A` or `L0_A` in `transient_A`.
 
-The default model samples quasi-static source fields in free space. For a saturating block, add a spatial core. Both omit eddy currents and motion-induced voltage. Disconnecting the mechanical drive disables its applied wrench. The independent circuit and field histories continue.
+The default model samples quasi-static source fields in free space. For a saturating block, add a spatial core. Both omit eddy currents and motion-induced voltage. In the default model, disconnecting the mechanical drive disables its applied wrench. The independent circuit and field histories continue.
 
 **Joint wear** maps cumulative sampled travel to a supplied `curve_m_um` of [travel in metres, wear in micrometres]. Start at zero travel and cover the full run. For a hinge, also set the sliding radius in `radius_m`. Use measurements for the same materials, lubrication, loading and environment. The study flags the first sample reaching `limit_um`. It cannot see reversals between samples or change contact geometry.
 
@@ -99,7 +99,34 @@ Update the physics packages with `./realitycad-desktop --setup-physics`. The [pi
 
 Choose a fixed rectangular STEP core. In **Spatial core**, check the coil location, diameter, current, probes and the grid in `magnetic.core.cells`. Replace the synthetic B–H curve and source. H is in A/m and B in tesla. Use a curve covering all cell centers. **Fields** shows the magnitude of the local B vector. An optional `max_T` checks the highest cell-center magnitude over the computed samples. Repeat with finer grids to check resolution.
 
-The solver computes each cuboid’s polarization in response to the coils and other cells. The resulting field contributes to probe readings and to the force on a separate moving target. With a transient coil, the solver repeats this calculation at each time sample. The target does not magnetize the core in return. The field solution does not update the circuit. A sectioned circuit core and a spatial core are separate inputs. See the [static and transient tests](../tests/test_scenario.py).
+The solver computes each cuboid’s polarization in response to the coils and other cells. The resulting field contributes to probe readings and to the force on a separate moving target. With a transient coil, the solver repeats this calculation at each time sample. By default the target does not magnetize the core in return. The field solution does not update the circuit. A sectioned circuit core and a spatial core are separate inputs. See the [static and transient tests](../tests/test_scenario.py).
+
+### Magnet and core
+
+Open [slide.step](examples/slide.step) and load [magnet-slide.json](examples/magnet-slide.json).
+In **Timeline**, compare coil excitation, **Magnetic Fx**, **Coupled core peak** and
+slide position. The example cuts coil current during the run. The permanent
+magnet still attracts the core. In **Fields**, drag the time slider to see
+where flux density changes. The plots marked **reference** show the original
+excitation without the moving magnet or the mechanical power cut.
+
+For your own assembly, select the moving rectangular magnet and insert
+**Magnet and core**. Assign its material and check the fixed core part ID,
+joint axis, polarization, coil geometry and B–H data. Replace the synthetic
+values. Vary the force mesh, core cell grid and time step to check sensitivity.
+
+With `magnetic.core.target_feedback` enabled, [the field adapter](../src/sim/fields.py)
+uses the current MuJoCo pose and a fixed polarization in the magnet's local
+frame. Magpylib Material Response solves for the core cells. Magpylib then
+computes the force and torque from the cells and coils alone. Probe readings
+include the magnet as well. The optional core limit `max_T` applies to the
+coupled samples in `mechanism.history[].coupled_field`.
+
+This model assumes instantaneous core response and immediate removal of coil
+current on shutdown. It excludes eddy currents, hysteresis, demagnetization
+of the moving magnet and voltage induced in the circuit. The [regression
+cases](../tests/test_scenario.py) use synthetic inputs.
+
 
 ### Edge crack and surface crack
 

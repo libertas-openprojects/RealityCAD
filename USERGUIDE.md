@@ -139,6 +139,11 @@ a motor drive the slide through its declared connections. Load
 power loss. That example deliberately fails the operating rule. Compare
 current and motion in **Timeline**.
 
+To see a permanent magnet move after coil shutdown, load
+[magnet-slide.json](docs/examples/magnet-slide.json) with the same STEP file.
+Compare **Magnetic Fx** and coil current in **Timeline**. Scrub **Coupled core**
+in **Fields** to see how the [magnet affects the core](docs/high-priority-studies.md#magnet-and-core).
+
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to
 see current change as a slide or hinge moves. **Time-step comparison**

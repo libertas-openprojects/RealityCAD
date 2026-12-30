@@ -1982,3 +1982,33 @@ def test_slide_feedback_examples(tmp_path, example, expected):
     assert report["scenario"]["studies"]["mechanism"]["history"]
     if example == "pwm":
         assert any(row["check"] == "operating mode" for row in report["findings"])
+
+
+def test_moving_target_magnetizes_core(study):
+    pytest.importorskip("magpylib_material_response")
+    pytest.importorskip("mujoco")
+    core = dict(part="solid_1",cells=[2,2,2],source="synthetic",target_feedback=True,
+                bh=[[0,0],[100,.02],[10000,.04],[100000,.16]])
+    field = dict(center_mm=[0,0,-2],diameter_mm=6,current_A=0,probes_mm=[[0,0,2]],core=core,
+                 target=dict(part="solid_2",polarization_T=[1,0,0],mesh=64,epsilon_m=1e-8))
+    def solve():
+        return study(materials={"solid_2":MATERIAL},clock=dict(dt_s=.0001,steps=4),
+                     magnetic=field,mechanism=dict(gravity_m_s2=[0,0,0],friction=0,
+                     power_loss_step=2,joints=[dict(part="solid_2",kind="slide",axis="X")]))
+    r = solve()
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    rows = out["mechanism"]["history"]
+    assert out["magnetic"]["core_peak_T"]==0
+    assert rows[-1]["q"][0]<0
+    assert rows[-1]["coupled_field"]["core_peak_T"]>rows[0]["coupled_field"]["core_peak_T"]>0
+    assert all(row["magnetic_N_Nm"][0]<0 for row in rows)
+    field["current_A"] = 1
+    core["max_T"] = .0001
+    r = solve()
+    assert r["gate"]["verdict"]=="FAIL", r["gate"]["failures"]
+    assert any(f["check"]=="spatial core flux" for f in r["findings"])
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert [row["coupled_field"]["ampere_turns"][0] for row in rows]==[1,1,0,0,0]
+    assert rows[-1]["magnetic_N_Nm"][0]<0
+    assert study(magnetic=field)["gate"]["verdict"]=="ERROR"

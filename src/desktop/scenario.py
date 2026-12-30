@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -243,16 +243,17 @@ class ScenarioEditor(QDialog):
                      dict(geometry="surface", thickness_axis="Z", depth_mm=.1, half_crack_mm=.2))
             return self.add("fracture", dict(part=part, width_axis="X", C=1e-10, m=3,
                 critical_MPa_sqrt_mm=1000, loads=[[0,10,100]], source="synthetic", **shape))
-        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure"):
+        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure", "Magnet and core"):
             try:
                 doc = self.read()
                 filename, keys = {
                     "Calibration sweep": ("calibration", ("transient","campaign")),
                     "Forced vibration": ("vibration", ("clock","part","fatigue")),
                     "Transient coil": ("coil", ("clock","transient","magnetic","mechanism")),
+                    "Magnet and core": ("magnet-slide", ("clock","magnetic","mechanism")),
                     "Gas exposure": ("gas-exposure", ("vacuum",)),
                 }[kind]
-                if doc.keys() & set(keys) or kind == "Transient coil" and "program" in doc:
+                if doc.keys() & set(keys) or "mechanism" in keys and "program" in doc:
                     raise ValueError("This preset overlaps existing studies. Edit or remove them first.")
                 path = Path(__file__).resolve().parents[2]/"docs/examples"/(filename+".json")
                 template = json.loads(path.read_text())
@@ -260,7 +261,11 @@ class ScenarioEditor(QDialog):
                     doc[key] = template[key]
                 if kind == "Forced vibration":
                     doc["part"]["part"] = doc["fatigue"]["part"] = part
-                elif kind == "Transient coil":
+                elif kind in ("Transient coil","Magnet and core"):
+                    if kind=="Magnet and core":
+                        if not other:
+                            raise ValueError("Select a model with a separate fixed core.")
+                        doc["magnetic"]["core"]["part"] = other
                     doc["mechanism"]["joints"][0]["part"] = doc["magnetic"]["target"]["part"] = part
                 elif kind == "Gas exposure":
                     nodes = doc["vacuum"]["nodes"]
@@ -551,11 +556,19 @@ def fields(record):
         yield "World exits · keV", (np.array([e["xyz_mm"] for e in escapes]),
                                     np.array([e["energy_keV"] for e in escapes]), None)
     if "magnetic" in studies:
+        rows = studies.get("mechanism",{}).get("history",[])
+        if rows and "coupled_field" in rows[0]:
+            field = rows[0]["coupled_field"]
+            yield "Coupled core · T", (np.array(studies["magnetic"]["core_xyz_mm"]),
+                                       np.linalg.norm(field["core_B_T"],axis=1),None)
+            yield "Coupled probes · T", (np.array(spec["magnetic"]["probes_mm"]),
+                                         np.linalg.norm(field["B_T"],axis=1),None)
+        reference = " (reference)" if studies["magnetic"].get("reference_only") else ""
         if "core_xyz_mm" in studies["magnetic"]:
             source = studies["magnetic"]
-            yield "Core flux density · T", (np.array(source["core_xyz_mm"]),
+            yield "Core flux density · T"+reference, (np.array(source["core_xyz_mm"]),
                                             np.linalg.norm(source["core_B_T"],axis=1),None)
-        yield "Flux density · T", (np.array(spec["magnetic"]["probes_mm"], dtype=float),
+        yield "Flux density · T"+reference, (np.array(spec["magnetic"]["probes_mm"], dtype=float),
                                    np.linalg.norm(studies["magnetic"]["B_T"], axis=1), None)
 
 
@@ -636,7 +649,14 @@ def highlights(record):
     if "magnetic" in studies:
         b = np.linalg.norm(studies["magnetic"]["B_T"], axis=1)
         peak = max((row["peak_T"] for row in studies["magnetic"].get("history",[])),default=max(b))
-        yield f"Highest field at a probe · {peak:.6g} T"
+        if studies["magnetic"].get("reference_only"):
+            yield f"Reference probe peak without target · {peak:.6g} T"
+            rows = studies.get("mechanism",{}).get("history",[])
+            if rows:
+                peak = max(row["coupled_field"]["core_peak_T"] for row in rows)
+                yield f"Core peak with moving magnet · {peak:.6g} T"
+        else:
+            yield f"Highest field at a probe · {peak:.6g} T"
     if "wear" in studies:
         yield f"Final wear · {studies['wear']['final_wear_um']:.6g} µm"
     if "beam" in studies:
@@ -791,6 +811,8 @@ class ScenarioResults(QDialog):
                 is_heat = name.startswith("Nodal temperature")
                 if name.startswith(("Flux density","Core flux density")):
                     track = "magnetic"
+                elif name.startswith("Coupled "):
+                    track = "mechanism"
                 elif name.startswith("Flexible displacement"):
                     track = "flex"
                 elif name.startswith("Argon"):
@@ -826,6 +848,9 @@ class ScenarioResults(QDialog):
                         values = np.array(sample["number_density_m3"])
                     elif name.startswith("Turbulent kinetic"):
                         values = np.array(sample["k_m2_s2"])
+                    elif track == "mechanism":
+                        key = "core_B_T" if name.startswith("Coupled core") else "B_T"
+                        values = np.linalg.norm(sample["coupled_field"][key],axis=1)
                     elif track == "magnetic":
                         key = "core_B_T" if name.startswith("Core flux") else "B_T"
                         values = np.linalg.norm(sample[key],axis=1)

@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "materials": {
+    "solid_2": {
+      "name": "Example",
+      "source": "Synthetic demonstration inputs only",
+      "density_kg_m3": 1000
+    }
+  },
+  "clock": {
+    "dt_s": 0.0001,
+    "steps": 8
+  },
+  "magnetic": {
+    "center_mm": [
+      0,
+      0,
+      -2
+    ],
+    "diameter_mm": 6,
+    "current_A": 1,
+    "probes_mm": [
+      [
+        0,
+        0,
+        2
+      ],
+      [
+        2,
+        0,
+        2
+      ],
+      [
+        4,
+        0,
+        2
+      ]
+    ],
+    "core": {
+      "part": "solid_1",
+      "cells": [
+        2,
+        2,
+        2
+      ],
+      "source": "Synthetic B-H curve for the two-block example",
+      "target_feedback": true,
+      "bh": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0.02
+        ],
+        [
+          10000,
+          0.04
+        ],
+        [
+          100000,
+          0.16
+        ]
+      ]
+    },
+    "target": {
+      "part": "solid_2",
+      "polarization_T": [
+        1,
+        0,
+        0
+      ],
+      "mesh": 64,
+      "epsilon_m": 1e-08
+    }
+  },
+  "mechanism": {
+    "gravity_m_s2": [
+      0,
+      0,
+      0
+    ],
+    "friction": 0,
+    "power_loss_step": 4,
+    "joints": [
+      {
+        "part": "solid_2",
+        "kind": "slide",
+        "axis": "X"
+      }
+    ]
+  }
+}

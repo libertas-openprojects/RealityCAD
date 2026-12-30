@@ -748,6 +748,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Separable contact")["part"]["contact"]["other"] == "base"
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
+    magnet = preset("Magnet and core")
+    assert magnet["magnetic"]["core"]["part"]=="base"
+    assert magnet["magnetic"]["target"]["part"]==magnet["mechanism"]["joints"][0]["part"]=="axis"
     assert preset("Spatial core")["magnetic"]["core"]["part"] == "axis"
     assert preset("Plate separation")["fracture"]["separation"]["normal"] == "X"
     assert preset("Surface crack")["fracture"]["geometry"] == "surface"
@@ -780,7 +783,7 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert scan["mechanism"]["signals"]["blocks"]["encoder"]["input"] == "axis.position"
 
 
-@pytest.mark.parametrize("name",["vibration","coil"])
+@pytest.mark.parametrize("name",["vibration","coil","magnet-slide"])
 def test_high_priority_fields(tmp_path,name):
     import json
     from pathlib import Path
@@ -789,7 +792,10 @@ def test_high_priority_fields(tmp_path,name):
     from src.desktop.timeline import Timeline
     from src.gate.runner import run
     from src.provenance.manifest import validate
-    if name == "coil":
+    if name=="magnet-slide":
+        pytest.importorskip("magpylib_material_response")
+        pytest.importorskip("mujoco")
+    elif name == "coil":
         pytest.importorskip("mujoco")
         pytest.importorskip("magpylib")
         if not Path(".venv/physics/usr/bin/ngspice").exists():
@@ -812,6 +818,12 @@ def test_high_priority_fields(tmp_path,name):
         assert not np.any(plot.field[1])
         traces.slider.setValue(1)
         assert np.max(plot.field[1]) > 0 and plot.field[2] is not None
+    elif name=="magnet-slide":
+        assert traces.rows[0][1]["Coil 1 (A·turn)"] == 1
+        assert traces.rows[-1][1]["Coil 1 (A·turn)"] == 0
+        assert np.max(plot.field[1]) == pytest.approx(traces.rows[0][1]["Coupled core peak (T)"])
+        traces.slider.setValue(8)
+        assert np.max(plot.field[1]) == pytest.approx(traces.rows[-1][1]["Coupled core peak (T)"])
     else:
         assert traces.rows[0][1]["Magnetic Fz (N)"] < 0 < traces.rows[-1][1]["Magnetic Fz (N)"]
         start = np.max(plot.field[1])

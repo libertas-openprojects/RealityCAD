@@ -9,7 +9,7 @@ from .study import block, vector, check_keys, material, number, python_solver
 def core_response(job, mag, spec, loops):
     """Solve the fixed core at each excitation using the material-response cell solver."""
     from .evidence import label
-    check_keys(spec,"part cells bh source","max_T")
+    check_keys(spec,"part cells bh source","max_T target_feedback")
     label(spec["source"])
     low, high = block(job.parts[spec["part"]])
     counts = spec["cells"]
@@ -24,11 +24,12 @@ def core_response(job, mag, spec, loops):
     cells = [mag.magnet.Cuboid(position=p/1000,dimension=delta/1000,polarization=(0,0,0)) for p in xyz]
     for cell in cells:
         cell.susceptibility = curve
-    def solve():
+    def solve(target=None):
         # Copies keep the initial polarization zero and prevent cross-sample state.
-        sources = mag.Collection(*(obj.copy() for obj in loops),*(cell.copy() for cell in cells))
+        fixed = [*loops] if target is None else [*loops,target]
+        sources = mag.Collection(*(obj.copy() for obj in fixed),*(cell.copy() for cell in cells))
         response.solve_cells(sources,solver="direct",interaction="point",inplace=True)
-        magnets = sources.children[len(loops):]
+        magnets = sources.children[len(fixed):]
         H = np.asarray(sources.getH(xyz/1000)).reshape(-1,3)
         B = np.asarray(sources.getB(xyz/1000)).reshape(-1,3)
         if not np.isfinite(H).all() or not np.isfinite(B).all():
@@ -38,8 +39,7 @@ def core_response(job, mag, spec, loops):
         return magnets,dict(core_B_T=B.tolist(),core_H_A_m=H.tolist(),
                             core_peak_T=float(np.linalg.norm(B,axis=1).max()))
     job.gate["limits"].append("Static rectangular core, uniform polarization per cuboid. "
-        "Nonlinear B-H response to coils and other cells at centers. No target back-reaction, "
-        "circuit feedback, hysteresis, eddy currents, or mesh and time convergence check.")
+        "Nonlinear B-H response to coils and other cells at centers. No circuit feedback, hysteresis, eddy currents, or mesh and time convergence check.")
     return xyz.tolist(),solve
 
 
@@ -84,6 +84,9 @@ def magnetic(job, spec):
     if "coils" not in spec:
         result["current_A"] = currents[0][0]
     core = spec.get("core")
+    coupled = spec.get("core",{}).get("target_feedback",False)
+    if type(coupled) is not bool or coupled and ("target" not in spec or "mechanism" not in scenario["request"]):
+        raise ValueError("Core target_feedback requires a boolean and a moving magnetic target")
     solutions = []
     if "core" in spec:
         if core["part"] == spec.get("target",{}).get("part"):
@@ -107,7 +110,8 @@ def magnetic(job, spec):
         result["history"] = readings
     if core:
         worst = max(readings,key=lambda r:r["core_peak_T"])
-        if "max_T" in core and worst["core_peak_T"]>number(core["max_T"],positive=True):
+        limit = number(core["max_T"],positive=True) if "max_T" in core else None
+        if not coupled and limit is not None and worst["core_peak_T"]>limit:
             index = int(np.linalg.norm(worst["core_B_T"],axis=1).argmax())
             job.findings.append(dict(check="spatial core flux",parts=[core["part"]],
                 message=f"{core['part']} at {result['core_xyz_mm'][index]} mm reached "
@@ -128,24 +132,54 @@ def magnetic(job, spec):
                     row["time_s"] != i*motion["dt_s"] for i,row in enumerate(trace)):
                 raise ValueError("Magnetic drive and transient grid must match")
 
-        def wrench(position, rotation, index):
+        if coupled:
+            magnet.susceptibility = 0.
+            result["reference_only"] = True
+            job.gate["limits"].append("Magnetic study gives coil and core reference without target. "
+                "Mechanism coupled_field includes the permanent target at each solved pose. "
+                "Quasi-static core response, fixed target polarization, no self-force. "
+                "Shutdown zeros coil excitation in the coupled field only. Permanent attraction persists. "
+                "No motion-induced circuit voltage, eddy currents or field evolution between samples.")
+
+        def wrench(position, rotation, index, powered):
             excite(index)
             magnet.position = position
             magnet.orientation = Rotation.from_matrix(rotation)
+            field = None
+            if coupled:
+                if not powered:
+                    for loop in loops:
+                        loop.current = 0.
+                cells,field = solve(magnet)
+                b = sum(np.asarray(source.getB(points)).reshape(-1,3)
+                        for source in [*loops,*cells,magnet])
+                if not np.isfinite(b).all():
+                    raise ValueError("Nonfinite coupled magnetic field")
+                field.update(B_T=b.tolist(),peak_T=float(np.linalg.norm(b,axis=1).max()),
+                             ampere_turns=[float(loop.current) for loop in loops])
+                if limit is not None and field["core_peak_T"]>limit:
+                    cell = int(np.linalg.norm(field["core_B_T"],axis=1).argmax())
+                    job.findings.append(dict(check="spatial core flux",parts=[core["part"],target["part"]],
+                        message=f"{core['part']} cell {cell} reached {field['core_peak_T']:g} T "
+                                f"above {limit:g} T at step {index} with {target['part']}"))
+            else:
+                cells = solutions[index if trace else 0]
             result = np.zeros(6)
             for loop in loops:
                 if loop.current:
                     f, t = mag.getFT(loop, magnet, eps=epsilon, meshing=target["mesh"])
                     result += np.r_[f,t]
-            for cell in solutions[index if trace else 0]:
+            for cell in cells:
                 f,t = mag.getFT(cell,magnet,eps=epsilon,meshing=target["mesh"])
                 result += np.r_[f,t]
             if not np.isfinite(result).all():
                 raise ValueError("Invalid magnetic wrench")
-            return result
+            return result, field
         job.magnet = (target["part"], wrench)
-    job.gate["limits"].append("Superposed ideal circular filaments in free space. Coincident turns. Aligned currents drive quasi-static source fields. Drive shutdown disables the applied wrench only. "
-                              "Prescribed target polarization. No induction or return feedback.")
+    job.gate["limits"].append("Superposed ideal circular filaments in free space. Coincident turns. Aligned currents drive quasi-static source fields. "
+                              "Prescribed target polarization. No induction into the circuit.")
+    if target and not coupled:
+        job.gate["limits"].append("Drive shutdown disables the applied wrench. Target field omitted from source solution.")
     return result
 
 

@@ -41,6 +41,12 @@ def channels(scenario):
                     for axis, value in zip(("Fx (N)","Fy (N)","Fz (N)","Tx (Nm)","Ty (Nm)","Tz (Nm)"),
                                            sample["magnetic_N_Nm"],strict=True):
                         values["Magnetic "+axis] = value
+                if "coupled_field" in sample:
+                    field = sample["coupled_field"]
+                    values["Coupled core peak (T)"] = field["core_peak_T"]
+                    values["Coupled probe peak (T)"] = field["peak_T"]
+                    for n, excitation in enumerate(field["ampere_turns"],1):
+                        values[f"Coil {n} (A·turn)"] = excitation
                 values["Contacts"] = len(sample["contacts"])
                 for key, value in sample.get("electrical", {}).items():
                     if type(value) in (float, int):

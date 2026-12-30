@@ -347,12 +347,13 @@ def mechanism(job, spec):
                 gas = piston.sample(k,float(data.joint(piston.part).qpos[0]))
                 data.qfrc_applied[model.joint(piston.part).dofadr[0]] = gas["force_N"]
             wrench = np.zeros(6)
+            field = None
             if target is not None:
                 mj.mj_kinematics(model, data)
                 name, load = job.magnet
                 body = data.body(name)
-                if k < loss:
-                    wrench = load(body.xpos, body.xmat.reshape(3, 3), k)
+                if k < loss or magnetic.get("core",{}).get("target_feedback"):
+                    wrench,field = load(body.xpos, body.xmat.reshape(3, 3), k, k < loss)
                 data.xfrc_applied[model.body(name).id] = wrench
             mj.mj_forward(model, data)
             if links:
@@ -389,6 +390,8 @@ def mechanism(job, spec):
                                      point_mm=(c.pos*1000).tolist()))
             history.append(dict(time_s=k*dt, q=data.qpos.tolist(), velocity=data.qvel.tolist(),
                                 command=data.ctrl.tolist(), drive=data.actuator_force.tolist(), contacts=contacts, magnetic_N_Nm=wrench.tolist()))
+            if field is not None:
+                history[-1]["coupled_field"] = field
             if piston:
                 history[-1]["piston"] = gas
             if bonds:
