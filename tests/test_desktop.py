@@ -501,6 +501,13 @@ def test_scenario_desktop_combined_report_and_replay(tmp_path):
     w.load(path)
     wait()
     w.motion.saved[w.digest] = Program([Move("solid_1", "X", 4, 0, 1, 4)])
+    shown = []
+    pose = w.motion.pose
+    def track(state):
+        if state is not None:
+            shown.append(state[1]["index"])
+        pose(state)
+    w.motion.pose = track
 
     def configure():
         dialog = app.activeModalWidget()
@@ -515,6 +522,9 @@ def test_scenario_desktop_combined_report_and_replay(tmp_path):
     wait()
     assert w.badge.text() == "FAIL", w.report.toPlainText()
     assert "Simulation scenario" in w.report.toPlainText()
+    assert shown == [0,1,2,3]
+    assert w.live_hit == .75 and w.view.motion is None
+    assert len(w.output["record"]["results"]["frames"])==5
     assert "Inspect the named pair" in w.details.toPlainText()
     assert w.output["record"]["scenario"]["studies"]["materials"]["solid_1"]["mass_kg"] > 0
     QTimer.singleShot(0, lambda: app.activeModalWidget().accept())

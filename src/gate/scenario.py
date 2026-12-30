@@ -114,7 +114,7 @@ def trajectories(job, samples):
     previous, counts = job.gate.copy(), job.counts
     job.counts = {}
     try:
-        scan(job.parts, samples, job, lambda f: None, lambda: False)
+        scan(job.parts, samples, job, getattr(job,"on_frame",None) or (lambda f: None), lambda: False)
         return dict(verdict=job.gate["verdict"], counts=job.counts)
     finally:
         job.gate.update(previous)

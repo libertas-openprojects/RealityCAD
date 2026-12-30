@@ -449,12 +449,39 @@ class Window(QMainWindow):
             spec = Path(self.work.name)/"scenario.json"
             spec.write_text(json.dumps(self.scenarios[self.digest], allow_nan=False))
             contract = "ol-000-001" if self.compatible else "generic"
+            self.live_buffer = b""
+            self.live_indices = {part["id"]:i for i,part in enumerate(self.view.parts)}
+            self.live_hit = None
+            self.job.readyReadStandardOutput.connect(self.preview_scenario)
             args = ["src.desktop.scenario_job", model, contract, str(spec), dest]
         else:
             args = ["src.gui.worker", action, model, PROFILES[self.profile.currentIndex()], dest]
         self.job.start(sys.executable, ["-m", *args])
 
+    def preview_scenario(self):
+        """Show incoming computed poses. Keep the first overlap visible while checks continue."""
+        self.live_buffer += bytes(self.job.readAllStandardOutput())
+        lines = self.live_buffer.split(b"\n")
+        self.live_buffer = lines.pop()
+        for line in lines:
+            if not line.startswith(b"SCENARIO_FRAME "):
+                continue
+            frame = json.loads(line.split(b" ",1)[1])
+            status = f"Computing motion · {frame['time_s']:.6g} s"
+            if self.live_hit is None:
+                moving = {self.live_indices[key]:np.asarray(pose) for key,pose in frame["poses"].items()}
+                obstacles = [self.live_indices[hit["parts"][1]] for hit in frame["hits"]]
+                self.motion.pose((moving,frame,obstacles))
+                if obstacles:
+                    self.live_hit = frame["time_s"]
+            if self.live_hit is not None:
+                status += f" · Showing first overlap at {self.live_hit:.6g} s"
+            self.statusBar().showMessage(status)
+
     def finish(self, code, action, model, label, dest):
+        if action == "scenario":
+            self.preview_scenario()
+            self.motion.pose(None)
         job, self.job = self.job, None
         job.deleteLater()
         self.statusBar().clearMessage()

@@ -188,11 +188,12 @@ def evaluate(job, path, contract, declarations, systems=None, scenario=None):
 
 def run(design_path, output="manifests/runs", *, contract=None, declarations=None,
         structural=None, nominate_final=False, systems=None, coupled=False, bom=None, live_catalogue=False,
-        scenario=None):
+        scenario=None, on_frame=None):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
         contract = contract or "ol-000-001"
     job = Run(output, path)
+    job.on_frame = on_frame
     if structural or nominate_final:
         job.structural()
     with job:

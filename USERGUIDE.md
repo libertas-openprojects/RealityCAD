@@ -148,7 +148,11 @@ show how loaded solids deform. [FMI slide](docs/control-and-faults.md#drive-a-sl
 demonstrates how a thermal model can drive motion through a spring.
 
 Choose **Include current motion program** to check a path you specified.
-Open **Scenario results** for a summary, field plots and motion replay.
+During a scenario, the viewport follows computed motion and holds the first
+detected overlap while the remaining checks run. The status bar shows the
+simulation time. When the run finishes, the viewport returns to the original
+model. Open **Scenario results** for a summary, field plots and motion replay.
+Campaign variants and solver fields are available after the run.
 
 [Try the drive failure example and set up other studies](docs/scenarios.md),
 including heat, stress, flow, circuits, magnetic fields, fatigue, photon
