@@ -1792,3 +1792,23 @@ def test_release_trips_drive_and_scans_both_connectors(study):
     assert [event["step"] for event in cases[2]["events"]]==[1,2]
     assert cases[2]["events"][-1]["cause"]=="latched trip from bond0.previous_broken"
     assert len(cases[3]["injections"])==2
+
+
+def test_mode_coverage_across_faults(study):
+    pytest.importorskip("mujoco")
+    spec = dict(dt_s=.0001,steps=4,gravity_m_s2=[0,0,0], friction=0,
+        joints=[dict(part="solid_1",kind="slide",axis="Y",effort=.001)])
+    sweep = dict(source="synthetic",observe=["mechanism","history",3,"drive",0],
+                 fault_scan=dict(families=["power_loss"],max_faults=1,onsets=[0,2]))
+    modes = dict(source="synthetic",predicates=dict(
+        moving=dict(path=["mechanism","velocity",0],op="gt",value=0,unit="m/s"),
+        off=dict(path=["mechanism","drive",0],op="eq",value=0,unit="N")),
+        forbidden={"unpowered travel":dict(moving=True,off=True)})
+    r = study(materials=dict(solid_1=MATERIAL),mechanism=spec,campaign=sweep,modes=modes)
+    assert r["gate"]["verdict"]=="FAIL",r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    assert out["modes"]["unobserved_combinations"]==2
+    coverage = out["campaign"]["mode_coverage"]
+    assert coverage["complete"] and coverage["unobserved_combinations"]==0
+    assert [row["cases"] for row in coverage["visited"] if all(row["state"].values())]==[[2]]
+    assert any(f.get("state")=="unpowered travel" for f in r["findings"])

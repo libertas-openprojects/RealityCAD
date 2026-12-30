@@ -231,6 +231,9 @@ def campaign(job, options):
         child = json.loads(manifest.read_text())
         case = dict(index=i, inputs=list(values), verdict=gate["verdict"], manifest=str(manifest),
                     sha256=job.fingerprint(manifest), run_id=child["run_id"])
+        modes = child.get("scenario",{}).get("studies",{}).get("modes")
+        if modes is not None:
+            case["visited_modes"] = [row["state"] for row in modes["visited"]]
         if scanning:
             motion = child.get("scenario", {}).get("studies", {}).get("mechanism", {})
             case["injections"] = [dict(path=p,step=k,time_s=k*dt) for p,k in zip(paths,values,strict=True)
@@ -271,6 +274,14 @@ def campaign(job, options):
     valid = [case for case in cases if "value" in case]
     out = dict(cases=cases, paths=paths, observed=observed, complete=len(valid)==len(cases))
     summarize_cases(out, nominal, paths, paired or bool(weights), paired)
+    if "modes" in base:
+        states = {}
+        for case in cases:
+            for state in case.get("visited_modes",[]):
+                states.setdefault(tuple(sorted(state.items())),dict(state=state,cases=[]))["cases"].append(case["index"])
+        out["mode_coverage"] = dict(visited=list(states.values()),
+            complete=all("visited_modes" in row and row["verdict"]!="ERROR" for row in cases),
+            unobserved_combinations=2**len(base["modes"]["predicates"])-len(states))
     if (paired or weights) and "distribution" not in out:
         job.gate["skipped"]["campaign distribution"] = "At least one child errored or lacks an observation"
     if valid:

@@ -551,6 +551,11 @@ def highlights(record):
         yield f"Argon · {studies['rarefied']['initial_parcels']} initial parcels"
     if "captured_fraction" in studies.get("diffraction", {}):
         yield f"Detector capture · {studies['diffraction']['captured_fraction']:.3%}"
+    if "modes" in studies:
+        modes = studies["modes"]
+        yield f"Operating modes · {len(modes['visited'])} observed · {modes['unobserved_combinations']} unseen"
+        for change in modes["transitions"]:
+            yield f"  {change['time_s']:g} s · mode {change['origin']} → {change['destination']}"
     if "calibration" in studies.get("campaign", {}):
         fit = studies["campaign"]["calibration"]
         yield f"Best cases · {fit['best_cases']} · normalized fit RMS {fit['normalized_rms']:.6g}"

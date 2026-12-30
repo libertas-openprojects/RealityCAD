@@ -18,6 +18,7 @@ from src.sim.evidence import fracture, recipe, fatigue, wear
 from src.sim.transport import transport, MATERIALS
 from src.sim.flow import cavity
 from src.sim.mechanism import mechanism
+from src.systems.modes import modes
 from src.systems.graph import triggered, trace_findings, inventory
 
 
@@ -137,7 +138,7 @@ ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties,
             "flex": flex, "rarefied": rarefied, "rotor": rotor, "beam": beam, "diffraction": diffraction, "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
-            "part": structural_loads, "fatigue": fatigue, "wear": wear, "dependencies": triggered, "campaign": campaign}
+            "part": structural_loads, "fatigue": fatigue, "wear": wear, "modes": modes, "dependencies": triggered, "campaign": campaign}
 
 
 def execute(job):

@@ -99,5 +99,36 @@
       "source": "Synthetic demonstration inputs only",
       "density_kg_m3": 1000
     }
+  },
+  "modes": {
+    "source": "Synthetic coast check",
+    "predicates": {
+      "unpowered": {
+        "path": [
+          "mechanism",
+          "electrical",
+          "powered"
+        ],
+        "op": "eq",
+        "value": 0,
+        "unit": "bool"
+      },
+      "moving": {
+        "path": [
+          "mechanism",
+          "velocity",
+          0
+        ],
+        "op": "gt",
+        "value": 0,
+        "unit": "m/s"
+      }
+    },
+    "forbidden": {
+      "Unpowered forward motion": {
+        "unpowered": true,
+        "moving": true
+      }
+    }
   }
 }

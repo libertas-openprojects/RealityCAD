@@ -93,3 +93,11 @@ A [breakable bond or link](high-priority-studies.md#breakable-bond) exposes the 
 The first bond is `bond0`. Use `link0.previous_load` for the first link’s trial tension in newtons. A release at sample k becomes visible to the controller at k + 1. The trip latches. An inductive drive can still brake after shutdown.
 
 To inject a release, set `release_step` on a connector. To compare failures across connectors, remove explicit release steps and add `connector_release` to `campaign.fault_scan.families`. The [interlock regression](../tests/test_scenario.py) compares intact, single-release and combined-release cases. An injected break counts as a failure even if the interlock works. Inspect the event times and drive output to evaluate the response.
+
+## Find combinations of operating conditions
+
+The [PWM example](examples/pwm.json) deliberately forbids forward travel with the supply disconnected. Open **Summary** to see transitions and inspect **Timeline** at the first prohibited sample. A shorted winding can carry current while the supply is off.
+
+In `modes.predicates`, name a condition and specify a path starting with the study name, followed by keys or indices inside one history sample. Use `lt`, `le`, `eq`, `ge` or `gt` to compare against a number in the output’s own units. Boolean readings use zero and one. The unit label documents your choice. Selected histories must have identical times.
+
+Each `forbidden` entry matches when all its listed conditions have the specified truth values. A new entry into that state fails the check. Campaigns record the cases that visited each state in `mode_coverage`. An unobserved combination may be physically impossible or simply missing from the test set.
