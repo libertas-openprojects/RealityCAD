@@ -749,6 +749,8 @@ def test_contact_and_exchange_presets(monkeypatch):
     assert preset("Axial tension")["part"]["part"] == "axis"
     assert preset("FMI slide")["mechanism"]["signals"]["routes"] == {"axis.effort":"fmi.Spring.force"}
     assert "hysteresis" in preset("Hysteretic core")["transient"]["cores"][0]
+    assert "freewheel" in preset("Double pulse")["transient"]["device_test"]
+    assert "freewheel" not in preset("Inductive turn-off")["transient"]["device_test"]
     core_drive = preset("Nonlinear core drive")
     assert core_drive["magnetic"]["core"]["part"]=="base"
     assert core_drive["magnetic"]["target"]["part"]=="axis"
@@ -969,4 +971,36 @@ def test_hysteresis_inspector(tmp_path):
         assert loop.plot.index==i
         assert not loop.plot.grab().isNull()
         assert "A/m" in loop.reading.text()
+    dialog.close()
+
+
+@pytest.mark.parametrize("name",["double-pulse","turn-off"])
+def test_device_pulse_inspector(tmp_path,name):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.timeline import PulseTrace
+    from src.desktop.scenario import ScenarioResults, highlights
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+
+    if not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional ngspice")
+    app = QApplication.instance() or QApplication([])
+    path,gate = run("docs/examples/slide.step",tmp_path,contract="generic",
+                    scenario=f"docs/examples/{name}.json")
+    record = json.loads(path.read_text())
+    validate(record)
+    assert gate["verdict"]=="REVIEW_REQUIRED",gate["failures"]
+    assert any("Positive gate charge" in line for line in highlights(record))
+    dialog = ScenarioResults(None,record)
+    trace = dialog.findChild(PulseTrace)
+    dialog.tabs.setCurrentWidget(trace)
+    dialog.show()
+    app.processEvents()
+    out = record["scenario"]["studies"]["transient"]
+    assert trace.slider.maximum()+1==len(out["raw_time_s"])
+    trace.peak.click()
+    assert out["raw"]["drain_V"][trace.slider.value()]==out["device"]["peak_vds_V"]
+    assert ("Freewheel current (A)" in trace.keys)==(name=="double-pulse")
     dialog.close()

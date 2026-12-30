@@ -177,7 +177,35 @@ class Timeline(TracePanel):
         super().__init__(list(channels(scenario)))
 
 
-class Switching(TracePanel):
+class PeakTracePanel(TracePanel):
+    def __init__(self,rows):
+        super().__init__(rows)
+        self.peak = QPushButton("Peak magnitude")
+        self.peak.clicked.connect(self.jump)
+        self.controls = QHBoxLayout()
+        self.controls.addWidget(self.peak)
+        self.layout().insertLayout(0,self.controls)
+
+    def jump(self):
+        key = self.signal.currentText()
+        self.slider.setValue(max(range(len(self.rows)),key=lambda i:abs(self.rows[i][1][key])))
+
+
+class PulseTrace(PeakTracePanel):
+    """Show every accepted circuit sample, including sub-clock spikes."""
+    def __init__(self,transient):
+        labels = dict(drain_V="Drain voltage (V)", drain_A="MOSFET current (A)",
+                      gate_V="Gate voltage (V)", gate_A="Gate current (A)",
+                      command_V="Gate command (V)", supply_A="Supply current (A)",
+                      load_A="Load current (A)", breakdown_A="Reverse branch current (A)",
+                      diode_A="Freewheel current (A)")
+        raw = transient["raw"]
+        super().__init__([(t,{title:raw[k][i] for k,title in labels.items() if k in raw})
+                          for i,t in enumerate(transient["raw_time_s"])])
+        self.signal.setCurrentText(labels["drain_V"])
+
+
+class Switching(PeakTracePanel):
     """Inspect raw ngspice samples without resampling on the motion clock."""
     def __init__(self,mechanism):
         from bisect import bisect_right
@@ -203,13 +231,8 @@ class Switching(TracePanel):
                 self.intervals.addItem(f"Interval {i} · ends at {sample['time_s']:.7g} s")
             first = end
         self.all_rows = rows
-        self.peak = QPushButton("Peak magnitude")
-        controls = QHBoxLayout()
-        controls.addWidget(self.intervals,1)
-        controls.addWidget(self.peak)
-        self.layout().insertLayout(0,controls)
+        self.controls.insertWidget(0,self.intervals,1)
         self.intervals.currentIndexChanged.connect(self.select)
-        self.peak.clicked.connect(self.jump)
 
     def select(self,index):
         start,end = self.segments[index]
@@ -217,7 +240,3 @@ class Switching(TracePanel):
         self.slider.setMaximum(len(self.rows)-1)
         self.slider.setValue(0)
         self.refresh()
-
-    def jump(self):
-        key = self.signal.currentText()
-        self.slider.setValue(max(range(len(self.rows)),key=lambda i:abs(self.rows[i][1][key])))

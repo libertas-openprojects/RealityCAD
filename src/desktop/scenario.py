@@ -77,7 +77,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge", "Hysteretic core", "Nonlinear core drive"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit", "Gas piston", "Magnet and core", "Air-core drive", "Shorted ring", "MOSFET bridge", "Hysteretic core", "Nonlinear core drive", "Double pulse", "Inductive turn-off"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -243,13 +243,15 @@ class ScenarioEditor(QDialog):
                      dict(geometry="surface", thickness_axis="Z", depth_mm=.1, half_crack_mm=.2))
             return self.add("fracture", dict(part=part, width_axis="X", C=1e-10, m=3,
                 critical_MPa_sqrt_mm=1000, loads=[[0,10,100]], source="synthetic", **shape))
-        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure", "Magnet and core", "Hysteretic core"):
+        if kind in ("Calibration sweep", "Forced vibration", "Transient coil", "Gas exposure", "Magnet and core", "Hysteretic core", "Double pulse", "Inductive turn-off"):
             try:
                 doc = self.read()
                 filename, keys = {
                     "Calibration sweep": ("calibration", ("transient","campaign")),
                     "Forced vibration": ("vibration", ("clock","part","fatigue")),
                     "Transient coil": ("coil", ("clock","transient","magnetic","mechanism")),
+                    "Double pulse": ("double-pulse", ("transient",)),
+                    "Inductive turn-off": ("turn-off", ("transient",)),
                     "Hysteretic core": ("hysteresis", ("transient",)),
                     "Magnet and core": ("magnet-slide", ("clock","magnetic","mechanism")),
                     "Gas exposure": ("gas-exposure", ("vacuum",)),
@@ -274,6 +276,8 @@ class ScenarioEditor(QDialog):
                 self.write(doc)
                 self.error.setText("Replace the synthetic core parameters, source waveform and flux tolerance."
                                    if kind=="Hysteretic core" else
+                                   "Replace synthetic switching data and set device limits before assessing a part."
+                                   if kind in ("Double pulse","Inductive turn-off") else
                                    "Replace synthetic inputs. Assign material properties for mechanical studies.")
             except (OSError,ValueError,KeyError) as exc:
                 self.error.setText(str(exc))
@@ -601,6 +605,12 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    device = studies.get("transient",{}).get("device")
+    if device:
+        yield f"Peak drain voltage · {device['peak_vds_V']:.6g} V · peak supply current {device['peak_supply_A']:.6g} A"
+        yield f"Positive gate charge · {device['positive_gate_charge_C']*1e9:.6g} nC · reverse branch energy {device['reverse_branch_J']:.6g} J"
+        if "reverse_charge_C" in device:
+            yield f"Second pulse · peak reverse current {device['peak_recovery_A']:.6g} A · reverse charge {device['reverse_charge_C']*1e9:.6g} nC"
     for key,loop in studies.get("transient",{}).get("hysteresis",{}).items():
         yield f"{key} path work · {loop['path_work_J']:.6g} J · peak flux mismatch {loop['peak_flux_residual_Wb']:.5g} Wb"
     if "flex" in studies:
@@ -920,6 +930,9 @@ class ScenarioResults(QDialog):
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())
+        if studies.get("transient",{}).get("device"):
+            from .timeline import PulseTrace
+            self.tabs.addTab(PulseTrace(studies["transient"]), "Device pulses")
         if studies.get("transient",{}).get("hysteresis"):
             from .hysteresis import CoreLoop
             self.tabs.addTab(CoreLoop(studies["transient"]), "B–H loop")

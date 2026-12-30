@@ -166,6 +166,13 @@ In **Switching**, choose the final interval and **Bus current (A)**.
 **Mean bus power** in **Timeline** to see whether the supply received energy
 during [shutdown](docs/control-and-faults.md#inspect-a-mosfet-bridge).
 
+To inspect a single transistor, open [double-pulse.json](docs/examples/double-pulse.json).
+In **Device pulses**, select **Freewheel current (A)** and click **Peak magnitude**.
+The negative spike shows current reversing as the transistor turns on again.
+For turn-off voltage, use [turn-off.json](docs/examples/turn-off.json) and select
+**Drain voltage (V)**. Both [switching tests](docs/control-and-faults.md#test-a-switching-device)
+run separately from motor motion.
+
 Load [hysteresis.json](docs/examples/hysteresis.json) and open **B–H loop**.
 Drag the slider to compare the flux density at the same field strength
 as the current rises and falls. The [core guide](docs/high-priority-studies.md#hysteretic-core)

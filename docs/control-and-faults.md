@@ -118,6 +118,46 @@ The model assumes an ideal supply that can absorb returned power. It omits
 gate charge, diode recovery, wiring parasitics, avalanche and temperature
 feedback. The [tests](../tests/test_scenario.py) use synthetic inputs.
 
+## Test a switching device
+
+Open [slide.step](examples/slide.step) and choose one of these scenarios.
+Both use synthetic device parameters. The STEP file identifies the project.
+The circuit runs independently of the motor bridge.
+
+| Preset | What to inspect in **Device pulses** |
+| --- | --- |
+| [Double pulse](examples/double-pulse.json) | Select **Freewheel current (A)**. The first pulse builds load current. After it ends the diode carries that current. Look for reverse current as the second pulse starts. |
+| [Inductive turn-off](examples/turn-off.json) | Select **Drain voltage (V)** and click **Peak magnitude**. Compare the voltage rise with **Reverse branch current (A)** as the inductor releases energy. |
+
+Drag the slider to compare the command and actual gate voltage at any circuit
+sample. **Summary** reports the total positive charge supplied to the gate
+over the whole run. For a double pulse, reverse charge integrates negative
+diode current from the start of the second rise to the start of its fall.
+This includes junction capacitance and leakage. Check that the entire spike
+fits in the window before comparing with a datasheet. See the [Tektronix
+double-pulse guide](https://map-assets.tek.com/map-assets/amr/pdf/AMR_AN_PDF_75W-61623-4_AFG_Oscilloscope_Double_Pulse_Test_App_Note_040725.pdf#page=21)
+for measurement context.
+
+Edit `transient.device_test` in the scenario.
+
+- Replace the device, gate drive, load inductance and source description.
+  Set the load resistance in `transient.resistors` between nodes 1 and 2.
+- Each `pulses_s` pair gives the start of the rise and start of the fall
+  in seconds. Leave enough time for turn-off and current decay.
+- Set `max_vds_V`, `max_breakdown_J`, and for double pulses
+  `max_recovery_A` to flag excursions. Use `transient.limit_A` for peak
+  absolute supply current. Omitted limits remain unchecked.
+- Reduce `transient.max_step_s` and compare peaks and integrals.
+  They use the adaptive ngspice samples. The regular timeline can miss spikes.
+
+The [circuit](../src/sim/device_test.py) runs continuously so stored charge
+carries across pulses. It uses [ngspice VDMOS capacitances](https://ngspice.sourceforge.io/docs/ngspice-46-manual.pdf#page=173)
+and [diode transit time and reverse breakdown](https://ngspice.sourceforge.io/docs/ngspice-43-manual.pdf#page=134).
+A separate parallel diode represents avalanche. Its reported energy includes
+reverse leakage over the run. The model assumes an ideal supply and fixed
+device parameters. It omits wiring parasitics, heating and damage. It cannot
+establish an avalanche rating or safe operating area.
+
 ## Trip a drive when a connection breaks
 
 A [breakable bond or link](high-priority-studies.md#breakable-bond) exposes the previous sample’s break state and trial load. For example, set the mechanism’s `signals` to
