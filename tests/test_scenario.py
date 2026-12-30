@@ -1774,3 +1774,21 @@ def test_inductive_trip_heating(study):
     assert row["trip"] and row["previous_driver_loss_W"]>0 and row["winding_C"]>20
     assert sim["events"][0]["effect"]=="shorted winding"
     assert sim["history"][-1]["electrical"]["stored_J"]<row["stored_J"]
+
+
+def test_release_trips_drive_and_scans_both_connectors(study):
+    pytest.importorskip("mujoco")
+    spec = dict(dt_s=.0001,steps=4,gravity_m_s2=[0,0,0], friction=0,
+        joints=[dict(part="solid_1",kind="slide",axis="Y",effort=.001)],
+        links=[dict(parts=["solid_1","solid_2"],rest_mm=4,stiffness_N_m=.1,source="synthetic")],
+        bonds=[dict(parts=["solid_1","solid_2"],break_N=1,source="synthetic")],
+        signals=dict(source="synthetic",blocks={},routes={"trip":"bond0.previous_broken"}))
+    sweep = dict(source="synthetic",observe=["mechanism","history",3,"drive",0],
+                 fault_scan=dict(families=["connector_release"],max_faults=2,onsets=[1]))
+    report = study(materials=dict(solid_1=MATERIAL),mechanism=spec,campaign=sweep)
+    assert report["gate"]["verdict"]=="FAIL",report["gate"]["failures"]
+    cases = report["scenario"]["studies"]["campaign"]["cases"]
+    assert [row["value"] for row in cases]==[.001,.001,0,0]
+    assert [event["step"] for event in cases[2]["events"]]==[1,2]
+    assert cases[2]["events"][-1]["cause"]=="latched trip from bond0.previous_broken"
+    assert len(cases[3]["injections"])==2

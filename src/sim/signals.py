@@ -110,6 +110,13 @@ class MotionPorts:
     def __init__(self, job, spec, feedback):
         sources, sinks = {}, {"trip":"bool"}
         self.parts = []
+        self.connectors = {}
+        for key in ("links","bonds"):
+            for i in range(len(spec.get(key,[]))):
+                name = f"{key[:-1]}{i}"
+                self.connectors[name] = key
+                sources[name+".previous_broken"] = "bool"
+                sources[name+".previous_load"] = "N"
         self.feedback = feedback
         self.external = None
         for joint in spec["joints"]:
@@ -162,6 +169,10 @@ class MotionPorts:
             readings[name+".velocity"] = float(joint.qvel[0])
             readings[name+".previous_contact"] = sum(
                 c["normal_N"] for c in last.get("contacts", []) if name in c["parts"])
+        for name,group in self.connectors.items():
+            state = last.get(group,{}).get(name,{})
+            readings[name+".previous_broken"] = int(state.get("broken",False))
+            readings[name+".previous_load"] = state.get("trial_N",0.)
         if self.feedback:
             readings["motor.previous_current"] = last.get("electrical", {}).get("current_A", 0)
             if self.feedback.winding:

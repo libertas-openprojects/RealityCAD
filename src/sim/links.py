@@ -12,13 +12,14 @@ class Link:
     parts: list
     rest: float
     strength: float | None
+    release_step: int | None = None
     broken: bool = False
 
 
 def install(job, specs, root, bodies, world, centers):
     links = []
     for i, spec in enumerate(specs):
-        check_keys(spec, "parts rest_mm stiffness_N_m source", "offsets_mm break_N")
+        check_keys(spec, "parts rest_mm stiffness_N_m source", "offsets_mm break_N release_step")
         label(spec["source"])
         parts = spec["parts"]
         if (not isinstance(parts,list) or len(parts)!=2 or len(set(parts))!=2
@@ -42,7 +43,7 @@ def install(job, specs, root, bodies, world, centers):
             ET.SubElement(tendon,"site",site=site)
         if np.array_equal(*anchors):
             raise ValueError("Coincident initial link anchors")
-        links.append(Link(name,parts,rest,strength))
+        links.append(Link(name,parts,rest,strength,spec.get("release_step")))
     if links:
         job.gate["limits"].append("MuJoCo straight tension-only springs, body-local offsets from primitive centers. "
             "No link mass, bending or collision. Breakage removes stiffness at the first sampled threshold "
@@ -58,10 +59,12 @@ def sample_links(job, links, model, data, events, step, time):
         if not np.isfinite(length):
             raise ValueError("Invalid link length")
         tension = float(model.tendon_stiffness[index])*max(0.,length-link.rest)
-        if not link.broken and link.strength is not None and tension >= link.strength:
+        injected = step == link.release_step
+        if not link.broken and (injected or (link.strength is not None and tension >= link.strength)):
             link.broken = True
             model.tendon_stiffness[index] = 0
-            cause = f"{link.name} reached {tension:g} N (break limit {link.strength:g} N)"
+            cause = (f"Injected release of {link.name}" if injected else
+                     f"{link.name} reached {tension:g} N (break limit {link.strength:g} N)")
             events.append(dict(step=step,time_s=time,cause=cause,effect="link released",affected=link.parts))
             job.findings.append(dict(check="link break",parts=link.parts,
                                      message=f"{cause} at {time:g} s between {link.parts[0]} and {link.parts[1]}"))
@@ -75,7 +78,7 @@ def install_bonds(job, specs, root, bodies):
     bonds = {}
     seen = set()
     for i, spec in enumerate(specs):
-        check_keys(spec, "parts break_N source")
+        check_keys(spec, "parts break_N source","release_step")
         label(spec["source"])
         parts = spec["parts"]
         if (not isinstance(parts,list) or len(parts)!=2 or len(set(parts))!=2
@@ -89,7 +92,7 @@ def install_bonds(job, specs, root, bodies):
         if b in bodies:
             attrs["body2"] = b
         ET.SubElement(ET.SubElement(root,"equality"),"weld",**attrs)
-        bonds[name] = (parts,number(spec["break_N"],positive=True))
+        bonds[name] = (parts,number(spec["break_N"],positive=True),spec.get("release_step"))
     if bonds:
         job.gate["limits"].append("MuJoCo soft pose constraints between pre-separated bodies. "
             "User-defined resultant force threshold, including compression. No moment criterion, "
@@ -102,7 +105,7 @@ def sample_bonds(job, mj, model, data, bonds, events, step, time):
     readings = {}
     while True:
         released = False
-        for name,(parts,threshold) in bonds.items():
+        for name,(parts,threshold,release_step) in bonds.items():
             idx = model.equality(name).id
             if not data.eq_active[idx]:
                 readings.setdefault(name,dict(broken=True,trial_N=0.,reaction_N=0.))
@@ -112,12 +115,13 @@ def sample_bonds(job, mj, model, data, bonds, events, step, time):
             if len(wrench)!=6 or not np.isfinite(wrench).all():
                 raise ValueError("Missing or invalid weld reactions")
             force = float(np.linalg.norm(wrench[:3]))
-            broken = force >= threshold
+            broken = force >= threshold or step==release_step
             readings[name] = dict(broken=broken,trial_N=force,reaction_N=0. if broken else force)
             if broken:
                 data.eq_active[idx] = False
                 released = True
-                cause = f"{name} reached {force:g} N (break limit {threshold:g} N)"
+                cause = (f"Injected release of {name}" if step==release_step else
+                         f"{name} reached {force:g} N (break limit {threshold:g} N)")
                 events.append(dict(step=step,time_s=time,cause=cause,effect="bond released",affected=parts))
                 job.findings.append(dict(check="bond break",parts=parts,
                     message=f"{cause} at {time:g} s between {parts[0]} and {parts[1]}"))

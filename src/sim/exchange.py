@@ -161,6 +161,9 @@ def refine(job, base):
             spec["transient"].update(dt_s=mechanism["dt_s"], steps=mechanism["steps"])
         job.gate["limits"].append("Refinement preserves declared sensor delays and fault times. "
                                   "Previous-sample ports retain a single step of latency on each grid.")
+    for connection in [*mechanism.get("links",[]),*mechanism.get("bonds",[])]:
+        if "release_step" in connection:
+            connection["release_step"] *= 2
     pwm = mechanism.get("inductive",{})
     if "period_steps" in pwm:
         pwm["period_steps"] *= 2

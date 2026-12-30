@@ -81,3 +81,15 @@ Open [slide.step](examples/slide.step) and load [pwm.json](examples/pwm.json) in
 Add `mechanism.inductive` to a feedback motor with a sourced `inductance_H`. Optional `period_steps` and `on_steps` set the switching pattern in motion samples. Set `driver_ohm` for the total conducting bridge resistance. The [ngspice adapter](../src/sim/drive.py) starts at zero current and carries current between intervals. During off steps and shutdown, an ideal synchronous bridge shorts the winding. Current can persist or reverse as the moving joint generates back EMF. The drive can exert braking force after power loss.
 
 For protection use `inductive.limit_A` and `mechanism.trip_on_overcurrent`. The reference DC calculation is a separate stationary estimate. The trip uses the previous interval’s adaptive peak at the next control sample. Optional winding heat uses the interval average of resistive loss. Switching transients and bridge temperature are excluded. Compare the half-step run and check sensitivity to sampling before interpreting the result. See the [synthetic regression cases](../tests/test_scenario.py).
+
+## Trip a drive when a connection breaks
+
+A [breakable bond or link](high-priority-studies.md#breakable-bond) exposes the previous sample’s break state and trial load. For example, set the mechanism’s `signals` to
+
+```json
+{"source":"Synthetic release interlock","blocks":{},"routes":{"trip":"bond0.previous_broken"}}
+```
+
+The first bond is `bond0`. Use `link0.previous_load` for the first link’s trial tension in newtons. A release at sample k becomes visible to the controller at k + 1. The trip latches. An inductive drive can still brake after shutdown.
+
+To inject a release, set `release_step` on a connector. To compare failures across connectors, remove explicit release steps and add `connector_release` to `campaign.fault_scan.families`. The [interlock regression](../tests/test_scenario.py) compares intact, single-release and combined-release cases. An injected break counts as a failure even if the interlock works. Inspect the event times and drive output to evaluate the response.

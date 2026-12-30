@@ -58,7 +58,7 @@ def fault_cases(base, scan):
     check_keys(scan, "families max_faults", "onsets")
     families = scan["families"]
     if (not isinstance(families, list) or not families or len(set(families)) != len(families)
-            or set(families)-{"sensor_freeze", "power_loss", "pump_off"}):
+            or set(families)-{"sensor_freeze", "power_loss", "pump_off", "connector_release"}):
         raise ValueError("Choose distinct supported fault families")
     paths, grids = [], []
     def add(prefix, field):
@@ -76,6 +76,10 @@ def fault_cases(base, scan):
             for name, block in base["mechanism"]["signals"]["blocks"].items():
                 if block["kind"] == "sensor":
                     add(["mechanism","signals","blocks",name], "freeze_step")
+        if family == "connector_release":
+            for key in ("links","bonds"):
+                for i in range(len(base["mechanism"].get(key,[]))):
+                    add(["mechanism",key,i],"release_step")
         if family == "power_loss":
             add(["mechanism"], "power_loss_step")
         if family == "pump_off":

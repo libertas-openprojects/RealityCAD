@@ -242,10 +242,15 @@ def mechanism(job, spec):
         ET.SubElement(bodies.get(name, world), "geom", **attrs)
     from .links import install, sample_links, install_bonds, sample_bonds
     bonds = install_bonds(job, spec.get("bonds", []), root, bodies)
+    for connection in [*spec.get("links",[]),*spec.get("bonds",[])]:
+        if "release_step" in connection:
+            step = connection["release_step"]
+            if type(step) is not int or not 0 <= step < steps:
+                raise ValueError("Choose a connector release step before the last sample")
     links = install(job, spec.get("links", []), root, bodies, world, centers)
     xml = ET.tostring(root, encoding="unicode")
     model = mj.MjModel.from_xml_string(xml)
-    for a,b in [link.parts for link in links] + [pair for pair,_ in bonds.values()]:
+    for a,b in [link.parts for link in links] + [pair for pair,_,_ in bonds.values()]:
         if model.body_weldid[model.geom(a).bodyid[0]] == model.body_weldid[model.geom(b).bodyid[0]]:
             raise ValueError("Link and bond endpoints must move independently")
     for a,b in limits:
