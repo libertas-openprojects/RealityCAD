@@ -79,7 +79,7 @@ class MotorExchange:
                                     position_unit="m" if motors[0]["kind"] == "slide" else "rad",
                                     dt_s=spec["dt_s"], order=order)
 
-    def exchange(self, step, velocity, powered, voltage=None):
+    def exchange(self, step, velocity, powered, voltage=None,pose=None):
         spec = self.spec
         if voltage is not None:
             if abs(voltage) > abs(spec["voltage_V"]):
@@ -87,6 +87,8 @@ class MotorExchange:
             spec = dict(spec, voltage_V=voltage)
         if self.drive:
             self.power = self.drive.advance(step)
+        if self.spatial:
+            self.gain = self.spatial.sample(*pose,step,self.drive)
         if self.winding is None:
             return self.electrical(step, velocity, powered, spec)
         from .networks import solve
@@ -225,7 +227,8 @@ def refine(job, base):
             for name in ("field_gain_SI","induced_V","effort"):
                 comparisons[-1][name] = sorted([a[name],b[name]])
         for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI",
-                     "ring_current_A", "ring_previous_loss_W", "ring_induced_V", "snubber_stored_J"):
+                     "ring_current_A", "ring_previous_loss_W", "ring_induced_V", "snubber_stored_J",
+                     "differential_H", "external_linkage_Wb", "flux_residual_Wb"):
             if name in a:
                 comparisons[-1][name] = sorted([a[name], b[name]])
     evidence.update(samples=comparisons, position_unit=record["scenario"]["exchange"]["position_unit"])

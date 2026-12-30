@@ -9,7 +9,7 @@ from .study import block, vector, check_keys, material, number, python_solver
 def core_response(job, mag, spec, loops):
     """Solve the fixed core at each excitation using the material-response cell solver."""
     from .evidence import label
-    check_keys(spec,"part cells bh source","max_T target_feedback")
+    check_keys(spec,"part cells bh source","max_T target_feedback winding_feedback")
     label(spec["source"])
     low, high = block(job.parts[spec["part"]])
     counts = spec["cells"]
@@ -39,7 +39,7 @@ def core_response(job, mag, spec, loops):
         return magnets,dict(core_B_T=B.tolist(),core_H_A_m=H.tolist(),
                             core_peak_T=float(np.linalg.norm(B,axis=1).max()))
     job.gate["limits"].append("Static rectangular core, uniform polarization per cuboid. "
-        "Nonlinear B-H response to coils and other cells at centers. No circuit feedback, hysteresis, eddy currents, or mesh and time convergence check.")
+        "Nonlinear B-H response to coils and other cells at centers. No hysteresis, eddy currents, or mesh and time convergence check.")
     return xyz.tolist(),solve
 
 
@@ -59,6 +59,12 @@ def magnetic(job, spec):
     scenario = job.record["scenario"]
     mechanism = scenario["request"].get("mechanism",{})
     spatial = [j for j in mechanism.get("joints",[]) if j.get("per_amp")=="magnetic"]
+    nonlinear = "winding_feedback" in spec.get("core",{})
+    if nonlinear:
+        if not spatial or spec["core"].get("target_feedback") is not True or "inductive" not in mechanism:
+            raise ValueError("Core winding feedback requires target_feedback, magnetic per_amp and inductive drive")
+        if "shorted_ring" in spec or "bridge" in mechanism["inductive"]:
+            raise ValueError("Nonlinear winding feedback only supports the ideal single-winding driver")
     if "shorted_ring" in spec and (not spatial or "inductive" not in mechanism):
         raise ValueError("A shorted ring requires an inductive spatial winding")
     if spatial:
@@ -66,8 +72,8 @@ def magnetic(job, spec):
                 or spatial[0]["part"]!=spec.get("target",{}).get("part")
                 or spatial[0]["kind"] not in ("slide","hinge") or "parent" in spatial[0]):
             raise ValueError("Field drive requires a single world-mounted slide or hinge target with a motor interface")
-        if "core" in spec:
-            raise ValueError("The reciprocal winding requires an air core")
+        if "core" in spec and not nonlinear:
+            raise ValueError("Specify core.winding_feedback and target_feedback to drive a nonlinear winding")
         if any("current_A" in coil or "transient_A" in coil for coil in coils):
             raise ValueError("Series winding current comes from motor feedback only")
     loops, currents = [], []
@@ -78,7 +84,7 @@ def magnetic(job, spec):
         if type(turns) is not int or turns < 1:
             raise ValueError("Positive integer turns required")
         if spatial:
-            values = [turns]  # Series winding reference at one ampere.
+            values = [0 if nonlinear else turns]  # Use an unexcited nonlinear reference.
         elif "transient_A" in coil:
             key = coil["transient_A"]
             if "current_A" in coil or not key.endswith("_A"):
@@ -150,14 +156,20 @@ def magnetic(job, spec):
         if coupled:
             magnet.susceptibility = 0.
             result["reference_only"] = True
+        if coupled and not nonlinear:
             job.gate["limits"].append("Magnetic study gives coil and core reference without target. "
                 "Mechanism coupled_field includes the permanent target at each solved pose. "
                 "Quasi-static core response, fixed target polarization, no self-force. "
                 "Shutdown zeros coil excitation in the coupled field only. Permanent attraction persists. "
                 "No motion-induced circuit voltage, eddy currents or field evolution between samples.")
 
-        def wrench(position, rotation, index, powered):
-            excite(index)
+        turn_counts = [c.get("turns",1) for c in coils]
+        def wrench(position, rotation, index, powered, *, amps=None,surfaces=None,actual=True):
+            if amps is None:
+                excite(index)
+            else:
+                for loop,n in zip(loops,turn_counts,strict=True):
+                    loop.current = number(amps*n)
             magnet.position = position
             magnet.orientation = Rotation.from_matrix(rotation)
             field = None
@@ -172,7 +184,15 @@ def magnetic(job, spec):
                     raise ValueError("Nonfinite coupled magnetic field")
                 field.update(B_T=b.tolist(),peak_T=float(np.linalg.norm(b,axis=1).max()),
                              ampere_turns=[float(loop.current) for loop in loops])
-                if limit is not None and field["core_peak_T"]>limit:
+                if surfaces:
+                    coarse,fine = surfaces
+                    linked = fine.linkage(cells)
+                    permanent = fine.linkage([magnet])
+                    coarse_core = coarse.linkage(cells)
+                    field.update(core_linkage_Wb=linked,external_linkage_Wb=linked+permanent,
+                                 coarse_core_Wb=coarse_core,
+                                 quadrature_spread_Wb=abs(linked-coarse_core)+abs(permanent-coarse.linkage([magnet])))
+                if actual and limit is not None and field["core_peak_T"]>limit:
                     cell = int(np.linalg.norm(field["core_B_T"],axis=1).argmax())
                     job.findings.append(dict(check="spatial core flux",parts=[core["part"],target["part"]],
                         message=f"{core['part']} cell {cell} reached {field['core_peak_T']:g} T "
@@ -190,7 +210,13 @@ def magnetic(job, spec):
             if not np.isfinite(result).all():
                 raise ValueError("Invalid magnetic wrench")
             return result, field
-        if spatial:
+        if nonlinear:
+            from .core_drive import CoreDrive
+            job.spatial_drive = CoreDrive(job,spatial[0],wrench,loops,turn_counts,core["winding_feedback"])
+            result.update(reference_only=True,reference_current_A=0)
+            job.gate["limits"].append("Static magnetic reference excludes the target and uses zero current. "
+                "Mechanism samples include permanent attraction and actual winding current, including after shutdown.")
+        elif spatial:
             from .spatial_drive import ShortedRing, SpatialDrive
             ring = (ShortedRing(job,mag,spec["shorted_ring"],target) if "shorted_ring" in spec else None)
             job.spatial_drive = SpatialDrive(spatial[0],wrench,loops,magnet,points,ring)

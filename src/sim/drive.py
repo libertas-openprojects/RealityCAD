@@ -18,7 +18,7 @@ class InductiveDrive:
         check_keys(spec, "inductance_H source", "period_steps on_steps driver_ohm limit_A bridge")
         label(spec["source"])
         self.job, self.dt = job, dt
-        self.inductance = number(spec["inductance_H"],positive=True)
+        self.inductance = self.air_inductance = number(spec["inductance_H"],positive=True)
         self.driver = number(spec.get("driver_ohm",0))
         if self.driver < 0:
             raise ValueError("Negative bridge resistance")

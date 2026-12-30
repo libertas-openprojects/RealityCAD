@@ -18,22 +18,23 @@ class SpatialDrive:
         self.magnet = magnet
         self.points = points
 
-    def sample(self,position,rotation,index):
+    def project(self,position,unit):
+        force = unit[:3]
+        generalized = (force if self.pivot is None else
+                       unit[3:] + np.cross(position-self.pivot,force))
+        return number(float(generalized[self.axis]))
+
+    def sample(self,position,rotation,index,drive):
         """Project the unit-current wrench onto the actual joint coordinate.
 
         Magpylib returns torque about the magnet center. For an offset
         hinge the orbital moment contributes to both effort and voltage.
         """
         self.unit,_ = self.wrench(position,rotation,index,True)
-        def project(unit):
-            force = unit[:3]
-            generalized = (force if self.pivot is None else
-                           unit[3:] + np.cross(position-self.pivot,force))
-            return number(float(generalized[self.axis]))
-        self.gain = project(self.unit)
+        self.gain = self.project(position,self.unit)
         if self.ring:
             self.ring_unit = self.ring.sample(self.magnet)
-            self.ring_gain = project(self.ring_unit)
+            self.ring_gain = self.project(position,self.ring_unit)
         return self.gain
 
     def apply(self,electrical,velocity):

@@ -2261,3 +2261,79 @@ def test_hysteresis_loop(study):
     assert any(f["check"]=="flux balance" for f in bad["findings"])
     spec["cores"][0]["hysteresis"]["offset_A_m"]=-1
     assert "transient" not in study(transient=spec)["scenario"]["studies"]
+
+
+def nonlinear_inputs():
+    spec = spatial_inputs()
+    spec["mechanism"].update(steps=4,inductive=dict(inductance_H=.001,source="synthetic"))
+    spec["magnetic"]["core"] = dict(part="solid_2",cells=[2,2,2],source="synthetic",
+        target_feedback=True,bh=[[0,0],[100,.02],[10000,.04],[100000,.16]],
+        winding_feedback=dict(probe_A=.002,quadrature_order=6,flux_tolerance_Wb=1e-6))
+    return spec
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_nonlinear_winding(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib_material_response")
+    spec = nonlinear_inputs()
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["mechanism"]
+    rows = out["history"]
+    assert rows[-1]["electrical"]["induced_V"]!=0
+    assert rows[0]["electrical"]["current_A"]==0
+    assert rows[0]["electrical"]["differential_H"]>.001
+    assert all(row["electrical"]["effort"]==pytest.approx(row["magnetic_N_Nm"][2]) for row in rows)
+    import math
+    for before,after in zip(rows,rows[1:]):
+        e = before["electrical"]
+        expected_voltage = e["applied_V"]-e["induced_V"]
+        expected = expected_voltage/4+(e["current_A"]-expected_voltage/4)*math.exp(-4*.0001/e["differential_H"])
+        assert after["electrical"]["current_A"]==pytest.approx(expected,rel=.002)
+        assert e["induced_V"]==e["back_emf_V"]
+        assert "stored_J" not in e
+    assert rows[-1]["electrical"]["core_increment_H"]!=pytest.approx(rows[0]["electrical"]["core_increment_H"])
+    assert rows[-1]["coupled_field"]["ampere_turns"]==pytest.approx([100*rows[-1]["electrical"]["current_A"]])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_core_winding_reciprocity(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib_material_response")
+    spec = nonlinear_inputs()
+    spec["mechanism"]["steps"]=1
+    # Compare force slope and flux displacement slope from separate solves at zero current.
+    def at(z):
+        spec["mechanism"]["placement_mm"]={"solid_1":[0,0,z]}
+        r = study(**spec)
+        assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+        return r["scenario"]["studies"]["mechanism"]["history"][0]["electrical"]
+    slope = (at(.001)["external_linkage_Wb"]-at(-.001)["external_linkage_Wb"])/2e-6
+    assert slope==pytest.approx(at(0)["field_gain_SI"],rel=.01)
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_core_winding_limits_and_shutdown(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib_material_response")
+    spec = nonlinear_inputs()
+    spec["mechanism"].update(power_loss_step=2,refine=True)
+    spec["mechanism"]["joints"][0]["axis"]="X"
+    spec["magnetic"]["target"]["polarization_T"]=[1,0,0]
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert rows[0]["electrical"]["effort"]>0
+    assert rows[2]["electrical"]["applied_V"]==0 and rows[2]["electrical"]["current_A"]>0
+    assert rows[2]["coupled_field"]["ampere_turns"][0]>0
+    assert "flux_residual_Wb" in r["scenario"]["refinement"]["samples"][-1]
+    core = spec["magnetic"]["core"]
+    spec["mechanism"]["refine"]=False
+    core["winding_feedback"]["flux_tolerance_Wb"]=1e-14
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="ERROR"
+    assert len(r["scenario"]["studies"]["mechanism"]["history"])==5
+    assert any(f["check"]=="flux balance" for f in r["findings"])
+    core["winding_feedback"]["quadrature_order"]=0
+    assert study(**spec)["gate"]["verdict"]=="ERROR"

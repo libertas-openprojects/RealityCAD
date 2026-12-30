@@ -324,12 +324,13 @@ def mechanism(job, spec):
                     if name+".effort" in commands:
                         motors[name] = commands[name+".effort"]
             if feedback:
+                pose = None
                 if feedback.spatial:
                     mj.mj_kinematics(model,data)
                     body = data.body(feedback.part)
-                    feedback.gain = feedback.spatial.sample(body.xpos,body.xmat.reshape(3,3),k)
+                    pose = (body.xpos,body.xmat.reshape(3,3))
                 velocity = float(data.joint(feedback.part).qvel[0])
-                electrical = feedback.exchange(k, velocity, k < loss, commands.get("motor.voltage"))
+                electrical = feedback.exchange(k, velocity, k < loss, commands.get("motor.voltage"),pose)
                 if feedback.bearing:
                     dof = model.joint(feedback.part).dofadr[0]
                     model.dof_damping[dof] = electrical["damping_SI"]
