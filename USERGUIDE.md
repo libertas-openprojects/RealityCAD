@@ -128,8 +128,16 @@ to keep it after closing RealityCAD.
 
 Open **Validate → Simulation scenario…** to check your own STEP file. Run
 it as is for stationary overlap, or assign materials and add a study.
-Edit the example values on the right before running. **Save as…** keeps
+Choose **Parameters…** to filter by part or setting and double-click a value
+to edit it. Use the JSON editor to add or remove groups. **Save as…** keeps
 the settings for that exact STEP file.
+
+To try a feedback loop, open [slide.step](docs/examples/slide.step) and choose
+**Open JSON…**. Load [components.json](docs/examples/components.json) to see
+a motor drive the slide through its declared connections. Load
+[pwm.json](docs/examples/pwm.json) to see why the slide keeps moving after
+power loss. That example deliberately fails the operating rule. Compare
+current and motion in **Timeline**.
 
 Choose **Driven joint** to apply a specified effort. Use
 [Motor with feedback](docs/scenarios.md#try-a-motor-with-feedback) to

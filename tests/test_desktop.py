@@ -855,3 +855,25 @@ def test_flexible_playback():
     trace.slider.setValue(0)
     assert field.field[2][0,1] == 0
     dialog.close()
+
+
+def test_parameter_editor():
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.parameters import Parameters
+    app = QApplication.instance() or QApplication([])
+    doc = dict(version=1,model_sha256="hash",clock=dict(dt_s=.01,steps=10),
+               fit=dict(adjustments={"slide":dict(offset_mm=[0,0,0])}),mechanism=dict(refine=True))
+    dialog = Parameters(None,doc)
+    assert len(dialog.rows)==6
+    dialog.search.setText("slide")
+    assert dialog.table.isRowHidden(0) and not dialog.table.isRowHidden(2)
+    dialog.table.item(2,2).setText(".125")
+    dialog.table.item(0,2).setText("nan")
+    dialog.accept()
+    assert dialog.doc==doc and not dialog.table.isRowHidden(0)
+    dialog.table.item(0,2).setText("1e-4")
+    dialog.table.item(5,2).setText("false")
+    dialog.accept()
+    assert dialog.doc["fit"]["adjustments"]["slide"]["offset_mm"]==[.125,0,0]
+    assert dialog.doc["model_sha256"]=="hash" and doc["clock"]["dt_s"]==.01
+    assert dialog.doc["clock"]["dt_s"]==.0001 and dialog.doc["mechanism"]["refine"] is False

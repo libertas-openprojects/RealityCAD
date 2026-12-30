@@ -40,6 +40,7 @@ class ScenarioEditor(QDialog):
         layout.addLayout(header)
         header.addWidget(QLabel("Simulation scenario", objectName="heading"))
         header.addStretch()
+        button(header, "Parameters…", self.parameters)
         button(header, "Open JSON…", self.load)
         button(header, "Import readings…", self.import_readings)
         button(header, "Save as…", self.save)
@@ -391,6 +392,16 @@ class ScenarioEditor(QDialog):
                               specific_heat_J_kgK=1000, watts=.8, ambient_C=10, film_W_m2K=100))),
         ]
         self.add(*choices[self.kind.currentIndex()])
+
+    def parameters(self):
+        from .parameters import Parameters
+        try:
+            dialog = Parameters(self,self.read())
+            if dialog.exec():
+                self.write(dialog.doc)
+                self.fill()
+        except ValueError as exc:
+            self.error.setText(str(exc))
 
     def import_readings(self):
         from src.sim.readings import embed
