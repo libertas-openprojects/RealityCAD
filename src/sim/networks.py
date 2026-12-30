@@ -13,13 +13,13 @@ def grid(spec):
     return number(spec["dt_s"], positive=True), steps
 
 
-def solve(job, name, spec, lines, signals, initial=False):
+def solve(job, name, spec, lines, signals, initial=False, *, max_step=None):
     dt, steps = grid(spec)
     root = Path(job.output)/job.record["run_id"]/name
     root.mkdir(parents=True)
     names = " ".join(signals.values())
     lines.extend([".control", "set wr_singlescale", "set numdgt=16",
-                  f"tran {dt} {dt*steps} 0 {dt}"+(" uic" if initial else ""),
+                  f"tran {dt} {dt*steps} 0 {max_step or dt}"+(" uic" if initial else ""),
                   "wrdata raw.dat "+names, "linearize", "wrdata grid.dat "+names,
                   "quit", ".endc", ".end"])
     path = root/"network.cir"
@@ -265,7 +265,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat dry_friction_heat ring_heat transient_resistors dew_point_C")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat dry_friction_heat ring_heat bridge_heat transient_resistors dew_point_C")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -273,7 +273,7 @@ def network(job, spec, thermal):
             sink = number(node["loss_W_K"])
             power = number(node.get("watts", 0))
             studies = job.record["scenario"]["studies"]
-            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat", "dry_friction_heat", "ring_heat")):
+            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat", "dry_friction_heat", "ring_heat", "bridge_heat")):
                 raise ValueError("Expected boolean heat options")
             if "transient_resistors" in node:
                 resistor_losses(job, spec, node["transient_resistors"], i, assigned, lines)
@@ -296,11 +296,12 @@ def network(job, spec, thermal):
                     "is interpolated between samples. Collision friction, wear and heat partition excluded.")
             if node.get("circuit"):
                 power += studies["circuit"]["supply_W"]
-            if node.get("ring_heat"):
-                if "ring" in assigned:
-                    raise ValueError("Assign shorted-ring heat to only one node")
-                winding_losses(job,spec,i,"ring",lines)
-                assigned.add("ring")
+            for key in ("ring","bridge"):
+                if node.get(key+"_heat"):
+                    if key in assigned:
+                        raise ValueError(f"Assign {key} heat to only one node")
+                    winding_losses(job,spec,i,key,lines)
+                    assigned.add(key)
             if node.get("motor"):
                 if "winding" in job.record["scenario"]["request"]["mechanism"] or node.get("circuit") or job.record["scenario"]["exchange"]["motor"] != part:
                     raise ValueError("Use motor losses only on the driven part")

@@ -292,6 +292,8 @@ def mechanism(job, spec):
     if not targets:
         job.gate["skipped"]["joint targets"] = "No required position and time supplied"
     shutdown = "shorted winding" if feedback and feedback.drive else "zero actuator input"
+    if feedback and feedback.drive and feedback.drive.bridge:
+        shutdown = "gates disabled, bus connected"
     if loss < steps:
         affected = list(dict.fromkeys([*motors, *([job.magnet[0]] if target else [])]))
         events.append(dict(step=loss, time_s=loss*dt, cause=cause,
@@ -461,6 +463,8 @@ def mechanism(job, spec):
                 message=f"{pair} at step {loads.index(peak)}: normal load {peak:g} N exceeds {maximum:g} N"))
     if peaks:
         result["contact_peaks"] = peaks
+    if feedback and feedback.drive and feedback.drive.bridge:
+        result["switching_history"] = feedback.drive.bridge.history
     if feedback and feedback.drive and feedback.drive.joule is not None:
         result["joule_history"] = feedback.drive.joule
     if feedback and feedback.bearing:

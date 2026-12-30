@@ -225,7 +225,7 @@ def refine(job, base):
             for name in ("field_gain_SI","induced_V","effort"):
                 comparisons[-1][name] = sorted([a[name],b[name]])
         for name in ("winding_C", "bearing_C", "clearance_um", "damping_SI",
-                     "ring_current_A", "ring_previous_loss_W", "ring_induced_V"):
+                     "ring_current_A", "ring_previous_loss_W", "ring_induced_V", "snubber_stored_J"):
             if name in a:
                 comparisons[-1][name] = sorted([a[name], b[name]])
     evidence.update(samples=comparisons, position_unit=record["scenario"]["exchange"]["position_unit"])

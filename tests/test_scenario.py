@@ -2149,3 +2149,77 @@ def test_ring_and_winding_heat_balance(study):
         assert out["heat"]["history"][-1][part]*.001 == pytest.approx(energy,rel=1e-4)
     spec["heat"]["nodes"]["solid_1"]["ring_heat"]=True
     assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+def bridge_inputs():
+    spec = motor_inputs()
+    bridge = dict(source="synthetic",gate_V=5,threshold_V=1,beta_A_V2=3,junction_A=1e-12,drain_ohm=.01,source_ohm=.01,snubber_ohm=2,snubber_F=1e-7,energy_tolerance_J=1e-8,
+                  rise_s=2e-6,fall_s=1e-6,dead_s=1e-6,max_step_s=5e-7)
+    spec["mechanism"].update(inductive=dict(inductance_H=.001,source="synthetic",
+        period_steps=4,on_steps=2,bridge=bridge),power_loss_step=5,refine=True)
+    return spec
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_switching_bridge(study):
+    pytest.importorskip("mujoco")
+    spec = bridge_inputs()
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]["mechanism"]
+    trace = out["switching_history"]
+    rows = [s["electrical"] for s in out["history"]]
+    assert len(trace)>len(rows)
+    assert 0<rows[1]["previous_terminal_V"]<4
+    assert rows[1]["previous_driver_loss_W"]>0
+    assert rows[6]["previous_bus_W"]<0
+    assert rows[6]["previous_peak_vds_V"]>4
+    assert out["events"][0]["effect"]=="gates disabled, bus connected"
+    assert all(min(row["AH_Vgs"],row["AL_Vgs"])<1 for row in trace)
+    assert any(0<row["AH_Vgs"]<5 for row in trace)
+    assert r["scenario"]["refinement"]["samples"]
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_bridge_peak_limits_and_balance(study):
+    pytest.importorskip("mujoco")
+    spec = bridge_inputs()
+    mech = spec["mechanism"]
+    mech["refine"] = False
+    bridge = mech["inductive"]["bridge"]
+    bridge.update(max_vds_V=4.2,max_bus_A=.2)
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="FAIL",r["gate"]["failures"]
+    hits = [f for f in r["findings"] if f["check"]=="bridge limit"]
+    assert any(h["device"]=="bus" for h in hits)
+    assert any(h["device"]=="AH" and h["time_s"]>5*mech["dt_s"] for h in hits)
+    del bridge["max_vds_V"],bridge["max_bus_A"]
+    bridge["energy_tolerance_J"]=1e-18
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="ERROR"
+    assert any(f["check"]=="bridge energy" for f in r["findings"])
+    assert len(r["scenario"]["studies"]["mechanism"]["history"])==7
+    bridge["dead_s"]=mech["dt_s"]
+    assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_bridge_reverse_and_heat(study):
+    import numpy as np
+    pytest.importorskip("mujoco")
+    spec = bridge_inputs()
+    spec["mechanism"]["refine"] = False
+    spec["circuit"]["voltage_V"] = -4
+    spec["heat"]=dict(dt_s=.0001,steps=6,ambient_C=0,links=[],source="synthetic",
+        nodes=dict(solid_2=dict(initial_C=0,capacity_J_K=.001,loss_W_K=0,bridge_heat=True)))
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    rows = out["mechanism"]["history"]
+    assert rows[1]["electrical"]["previous_terminal_V"]<0
+    assert rows[1]["electrical"]["current_A"]<0
+    assert rows[-1]["electrical"]["previous_bus_W"]<0
+    raw = out["mechanism"]["joule_history"]
+    energy = np.trapezoid(raw["bridge_W"],raw["time_s"])
+    assert energy>0
+    assert out["heat"]["history"][-1]["solid_2"]*.001 == pytest.approx(energy,rel=1e-4)
