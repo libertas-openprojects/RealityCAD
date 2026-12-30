@@ -162,8 +162,9 @@ motion. Negative power means motion is supplying electrical energy.
 The [tests](../tests/test_scenario.py) cover generation, shutdown, an offset
 hinge and half-step comparison. Force and voltage are held over each step.
 The model assumes a single world-mounted slide or hinge, fixed magnet
-polarization and no magnetizable core. It does not predict distributed eddy currents,
-hysteresis or switching transients with the default driver. For gate transitions, use the [MOSFET bridge](control-and-faults.md#inspect-a-mosfet-bridge). The time-step comparison cannot establish
+polarization and no magnetizable core. For circular eddy currents, add a
+[conductive sleeve](#eddy-current-sleeve). The default drive omits
+hysteresis and switching transients. For gate transitions, use the [MOSFET bridge](control-and-faults.md#inspect-a-mosfet-bridge). The time-step comparison cannot establish
 physical accuracy.
 
 ### Nonlinear core drive
@@ -239,6 +240,58 @@ Use this model for a known closed conducting path. It cannot resolve current
 distribution in a metal plate, skin effects or changes in ring resistance
 with temperature. The selected thermal node represents the heat destination.
 Its shape does not define the ring geometry.
+
+### Eddy-current sleeve
+
+Open [slide.step](examples/slide.step) and load [eddy-sleeve.json](examples/eddy-sleeve.json).
+Run the study and open **Sleeve**. Each box represents a circular path through
+a cross-section of the metal. Read from the bore outward across a row and
+from the bottom up along the sleeve. The headers give cell centers relative
+to the sleeve center. Cells are numbered from the bottom left across each row.
+
+- **Current density** shows the signed value at the selected motion sample.
+  The scale stays fixed while you scrub. Compare with coil excitation in
+  **Timeline** and the combined field in **Fields**.
+- **Peak |density|** includes the circuit solver's internal samples during
+  the preceding interval. **Peak magnitude** jumps to the end of the
+  interval containing the largest reading. A limit finding gives the
+  individual circuit sample time.
+- **Mean loss** shows the average heating power per cell over the preceding
+  interval. Check **Sleeve loss** in **Timeline** for the total. The example
+  sends that power to one thermal node via `ring_heat`. The table does
+  not predict local temperatures.
+
+For a new study, select the moving magnet and insert **Eddy-current sleeve**.
+Assign density and replace the synthetic inputs. Under `magnetic.eddy_sleeve`,
+set the center, inner and outer radii, height, resistivity and source. Coils
+must share the sleeve's Z axis, face +Z and stay outside the metal. Enter
+the winding self-inductance in `mechanism.inductive.inductance_H`. Optionally
+set `max_density_A_m2` to flag each cell exceeding your specified limit.
+
+The [sleeve model](../src/sim/eddy.py) averages the [coaxial loop inductance
+kernel](https://dlmf.nist.gov/19.34) over each cell cross-section in SI units.
+The matrix starts with the winding, followed by the cells in table numbering
+order. ngspice solves these mutually coupled paths together. The magnet's
+motion induces voltage in each path. The current in each path contributes
+to the force, probe field and stored energy.
+
+Check resolution before interpreting a peak.
+
+1. Increase `radial_cells` and `axial_cells`. Compare total heat, peak
+   density and winding current. A coarse grid can hide surface concentrations.
+2. Reduce `max_step_s` for electrical transients. Use `mechanism.refine`
+   for a separate comparison at half the motion step.
+3. Increase `quadrature_order` for the inductance integrals. RealityCAD
+   compares the requested order with twice that order, uses the finer
+   matrix and rejects a difference above `tolerance_H` in any entry.
+   Agreement alone cannot establish physical accuracy.
+
+This model assumes a stationary, nonmagnetic, continuous sleeve with fixed
+resistivity. Current is uniform within each cell and flows around the axis.
+Force and probe readings use center filaments. Slots, noncircular paths,
+magnet clearance and sleeve fit to the STEP model are unchecked. See the
+[regression tests](../tests/test_scenario.py) for the independent flux,
+circuit, subdivision and heating checks.
 
 ### Magnet and core
 

@@ -151,6 +151,7 @@ class ScenarioEditor(QDialog):
                 "Magnet and core",
                 "Air-core drive",
                 "Shorted ring",
+                "Eddy-current sleeve",
                 "MOSFET bridge",
                 "Hysteretic core",
                 "Nonlinear core drive",
@@ -687,6 +688,7 @@ class ScenarioEditor(QDialog):
             "Nonlinear core drive",
             "MOSFET bridge",
             "Shorted ring",
+            "Eddy-current sleeve",
             "Air-core drive",
             "PWM motor",
             "Assembly interfaces",
@@ -721,11 +723,15 @@ class ScenarioEditor(QDialog):
                 spatial = kind in (
                     "Air-core drive",
                     "Shorted ring",
+                    "Eddy-current sleeve",
                     "MOSFET bridge",
                     "Nonlinear core drive",
                 )
                 if encoder or spatial or kind == "Bearing tolerance sweep":
-                    if kind in ("Shorted ring", "MOSFET bridge") and "heat" in doc:
+                    if (
+                        kind in ("Shorted ring", "Eddy-current sleeve", "MOSFET bridge")
+                        and "heat" in doc
+                    ):
                         raise ValueError("This preset needs an empty heat study.")
                     if doc.keys() & {"clock", "campaign"}:
                         raise ValueError(
@@ -735,6 +741,7 @@ class ScenarioEditor(QDialog):
                         "Nonlinear core drive": "core-drive.json",
                         "MOSFET bridge": "bridge.json",
                         "Shorted ring": "shorted-ring.json",
+                        "Eddy-current sleeve": "eddy-sleeve.json",
                         "Air-core drive": "field-drive.json",
                         "PWM motor": "pwm.json",
                         "Encoder fault scan": "encoder.json",
@@ -784,7 +791,9 @@ class ScenarioEditor(QDialog):
                         return
                     if spatial:
                         self.error.setText(
-                            "Assign density. Check the ring path, coupling, heat node and winding."
+                            "Assign density. Check sleeve dimensions, resistivity, winding axis, grid and heat node."
+                            if kind == "Eddy-current sleeve"
+                            else "Assign density. Check the ring path, coupling, heat node and winding."
                             if kind == "Shorted ring"
                             else "Assign density. Check coil location, magnet polarization, joint axis and supply."
                         )
@@ -1658,6 +1667,14 @@ class ScenarioResults(QDialog):
 
             traces = Timeline(record["scenario"])
             self.tabs.addTab(traces, "Timeline")
+            if studies.get("magnetic", {}).get("eddy_sleeve") and studies.get(
+                "mechanism", {}
+            ).get("history"):
+                from .sleeve import SleeveView
+
+                self.tabs.addTab(
+                    SleeveView(record["scenario"], traces.slider), "Sleeve"
+                )
             if datasets and samples:
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)

@@ -160,6 +160,13 @@ ring near the winding. Compare **Ring current** with **Coil 1** in **Timeline**.
 The [ring example](docs/high-priority-studies.md#shorted-ring) routes the
 resulting heat to the second part.
 
+Load [eddy-sleeve.json](docs/examples/eddy-sleeve.json) to see how current
+spreads through a conductive sleeve. Open **Sleeve** and drag the slider.
+Blue and orange show opposite current directions. Choose **Mean loss** and
+click **Peak magnitude** to find the cell and interval with the most heating.
+The [sleeve guide](docs/high-priority-studies.md#eddy-current-sleeve)
+explains how to check the grid resolution.
+
 Load [bridge.json](docs/examples/bridge.json) to inspect a PWM drive.
 In **Switching**, choose the final interval and **Bus current (A)**.
 **Peak magnitude** jumps to the largest absolute reading. Compare it with

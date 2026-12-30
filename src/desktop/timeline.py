@@ -96,6 +96,10 @@ def channels(scenario):
                                 "previous_driver_loss_W": "Mean bridge loss (W)",
                                 "energy_residual_J": "Electrical energy residual (J)",
                             }.get(key, title)
+                        if "eddy_current_A" in sample["electrical"] and key.startswith(
+                            "ring_"
+                        ):
+                            title = title.replace("Ring ", "Sleeve ")
                         values[title] = value
             elif name == "fmi":
                 for key, unit in study["port_units"].items():

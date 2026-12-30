@@ -877,6 +877,9 @@ def test_contact_and_exchange_presets(monkeypatch):
     bridge = preset("MOSFET bridge")
     assert bridge["heat"]["nodes"]["base"]["bridge_heat"]
     assert bridge["magnetic"]["target"]["part"] == "axis"
+    sleeve = preset("Eddy-current sleeve")
+    assert sleeve["heat"]["nodes"]["base"]["ring_heat"]
+    assert "eddy_sleeve" in sleeve["magnetic"]
     ring = preset("Shorted ring")
     assert ring["heat"]["nodes"]["base"]["ring_heat"]
     assert ring["magnetic"]["target"]["part"] == "axis"
@@ -946,6 +949,7 @@ def test_contact_and_exchange_presets(monkeypatch):
         "magnet-slide",
         "field-drive",
         "shorted-ring",
+        "eddy-sleeve",
         "bridge",
         "core-drive",
     ],
@@ -962,7 +966,14 @@ def test_high_priority_fields(tmp_path, name):
     if name == "magnet-slide":
         pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
-    elif name in ("coil", "field-drive", "shorted-ring", "bridge", "core-drive"):
+    elif name in (
+        "coil",
+        "field-drive",
+        "shorted-ring",
+        "eddy-sleeve",
+        "bridge",
+        "core-drive",
+    ):
         if name == "core-drive":
             pytest.importorskip("magpylib_material_response")
         pytest.importorskip("mujoco")
@@ -1011,6 +1022,20 @@ def test_high_priority_fields(tmp_path, name):
         assert abs(values[wave.slider.value()]) == max(map(abs, values))
         assert traces.rows[-1][1]["Mean bus power (W)"] < 0
         assert len(wave.rows) < len(wave.all_rows)
+    elif name == "eddy-sleeve":
+        from src.desktop.sleeve import SleeveView
+
+        view = dialog.findChild(SleeveView)
+        assert view.table.rowCount() == view.table.columnCount() == 3
+        traces.slider.setValue(1)
+        assert view.slider.value() == 1
+        assert traces.rows[1][1]["Sleeve loss, previous interval (W)"] > 0
+        assert view.table.item(2, 0).text().startswith("1 · -")
+        view.signal.setCurrentIndex(2)
+        view.peak.click()
+        assert traces.slider.value() == view.index
+        assert view.maximum > 0
+        assert len(r["scenario"]["refinement"]["samples"][-1]["eddy_current_A"]) == 9
     elif name == "shorted-ring":
         assert traces.rows[1][1]["Ring current (A)"] < 0
         assert traces.rows[1][1]["Ring loss, previous interval (W)"] > 0
