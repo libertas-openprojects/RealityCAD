@@ -800,6 +800,7 @@ class ScenarioResults(QDialog):
         layout.addWidget(QLabel("Exploratory results   ·   "+record["gate"]["verdict"], objectName="heading"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
+        studies = record["scenario"]["studies"]
         datasets = dict(fields(record))
         if datasets:
             tab = QWidget()
@@ -820,7 +821,6 @@ class ScenarioResults(QDialog):
             stamp = QLabel()
             timeline.addWidget(slider)
             timeline.addWidget(stamp)
-            studies = record["scenario"]["studies"]
             samples = record["scenario"].get("timeline", [])
             slider.setRange(0, max(0, len(samples)-1))
             slider.setValue(slider.maximum())
