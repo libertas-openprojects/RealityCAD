@@ -76,7 +76,7 @@ class ScenarioEditor(QDialog):
                                  "Gas exposure", "Beam clearance", "Joint wear",
                                  "Aperture diffraction", "Flexible rotor", "Turbulent channel",
                                  "Sealed argon", "Open argon", "Argon reservoirs", "Saturable core", "Sectioned core", "Spatial core", "Calibration sweep",
-                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor"])
+                                 "Surface crack", "Edge crack", "Plate separation", "Breakable link", "Breakable bond", "Flexible impact", "PWM motor", "As-built fit"])
         button(left, "Insert study", self.insert)
         left.addStretch()
         right = QVBoxLayout()
@@ -166,6 +166,11 @@ class ScenarioEditor(QDialog):
         if kind == "Aperture diffraction":
             return self.add("diffraction", dict(source="synthetic", wavelength_nm=500, diameter_mm=.2,
                 distance_mm=50, window_mm=2, samples=128, detector_radius_mm=.1))
+        if kind == "As-built fit":
+            if not other:
+                return self.error.setText("Select two parts for the clearance check.")
+            return self.add("fit",dict(source="synthetic",adjustments={part:dict(offset_mm=[.5,0,0])},
+                        clearances=[dict(parts=[part,other],minimum_mm=.6)]))
         if kind == "Flexible impact":
             spec = dict(part=part, cells=[2,2,2], fixed="X-", gravity_m_s2=[0,0,0], source="synthetic",
                         steps=250, dt_s=1e-6)
@@ -551,6 +556,9 @@ def highlights(record):
         yield f"Argon · {studies['rarefied']['initial_parcels']} initial parcels"
     if "captured_fraction" in studies.get("diffraction", {}):
         yield f"Detector capture · {studies['diffraction']['captured_fraction']:.3%}"
+    if "fit" in studies:
+        for pair in studies["fit"]["pairs"]:
+            yield f"{' ↔ '.join(pair['parts'])} · gap {pair['gap_mm']:.6g} mm · overlap {pair['overlap_mm3']:.6g} mm³"
     if "modes" in studies:
         modes = studies["modes"]
         yield f"Operating modes · {len(modes['visited'])} observed · {modes['unobserved_combinations']} unseen"

@@ -125,3 +125,13 @@ Each row describes what you can test today and where the result stops applying. 
 | S12 · Inspection | [Desktop timeline](../src/desktop/timeline.py), motion replay, field scrubbing and campaign summaries | Live streaming across all solvers while a run is in progress |
 
 Implementation references are the [pinned solver packages](../requirements-physics.txt), [native runtime inventory](../scripts/physics-amd64.sha256), [CalculiX toolchain](../src/sim/calculix/toolchain.json), [transport binding](../requirements-transport.txt) and [scenario regression cases](../tests/test_scenario.py).
+
+## Check as-built dimensions
+
+Insert **As-built fit**, confirm the two part IDs and enter the required gap in millimetres. Under `fit.adjustments`, give each affected part its own deviations. RealityCAD checks the adjusted copies against every other part. Positive common volume fails even without a minimum gap. Faces can touch when the minimum is zero.
+
+- `faces_mm` moves individual faces on rectangular blocks. For example, `{"X+":1}` moves the high X face one millimetre in positive X. Positive values always move in the positive axis direction.
+- `thermal` takes `reference_C` and a heat network `step`. The part expands freely around `datum_mm` using its material’s `expansion_per_K` and the same part’s temperature.
+- `rotation_deg` gives successive world X, Y and Z rotations around the datum, which defaults to the model origin. `offset_mm` translates the result last.
+
+Use a campaign to compare combinations of deviations. **Summary** reports the adjusted clearances. The viewport and other studies retain nominal geometry. The [regression examples](../tests/test_scenario.py) use synthetic dimensions and temperatures.

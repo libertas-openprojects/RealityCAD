@@ -33,5 +33,6 @@
   "bond break": ["The joint no longer holds the parts together", "Review the reaction force, release event and redistributed loads."],
   "link break": ["The link has stopped carrying tension", "Compare the trial load with the measured breaking force and inspect motion after release."],
   "signal trip": ["The controller has latched a shutdown", "Check the triggering signal and verify travel after power loss."],
+  "as-built fit": ["The adjusted parts may interfere or lack clearance", "Review the datum, dimensional deviations and temperature case. Recheck the tightest pair."],
   "default": ["The requested check did not establish acceptance", "Resolve the reported dependency and rerun the affected checks before review."]
 }

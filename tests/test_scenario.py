@@ -1812,3 +1812,28 @@ def test_mode_coverage_across_faults(study):
     assert coverage["complete"] and coverage["unobserved_combinations"]==0
     assert [row["cases"] for row in coverage["visited"] if all(row["state"].values())]==[[2]]
     assert any(f.get("state")=="unpowered travel" for f in r["findings"])
+
+
+def test_as_built_geometry(study):
+    spec = dict(source="synthetic",adjustments={"solid_1":dict(faces_mm={"X+":1},offset_mm=[.5,0,0])},
+                clearances=[dict(parts=["solid_1","solid_2"],minimum_mm=.6)])
+    r = study(fit=spec)
+    assert r["gate"]["verdict"]=="FAIL",r["gate"]["failures"]
+    assert r["scenario"]["studies"]["fit"]["minimum_gap_mm"]==pytest.approx(.5)
+    spec["adjustments"]["solid_2"]=dict(datum_mm=[4,0,0],rotation_deg=[0,0,45],offset_mm=[-.2,0,0])
+    r = study(fit=spec)
+    assert r["scenario"]["studies"]["fit"]["largest_overlap_mm3"]>0
+    assert any(f["check"]=="as-built fit" for f in r["findings"])
+    spec["adjustments"]["solid_1"]["faces_mm"]["X+"]=-2
+    assert study(fit=spec)["gate"]["verdict"]=="ERROR"
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_thermal_fit(study):
+    spec = dict(source="synthetic",adjustments={"solid_1":dict(datum_mm=[-1,0,0],
+                thermal=dict(reference_C=20,step=2))})
+    r = study(fit=spec,materials={"solid_1":dict(MATERIAL,expansion_per_K=.01)},
+        heat=dict(dt_s=.1,steps=2,ambient_C=20,source="synthetic",links=[],
+            nodes={"solid_1":dict(initial_C=20,capacity_J_K=1,loss_W_K=0,watts=50)}))
+    assert "fit" in r["scenario"]["studies"],r["gate"]["failures"]
+    assert r["scenario"]["studies"]["fit"]["minimum_gap_mm"]==pytest.approx(1.8,rel=.001)

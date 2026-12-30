@@ -12,6 +12,7 @@ from src.sim.circuit import circuit
 from src.sim.optics import beam, diffraction
 from src.sim.rarefied import rarefied
 from src.sim.flex import flex
+from src.sim.fit import fit
 from src.sim.rotor import rotor
 from src.sim.fields import magnetic, transmission
 from src.sim.evidence import fracture, recipe, fatigue, wear
@@ -138,7 +139,7 @@ ADAPTERS = {"fmi": routed_fmi, "interfaces": inventory, "materials": properties,
             "flex": flex, "rarefied": rarefied, "rotor": rotor, "beam": beam, "diffraction": diffraction, "transmission": transmission, "flow": cavity, "fracture": fracture, "recipe": recipe, "transport": transport,
             "heat": lambda job, spec: network(job, spec, True),
             "vacuum": lambda job, spec: network(job, spec, False),
-            "part": structural_loads, "fatigue": fatigue, "wear": wear, "modes": modes, "dependencies": triggered, "campaign": campaign}
+            "fit": fit, "part": structural_loads, "fatigue": fatigue, "wear": wear, "modes": modes, "dependencies": triggered, "campaign": campaign}
 
 
 def execute(job):
