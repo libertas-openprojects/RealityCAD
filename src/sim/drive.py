@@ -95,7 +95,14 @@ class InductiveDrive:
             lines,
             signals,
             initial=True,
-            max_step=self.bridge.max_step if self.bridge else None,
+            max_step=min(
+                (
+                    part.max_step
+                    for part in (self.bridge, self.ring)
+                    if part and part.max_step
+                ),
+                default=None,
+            ),
         )
         t = np.r_[0.0, result["raw_time_s"]]
         current = np.r_[self.current, result["raw"]["current_A"]]
@@ -104,18 +111,12 @@ class InductiveDrive:
         if self.bridge:
             winding_J = 0.5 * self.inductance * (current[-1] ** 2 - self.current**2)
             winding_J += np.trapezoid(current * (self.ohms * current + self.emf), t)
-            if self.ring:
-                ring = self.ring
-                secondary = np.r_[ring.current, result["raw"]["ring_A"]]
-                winding_J -= ring.energy_change(self.inductance, self.current)
-                winding_J += np.trapezoid(
-                    secondary * (ring.resistance * secondary + ring.emf), t
-                )
         if self.ring:
-            self.ring.advance(t, result["raw"]["ring_A"])
+            initial = self.ring.energy(self.current)
+            work, ring_power = self.ring.advance(step, t, result["raw"])
+            if self.bridge:
+                winding_J += work + self.ring.energy(current[-1]) - initial
         if self.bridge:
-            if self.ring:
-                winding_J += self.ring.energy_change(self.inductance, current[-1])
             self.driver_loss, loss = self.bridge.observe(step, result, float(winding_J))
         if self.joule is not None:
             # The initial sample already belongs to the previous interval.
@@ -128,9 +129,7 @@ class InductiveDrive:
                 self.joule["bridge_W"].extend(loss)
             self.joule["winding_W"].extend((current[1:] ** 2 * self.ohms).tolist())
             if self.ring:
-                self.joule["ring_W"].extend(
-                    self.ring.resistance * i * i for i in result["raw"]["ring_A"]
-                )
+                self.joule["ring_W"].extend(ring_power)
         self.current = float(current[-1])
         self.peak = float(np.abs(current).max())
         mean_square = number(float(np.trapezoid(current**2, t) / self.dt))
@@ -160,7 +159,7 @@ class InductiveDrive:
         self.ohms = spec["resistors"][0][2]
         stored = 0.5 * self.inductance * self.current**2
         if self.ring:
-            stored += self.ring.energy_change(self.inductance, self.current)
+            stored += self.ring.energy(self.current)
         return dict(
             powered=enabled,
             applied_V=self.applied,

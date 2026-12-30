@@ -4037,3 +4037,165 @@ def test_inductive_turn_off(study):
         np.trapezoid(i * (spec["voltage_V"] - spec["resistors"][0][2] * i), t) - stored,
         rel=0.001,
     )
+
+
+def sleeve_inputs():
+    spec = spatial_inputs()
+    spec["mechanism"].update(
+        inductive=dict(inductance_H=0.001, source="synthetic"), power_loss_step=3
+    )
+    spec["magnetic"]["eddy_sleeve"] = dict(
+        center_mm=[0, 0, -2],
+        inner_radius_mm=2.5,
+        outer_radius_mm=3.5,
+        height_mm=1,
+        resistivity_ohm_m=1e-8,
+        radial_cells=2,
+        axial_cells=2,
+        quadrature_order=6,
+        tolerance_H=1e-10,
+        max_step_s=2e-7,
+        source="Synthetic sleeve",
+    )
+    return spec
+
+
+def test_coaxial_flux_integral():
+    import numpy as np
+    from scipy.integrate import quad
+
+    mag = pytest.importorskip("magpylib")
+    from src.sim.eddy import coaxial
+
+    loop = mag.current.Circle(diameter=0.010, current=1.0)
+    for height in (0.001, 0.02):
+        flux = quad(
+            lambda r: 2 * np.pi * r * loop.getB([r, 0, height])[2],
+            0,
+            0.004,
+            epsabs=0,
+            epsrel=1e-10,
+        )[0]
+        assert coaxial(np.array([0.005]), np.array([0.004]), np.array([height]))[
+            0
+        ] == pytest.approx(flux, rel=1e-8, abs=0)
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_eddy_sleeve(study):
+    import numpy as np
+    from scipy.linalg import expm
+
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = sleeve_inputs()
+    spec["heat"] = dict(
+        dt_s=0.0001,
+        steps=6,
+        ambient_C=0,
+        links=[],
+        source="insulated",
+        nodes=dict(
+            solid_2=dict(initial_C=0, capacity_J_K=0.001, loss_W_K=0, ring_heat=True)
+        ),
+    )
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "REVIEW_REQUIRED", r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    grid = out["magnetic"]["eddy_sleeve"]
+    matrix = np.array(grid["inductance_H"])
+    resistance = np.diag([4, *grid["resistance_ohm"]])
+    rows = out["mechanism"]["history"]
+    # Independent constant-voltage RL solution before the magnet starts moving.
+    final = np.array([1.0, 0, 0, 0, 0])
+    expected = final - expm(-np.linalg.solve(matrix, resistance) * 0.0001) @ final
+    first = rows[1]["electrical"]
+    assert np.array([first["current_A"], *first["eddy_current_A"]]) == pytest.approx(
+        expected, rel=1e-4
+    )
+    assert len(set(first["eddy_current_A"])) == 4
+    for row in rows:
+        e = row["electrical"]
+        currents = np.array([e["current_A"], *e["eddy_current_A"]])
+        assert e["stored_J"] == pytest.approx(0.5 * currents @ matrix @ currents)
+        assert e["converted_W"] == pytest.approx(row["velocity"][0] * e["effort"])
+        assert e["effort"] == pytest.approx(row["magnetic_N_Nm"][2])
+        assert e["ring_previous_loss_W"] == pytest.approx(
+            sum(e["eddy_previous_loss_W"])
+        )
+    assert rows[-1]["electrical"]["ring_previous_loss_W"] > 0
+    trace = out["mechanism"]["joule_history"]
+    heat = np.trapezoid(trace["ring_W"], trace["time_s"])
+    assert heat > 0
+    assert out["heat"]["history"][-1]["solid_2"] * 0.001 == pytest.approx(
+        heat, rel=1e-4
+    )
+
+
+@pytest.mark.parametrize(
+    "change,message",
+    [
+        (dict(tolerance_H=1e-25), "quadrature spread"),
+        (dict(center_mm=[1, 0, 0]), "coaxial"),
+        (
+            dict(inner_radius_mm=4, outer_radius_mm=6, center_mm=[0, 0, -4]),
+            "intersects",
+        ),
+        (dict(radial_cells=0), "grid sizes"),
+    ],
+)
+def test_eddy_sleeve_invalid(study, change, message):
+    pytest.importorskip("magpylib")
+    spec = sleeve_inputs()
+    spec["magnetic"]["eddy_sleeve"].update(change)
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "ERROR"
+    assert message in str(r["gate"]["failures"])
+
+
+def test_sleeve_subdivision_conserves_uniform_linkage():
+    import numpy as np
+    from src.sim.eddy import inductances
+
+    def grid(n):
+        width = 0.001 / n
+        cells = [
+            (0.0025 + (i + 0.5) * width, (j + 0.5) * width)
+            for i in range(n)
+            for j in range(n)
+        ]
+        matrix = inductances(cells, width, width, [(0.005, -0.001, 100)], 0.001, 12)
+        return matrix[1:, 0].mean(), matrix[1:, 1:].mean()
+
+    assert np.array(grid(1)) == pytest.approx(grid(2), rel=2e-5, abs=0)
+
+
+@pytest.mark.skipif(
+    not Path(".venv/physics/usr/bin/ngspice").exists(), reason="Optional ngspice"
+)
+def test_sleeve_bridge_and_limit(study):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("magpylib")
+    spec = sleeve_inputs()
+    spec["mechanism"]["inductive"] = bridge_inputs()["mechanism"]["inductive"]
+    spec["magnetic"]["eddy_sleeve"]["max_density_A_m2"] = 1
+    spec["magnetic"]["eddy_sleeve"]["max_step_s"] = 5e-8
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "FAIL", r["gate"]["failures"]
+    assert {f["cell"] for f in r["findings"] if f["check"] == "sleeve density"} == {
+        1,
+        2,
+        3,
+        4,
+    }
+    assert not any(f["check"] == "bridge energy" for f in r["findings"])
+    rows = r["scenario"]["studies"]["mechanism"]["history"]
+    assert len(rows) == 7
+    assert max(rows[1]["electrical"]["eddy_peak_density_A_m2"]) > 1
+    spec["mechanism"]["inductive"]["inductance_H"] = 1e-14
+    r = study(**spec)
+    assert r["gate"]["verdict"] == "ERROR" and "Non-passive" in str(
+        r["gate"]["failures"]
+    )

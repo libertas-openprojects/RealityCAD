@@ -359,6 +359,11 @@ def refine(job, base):
                 power_agrees=a["powered"] == b["powered"],
             )
         )
+        if "eddy_current_A" in a:
+            comparisons[-1]["eddy_current_A"] = [
+                sorted(pair)
+                for pair in zip(a["eddy_current_A"], b["eddy_current_A"], strict=True)
+            ]
         if "field_gain_SI" in a:
             for name in ("field_gain_SI", "induced_V", "effort"):
                 comparisons[-1][name] = sorted([a[name], b[name]])
