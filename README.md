@@ -1,5 +1,7 @@
 # RealityCAD
 
+> Simulate everything... Or that was the idea anyway. Unfortunately, laws of physics had to ruin all the fun. So you can only simulate almost everything.
+
 RealityCAD is a Linux desktop app for inspecting mechanical assemblies and
 checking how their parts move together. Open a STEP file, choose a part, and
 give it a path. If it runs into another part, playback pauses so you can
