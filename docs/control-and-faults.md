@@ -109,3 +109,11 @@ Open [slide.step](examples/slide.step) and load [components.json](examples/compo
 Under `interfaces.components`, give each part a source and named ports. Each connection needs one `out` and one `in` port in the same domain. Leave those connections out of `physical`. RealityCAD derives the physical connections from matching port names and checks them against the separate `agent` and `simulation` declarations.
 
 Set `mechanism.from_components` to true. A single motor’s `feed`, `kind`, `axis`, and `per_amp` specify the electrical supply, slide or hinge, world axis and effort per ampere. Hinges need a pivot. Use `rigid: true` on both ends of a mechanical connection for a mounted child that follows its parent. The output side is the parent. Assign material density to every moving part. Geometry alone cannot establish electrical continuity or rigid attachment.
+
+## Use trusted local FMUs
+
+**An FMU runs native code with your account’s permissions.** Only install archives you independently trust. The library separates installation from scenario selection. The digest identifies a file and cannot establish its safety.
+
+With the [FMI dependencies](technical-reference.md#m5-thermal-and-structural-co-simulation) installed, calculate the SHA-256 digest of each approved archive and place a copy at `.venv/trusted-fmus/<digest>.fmu`. In the `fmi` study, add `models` mapping each model alias to its lowercase `sha256` and a `source` label. Use the same aliases in the port routes and output tolerances. Omit `models` to build the bundled examples.
+
+The [library adapter](../src/sim/fmi/library.py) accepts repeatable FMI 2.0 co-simulation units with Linux x86-64 binaries and unit-bearing real ports. Each iteration starts fresh. This path does not support Model Exchange, discrete events or motion feedback into the FMU. The [regression test](../tests/test_scenario.py) imports the bundled models as local archives and checks that altered files are rejected.

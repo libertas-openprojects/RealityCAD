@@ -1929,3 +1929,23 @@ def test_dry_friction_heat(study):
     assert (out["heat"]["history"][-1]["solid_1"]-20)*1e-6 == pytest.approx(energy,rel=.01)
     del spec["mechanism"]["joints"][0]["frictionloss"]
     assert study(**spec)["gate"]["verdict"]=="ERROR"
+
+
+def test_trusted_fmu_exchange(study, tmp_path, monkeypatch):
+    from src.sim.fmi import library
+    monkeypatch.setattr(library,"STORE",tmp_path)
+    fmi = dict(max_iterations=12,tolerances={"Heat.rise":1e-10,"Spring.force":1e-10},
+        signals=dict(source="synthetic",blocks={},routes={"Heat.force":"Spring.force","Spring.rise":"Heat.rise"}))
+    clock = dict(dt_s=.0001,steps=4)
+    baseline = study(fmi=fmi,clock=clock)
+    fmi["models"]={}
+    for name in ("Heat","Spring"):
+        raw = (tmp_path/baseline["run_id"]/"routed-fmi"/(name+".fmu")).read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        fmi["models"][name] = dict(sha256=digest,source="local regression build")
+        (tmp_path/(digest+".fmu")).write_bytes(raw)
+    r = study(fmi=fmi,clock=clock)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    assert r["scenario"]["studies"]["fmi"]["history"]==baseline["scenario"]["studies"]["fmi"]["history"]
+    (tmp_path/(digest+".fmu")).write_bytes(b"modified")
+    assert study(fmi=fmi,clock=clock)["gate"]["verdict"]=="ERROR"

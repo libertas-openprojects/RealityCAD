@@ -19,17 +19,23 @@ def ports(models, causality):
 
 
 def exchange(job, spec):
-    check_keys(spec, "steps dt_s signals tolerances max_iterations")
+    check_keys(spec, "steps dt_s signals tolerances max_iterations","models")
     dt, steps = grid(spec)
     limit = spec["max_iterations"]
     if type(limit) is not int or limit < 1:
         raise ValueError("Positive integer iteration limit required")
     work = (Path(job.output)/job.record["run_id"]/"routed-fmi").resolve()
     work.mkdir(parents=True)
-    job.gate["limits"].append("Synthetic bundled FMUs. Reinitialize each pass and hold routed interval-end "
+    job.gate["limits"].append("Reinitialize each pass and hold routed interval-end "
         "inputs constant during each step. Fixed-point residuals exclude physical and time discretization error.")
     job.checkpoint()
-    models = build(job, work, read_input(job.record, HERE/"policy.json"))
+    policy = read_input(job.record,HERE/"policy.json")
+    if "models" in spec:
+        from .library import approved_models
+        models = approved_models(job,spec["models"],work,policy)
+    else:
+        job.gate["limits"].append("Synthetic bundled FMUs.")
+        models = build(job,work,policy)
     sources = ports(models, "output")
     sinks = ports(models, "input")
     if set(spec["tolerances"]) != sources.keys() or set(spec["signals"]["routes"]) != sinks.keys():
