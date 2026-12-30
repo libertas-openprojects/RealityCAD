@@ -874,6 +874,18 @@ def test_contact_and_exchange_presets(monkeypatch):
     core_drive = preset("Nonlinear core drive")
     assert core_drive["magnetic"]["core"]["part"] == "base"
     assert core_drive["magnetic"]["target"]["part"] == "axis"
+    assert preset("3D electromagnetic")["electromagnetic"]["part"] == "axis"
+    assert "hysteresis" in preset("Spatial hysteresis")["electromagnetic"]
+    assert (
+        preset("Spatial die bridge")["mechanism"]["inductive"]["bridge"]["junctions"][
+            "die"
+        ]["part"]
+        == "base"
+    )
+    assert (
+        "nonlinear"
+        in preset("Nonlinear switching bridge")["mechanism"]["inductive"]["bridge"]
+    )
     shared = preset("Shared heat sink")
     assert "shared_sink" in shared["mechanism"]["inductive"]["bridge"]["junctions"]
     assert shared["magnetic"]["target"]["part"] == "axis"
@@ -1288,4 +1300,64 @@ def test_device_pulse_inspector(tmp_path, name):
     trace.peak.click()
     assert out["raw"]["drain_V"][trace.slider.value()] == out["device"]["peak_vds_V"]
     assert ("Freewheel current (A)" in trace.keys) == (name == "double-pulse")
+    dialog.close()
+
+
+@pytest.mark.parametrize(
+    "name", ["maxwell", "cell-loops", "die-bridge", "nonlinear-bridge"]
+)
+def test_volume_and_switching_examples(tmp_path, name):
+    import json
+    from importlib.util import find_spec
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.scenario import ScenarioResults, fields, FieldView
+    from src.desktop.timeline import Switching, Timeline
+    from src.desktop.hysteresis import CellLoops
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+
+    if name != "nonlinear-bridge" and not find_spec("ngsolve"):
+        pytest.skip("Optional NGSolve")
+    if name != "maxwell" and not Path(".venv/physics/usr/bin/ngspice").exists():
+        pytest.skip("Optional ngspice")
+    if "bridge" in name:
+        pytest.importorskip("mujoco")
+        pytest.importorskip("magpylib")
+    app = QApplication.instance() or QApplication([])
+    path, gate = run(
+        "docs/examples/slide.step",
+        tmp_path,
+        contract="generic",
+        scenario=f"docs/examples/{name}.json",
+    )
+    report = json.loads(path.read_text())
+    validate(report)
+    assert gate["verdict"] == "REVIEW_REQUIRED", str(gate["failures"])[:500]
+    dialog = ScenarioResults(None, report)
+    dialog.show()
+    app.processEvents()
+    datasets = dict(fields(report))
+    if name == "nonlinear-bridge":
+        panel = dialog.findChild(Switching)
+        for label in ["AH recovery diode (A)", "AH reverse branch (W)"]:
+            panel.signal.setCurrentText(label)
+            assert panel.plot.key == label
+    elif name == "die-bridge":
+        assert max(datasets["Die AH temperature · °C"][1]) > 20
+        traces = dialog.findChild(Timeline)
+        traces.slider.setValue(0)
+        plot = dialog.findChild(FieldView)
+        initial = plot.field[1].copy()
+        traces.slider.setValue(traces.slider.maximum())
+        assert np.any(plot.field[1] != initial)
+    else:
+        assert max(datasets["Conductor temperature · °C"][1]) > 20
+        assert max(datasets["Eddy heating · W/m³"][1]) > 0
+        if name == "cell-loops":
+            panel = dialog.findChild(CellLoops)
+            assert panel.core.count() > 1
+            panel.core.setCurrentIndex(1)
+            panel.slider.setValue(1)
+            assert panel.plot.index == 1
     dialog.close()

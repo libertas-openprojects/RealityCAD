@@ -155,6 +155,10 @@ class ScenarioEditor(QDialog):
                 "MOSFET bridge",
                 "Electrothermal bridge",
                 "Shared heat sink",
+                "Spatial die bridge",
+                "Nonlinear switching bridge",
+                "3D electromagnetic",
+                "Spatial hysteresis",
                 "Hysteretic core",
                 "Nonlinear core drive",
                 "Double pulse",
@@ -275,6 +279,18 @@ class ScenarioEditor(QDialog):
             simulation={"feed": edge},
         )
         kind = self.kind.currentText()
+        if kind in ("3D electromagnetic", "Spatial hysteresis"):
+            filename = (
+                "maxwell.json" if kind == "3D electromagnetic" else "cell-loops.json"
+            )
+            path = Path(__file__).resolve().parents[2] / "docs/examples" / filename
+            try:
+                study = json.loads(path.read_text())["electromagnetic"]
+                study["part"] = part
+                self.add("electromagnetic", study)
+            except (OSError, ValueError, KeyError) as exc:
+                self.error.setText(str(exc))
+            return
         if kind == "Aperture diffraction":
             return self.add(
                 "diffraction",
@@ -691,6 +707,8 @@ class ScenarioEditor(QDialog):
             "MOSFET bridge",
             "Electrothermal bridge",
             "Shared heat sink",
+            "Spatial die bridge",
+            "Nonlinear switching bridge",
             "Shorted ring",
             "Eddy-current sleeve",
             "Air-core drive",
@@ -731,6 +749,8 @@ class ScenarioEditor(QDialog):
                     "MOSFET bridge",
                     "Electrothermal bridge",
                     "Shared heat sink",
+                    "Spatial die bridge",
+                    "Nonlinear switching bridge",
                     "Nonlinear core drive",
                 )
                 if encoder or spatial or kind == "Bearing tolerance sweep":
@@ -754,6 +774,8 @@ class ScenarioEditor(QDialog):
                         "MOSFET bridge": "bridge.json",
                         "Electrothermal bridge": "electrothermal-bridge.json",
                         "Shared heat sink": "shared-sink.json",
+                        "Spatial die bridge": "die-bridge.json",
+                        "Nonlinear switching bridge": "nonlinear-bridge.json",
                         "Shorted ring": "shorted-ring.json",
                         "Eddy-current sleeve": "eddy-sleeve.json",
                         "Air-core drive": "field-drive.json",
@@ -778,6 +800,10 @@ class ScenarioEditor(QDialog):
                             doc[key] = template[key]
                     if spatial:
                         doc["magnetic"]["target"]["part"] = part
+                        if kind == "Spatial die bridge":
+                            doc["mechanism"]["inductive"]["bridge"]["junctions"]["die"][
+                                "part"
+                            ] = other
                         if "core" in doc["magnetic"]:
                             doc["magnetic"]["core"]["part"] = other
                         if "heat" in template:
@@ -796,6 +822,16 @@ class ScenarioEditor(QDialog):
                     if kind == "Nonlinear core drive":
                         self.error.setText(
                             "Assign density. Check the fixed core, B–H data, air inductance and coil geometry."
+                        )
+                        return
+                    if kind == "Spatial die bridge":
+                        self.error.setText(
+                            f"Using {other} as the die shape for each transistor. Check die geometry, source axis and cooling data."
+                        )
+                        return
+                    if kind == "Nonlinear switching bridge":
+                        self.error.setText(
+                            "Replace synthetic MOSFET, recovery and breakdown data. Verify the feedback ramp and replay tolerance."
                         )
                         return
                     if kind == "Shared heat sink":
@@ -1191,6 +1227,55 @@ def cell_centers(data, counts):
 def fields(record):
     spec = record["scenario"]["request"]
     studies = record["scenario"]["studies"]
+    if "electromagnetic" in studies:
+        em = studies["electromagnetic"]
+        xyz = np.asarray(em["centers_mm"])
+        yield (
+            "Eddy current density · A/m² RMS",
+            (xyz, np.array(em["current_rms_A_m2"]), None),
+        )
+        yield (
+            "Eddy heating · W/m³",
+            (xyz, np.array(em["eddy_W"]) / em["volume_m3"], None),
+        )
+        for key, title in (
+            ("E_V_m", "Electric field · V/m"),
+            ("B_T", "Magnetic flux density · T"),
+            ("H_A_m", "Magnetic field · A/m"),
+            ("J_A_m2", "Current density · A/m²"),
+        ):
+            phasor = em[key]
+            yield (
+                title + " · phasor norm",
+                (
+                    xyz,
+                    np.linalg.norm(
+                        np.array(phasor["real"]) + 1j * np.array(phasor["imag"]), axis=1
+                    ),
+                    None,
+                ),
+            )
+        if "hysteresis" in em:
+            yield (
+                "Hysteresis heating · W/m³",
+                (xyz, np.array(em["hysteresis"]["loss_W"]) / em["volume_m3"], None),
+            )
+        if "heat" in em:
+            yield (
+                "Conductor temperature · °C",
+                (
+                    np.array(em["heat"]["xyz_mm"]),
+                    np.array(em["heat"]["temperature_C"]),
+                    None,
+                ),
+            )
+    if "die_mesh" in studies.get("mechanism", {}):
+        motion = studies["mechanism"]
+        xyz = np.array(motion["die_mesh"]["xyz_mm"])
+        for name, values in motion["history"][-1]["electrical"][
+            "die_temperature_C"
+        ].items():
+            yield f"Die {name} temperature · °C", (xyz, np.asarray(values), None)
     if "flex" in studies:
         data = studies["flex"]
         shift = np.array(data["history"][-1]["displacement_mm"])
@@ -1319,6 +1404,13 @@ def fields(record):
 def highlights(record):
     """Show scalar readings and actionable events before long arrays."""
     studies = record["scenario"]["studies"]
+    if "electromagnetic" in studies:
+        em = studies["electromagnetic"]
+        yield f"3D electromagnetic · {len(em['volume_m3'])} cells · eddy loss {em['eddy_total_W']:.6g} W · total {em['total_W']:.6g} W"
+        if "hysteresis" in em:
+            yield f"Local hysteresis · {em['hysteresis']['total_W']:.6g} W · maximum loop gap {max(em['hysteresis']['closure_T']):.5g} T"
+        if "heat" in em:
+            yield f"Peak conductor temperature · {em['heat']['peak_C']:.6g} °C"
     device = studies.get("transient", {}).get("device")
     if device:
         yield f"Peak drain voltage · {device['peak_vds_V']:.6g} V · peak supply current {device['peak_supply_A']:.6g} A"
@@ -1387,6 +1479,10 @@ def highlights(record):
                     )
                 )
                 yield f"Hottest junction · {device} reached {temperature:.6g} °C at {time:.6g} s"
+            if trace and "AH_breakdown_W" in trace[0]:
+                last = motion["history"][-1]["electrical"]
+                for key in last["breakdown_J"]:
+                    yield f"{key} · reverse branch {last['breakdown_J'][key]:.6g} J · reverse diode charge {last['reverse_charge_C'][key]:.6g} C · positive gate charge {last['positive_gate_charge_C'][key]:.6g} C"
             if trace and "sink_C" in trace[0]:
                 peak = max(trace, key=lambda row: row["sink_C"])
                 yield f"Shared heat sink · peak {peak['sink_C']:.6g} °C at {peak['time_s']:.6g} s"
@@ -1636,7 +1732,7 @@ class ScenarioResults(QDialog):
                 is_heat = name.startswith("Nodal temperature")
                 if name.startswith(("Flux density", "Core flux density")):
                     track = "magnetic"
-                elif name.startswith("Coupled "):
+                elif name.startswith(("Coupled ", "Die ")):
                     track = "mechanism"
                 elif name.startswith("Flexible displacement"):
                     track = "flex"
@@ -1681,6 +1777,10 @@ class ScenarioResults(QDialog):
                         values = np.array(sample["number_density_m3"])
                     elif name.startswith("Turbulent kinetic"):
                         values = np.array(sample["k_m2_s2"])
+                    elif name.startswith("Die "):
+                        values = np.array(
+                            sample["electrical"]["die_temperature_C"][name.split()[1]]
+                        )
                     elif track == "mechanism":
                         key = "core_B_T" if name.startswith("Coupled core") else "B_T"
                         values = np.linalg.norm(sample["coupled_field"][key], axis=1)
@@ -1725,6 +1825,10 @@ class ScenarioResults(QDialog):
                 traces.slider.valueChanged.connect(slider.setValue)
                 slider.valueChanged.connect(traces.slider.setValue)
                 traces.slider.setValue(slider.value())
+        if studies.get("electromagnetic", {}).get("hysteresis"):
+            from .hysteresis import CellLoops
+
+            self.tabs.addTab(CellLoops(studies["electromagnetic"]), "Cell B–H loops")
         if studies.get("transient", {}).get("device"):
             from .timeline import PulseTrace
 

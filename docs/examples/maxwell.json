@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "model_sha256": "8f7b2e0e111d5d95ac3bf0a9ea52f8e90c338c3e9e1e38bf57728eedf66fe160",
+  "electromagnetic": {
+    "part": "solid_1",
+    "source": "Synthetic conductor",
+    "mesh_mm": 0.8,
+    "order": 1,
+    "frequency_Hz": 10000,
+    "conductivity_S_m": 1000000.0,
+    "mu_r": 1,
+    "epsilon_r": 1,
+    "surface_H_A_m": [
+      0,
+      0,
+      100
+    ],
+    "volume_tolerance_rel": 0.01,
+    "residual_tolerance": 1e-08,
+    "heat": {
+      "source": "Synthetic film",
+      "conductivity_W_mK": 2,
+      "ambient_C": 20,
+      "film_W_m2K": 5,
+      "power_tolerance_W": 1e-10
+    }
+  }
+}

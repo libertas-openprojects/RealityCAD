@@ -93,3 +93,41 @@ class CoreLoop(QWidget):
         )
         self.plot.index = i
         self.plot.update()
+
+
+class CellLoops(QWidget):
+    """Select a finite element by its center, preserving the computed phase order."""
+
+    def __init__(self, em):
+        super().__init__()
+        self.data = em["hysteresis"]
+        self.core = QComboBox()
+        for i, (x, y, z) in enumerate(em["centers_mm"]):
+            self.core.addItem(f"Cell {i + 1} · ({x:.5g}, {y:.5g}, {z:.5g}) mm")
+        self.plot = LoopPlot()
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, len(self.data["B_T"][0]) - 1)
+        self.slider.setValue(self.slider.maximum())
+        self.reading = QLabel()
+        layout = QVBoxLayout(self)
+        for widget in (self.core, self.plot, self.slider, self.reading):
+            layout.addWidget(widget)
+        self.core.currentIndexChanged.connect(self.select)
+        self.slider.valueChanged.connect(self.refresh)
+        self.core.setCurrentIndex(int(np.argmax(self.data["loss_W"])))
+        self.select(self.core.currentIndex())
+
+    def select(self, index):
+        self.plot.h = np.asarray(self.data["H_A_m"][index])
+        self.plot.b = np.asarray(self.data["B_T"][index])
+        self.plot.hmax = max(abs(self.plot.h))
+        self.plot.bmax = max(abs(self.plot.b))
+        self.refresh()
+
+    def refresh(self):
+        i = self.plot.index = self.slider.value()
+        watts = self.data["loss_W"][self.core.currentIndex()]
+        self.reading.setText(
+            f"{360 * i / self.slider.maximum():.5g}° · H {self.plot.h[i]:.6g} A/m · B {self.plot.b[i]:.6g} T · {watts:.6g} W"
+        )
+        self.plot.update()

@@ -91,6 +91,9 @@ def channels(scenario):
                         if "switching_history" in study:
                             title = {
                                 "applied_V": "Bridge command (V)",
+                                "replay_error_A": "Replay current mismatch (A)",
+                                "previous_resistor_W": "Mean external resistor loss (W)",
+                                "peak_die_C": "Peak die node (°C)",
                                 "gate_stored_J": "Stored gate energy (J)",
                                 "previous_gate_W": "Mean gate supply power (W)",
                                 "previous_gate_loss_W": "Mean gate resistor loss (W)",
@@ -281,9 +284,15 @@ class Switching(PeakTracePanel):
             terminal_V="Terminal voltage (V)",
             bus_A="Bus current (A)",
             winding_A="Winding current (A)",
-            loss_W="Bridge loss (W)",
         )
         first_sample = mechanism["switching_history"][0]
+        if "resistor_W" in first_sample:
+            labels.update(
+                resistor_W="External resistor loss (W)",
+                back_emf_V="Circuit back EMF (V)",
+            )
+        else:
+            labels["loss_W"] = "Bridge loss (W)"
         if "sink_C" in first_sample:
             labels["sink_C"] = "Shared sink (°C)"
             for key in first_sample:
@@ -300,6 +309,10 @@ class Switching(PeakTracePanel):
                 ("_charge_C", "gate charge (C)"),
                 ("_junction_C", "junction (°C)"),
                 ("_device_W", "device loss (W)"),
+                ("_active_C", "active region (°C)"),
+                ("_minimum_C", "coolest node (°C)"),
+                ("_diode_A", "recovery diode (A)"),
+                ("_breakdown_W", "reverse branch (W)"),
             ):
                 if name + suffix in mechanism["switching_history"][0]:
                     labels[name + suffix] = name + " " + title
