@@ -167,6 +167,13 @@ click **Peak magnitude** to find the cell and interval with the most heating.
 The [sleeve guide](docs/high-priority-studies.md#eddy-current-sleeve)
 explains how to check the grid resolution.
 
+For a STEP solid, load [maxwell.json](docs/examples/maxwell.json).
+In **Fields**, compare **Eddy heating** with **Conductor temperature**.
+To include magnetic losses, load [cell-loops.json](docs/examples/cell-loops.json)
+and select a cell in **Cell B–H loops**. The slider follows one field cycle.
+See [field and heat calculation](docs/volume-and-switching.md#field-and-heat-calculation)
+for the applied field and cooling assumptions.
+
 Load [bridge.json](docs/examples/bridge.json) to inspect a PWM drive.
 In **Switching**, choose the final interval and **Bus current (A)**.
 **Peak magnitude** jumps to the largest absolute reading. Compare it with
@@ -186,6 +193,13 @@ switches heat each other. In **Switching**, choose **AH → AL (W)**.
 A positive value means heat moves from AH to AL. A negative value means
 the flow has reversed. Compare **Shared sink** with each junction temperature
 to [check the cooling model](docs/control-and-faults.md#shared-heat-sink).
+
+For diode recovery during motion, load [nonlinear-bridge.json](docs/examples/nonlinear-bridge.json)
+and choose **AL recovery diode** in **Switching**. Negative current indicates reversal.
+For temperature feedback, load [die-bridge.json](docs/examples/die-bridge.json)
+and select **Die AH temperature** in **Fields**. Move the **Timeline** slider
+to see where the die heats up. These [bridge modes](docs/volume-and-switching.md#choose-a-motor-bridge)
+run separately.
 
 To inspect a single transistor, open [double-pulse.json](docs/examples/double-pulse.json).
 In **Device pulses**, select **Freewheel current (A)** and click **Peak magnitude**.

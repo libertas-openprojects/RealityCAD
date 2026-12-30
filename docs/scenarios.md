@@ -6,6 +6,8 @@ A scenario combines the stationary STEP check, material assignments and selected
 
 For motion with feedback, try the [component-driven slide](control-and-faults.md#infer-motion-from-a-component) or [PWM motor during power loss](control-and-faults.md#watch-a-pwm-motor-coast-and-brake). Both use [slide.step](examples/slide.step).
 
+[Inspect 3D electromagnetic fields, local hysteresis, heating and motor switching](volume-and-switching.md).
+
 ## Try a drive failure
 
 After [desktop setup](installation.md), run these commands from the project folder on Linux x86-64. The installer uses pip and dpkg-deb. It downloads the [Python adapters](../requirements-physics.txt) and [pinned Debian packages](../scripts/physics-amd64.sha256) into the project environment.

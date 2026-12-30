@@ -116,7 +116,9 @@ including the finer grid if refinement is on. Repeat with smaller
 
 The model assumes an ideal supply that can absorb returned power.
 The basic preset uses ideal gate voltages and fixed device parameters.
-Both bridge presets omit reverse recovery, wiring parasitics and avalanche.
+The basic and electrothermal presets omit reverse recovery, wiring parasitics and avalanche.
+For recovery and breakdown during motion or a temperature map inside each
+device, [choose a motor bridge](volume-and-switching.md#choose-a-motor-bridge).
 
 ## Electrothermal bridge
 
