@@ -396,6 +396,18 @@ def mechanism(job, spec):
                 name: dict(position=float(data.joint(name).qpos[0]),
                            damping_W=float(model.dof_damping[model.joint(name).dofadr[0]]*data.joint(name).qvel[0]**2))
                 for name in motors}
+            # The friction-loss row excludes drive, contact, and limit reactions.
+            for index in np.flatnonzero(data.efc_type == mj.mjtConstraint.mjCNSTR_FRICTION_DOF):
+                dof = int(data.efc_id[index])
+                name = model.joint(int(model.dof_jntid[dof])).name
+                if name in motors:
+                    effort = float(data.efc_force[index])
+                    loss_W = max(0.,-effort*float(data.qvel[dof]))
+                    history[-1]["joints"][name].update(dry_friction_W=loss_W,
+                                                        friction_effort_SI=effort)
+                    if feedback and feedback.bearing and feedback.part==name:
+                        feedback.bearing.power += loss_W
+                        electrical.update(bearing_loss_W=feedback.bearing.power,dry_friction_W=loss_W)
             for name in bolts:
                 dof = model.joint(name).dofadr[0]
                 history[-1]["joints"][name]["tension_N"] = -float(data.qfrc_spring[dof])

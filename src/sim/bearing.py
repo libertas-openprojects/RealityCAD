@@ -32,8 +32,8 @@ class Bearing:
         self.failed = False
         job.gate["limits"].append("Uniform bearing and winding temperatures. Diametral clearance uses "
             "declared cold dimensions and linear closure per kelvin. Tabulated viscous damping held "
-            "over each interval. Previous sampled damping power enters the bearing. No STEP deformation, "
-            "seizure, dry friction heat or lubrication model.")
+            "over each interval. Previous sampled damping and positive joint dry-friction dissipation enter the bearing. No STEP deformation, "
+            "seizure, contact friction heat or lubrication model.")
 
     def append_network(self, lines):
         # Node 1 is ambient, 2 winding, 3 bearing. One shared branch conserves exchange heat.

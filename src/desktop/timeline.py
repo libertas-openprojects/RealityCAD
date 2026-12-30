@@ -20,6 +20,8 @@ def channels(scenario):
                         values[f"{key} {axis+1} (SI)"] = value
                 for joint, readings in sample.get("joints", {}).items():
                     values[f"{joint} damping (W)"] = readings["damping_W"]
+                    if "dry_friction_W" in readings:
+                        values[f"{joint} dry friction (W)"] = readings["dry_friction_W"]
                     if "tension_N" in readings:
                         values[f"{joint} tension (N)"] = readings["tension_N"]
                 for key,value in sample.get("piston",{}).items():

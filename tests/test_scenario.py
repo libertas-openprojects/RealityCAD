@@ -1909,3 +1909,23 @@ def test_pressure_feedback(study):
     assert pumped[-1]["q"][0]<rows[-1]["q"][0]
     gas["pump_off_step"]=0
     assert simulate()[-1]["q"]==pytest.approx(rows[-1]["q"])
+
+
+@pytest.mark.skipif(not Path(".venv/physics/usr/bin/ngspice").exists(),reason="Optional ngspice")
+def test_dry_friction_heat(study):
+    pytest.importorskip("mujoco")
+    spec = dict(clock=dict(dt_s=.0001,steps=10),materials={"solid_1":MATERIAL},
+        mechanism=dict(gravity_m_s2=[0,0,0],friction=0,
+            joints=[dict(part="solid_1",kind="slide",axis="Y",frictionloss=.001,effort=.003)]),
+        heat=dict(source="synthetic",ambient_C=20,links=[],
+            nodes={"solid_1":dict(initial_C=20,capacity_J_K=1e-6,loss_W_K=0,dry_friction_heat=True)}))
+    r = study(**spec)
+    assert r["gate"]["verdict"]=="REVIEW_REQUIRED",r["gate"]["failures"]
+    out = r["scenario"]["studies"]
+    rows = out["mechanism"]["history"]
+    power = [row["joints"]["solid_1"]["dry_friction_W"] for row in rows]
+    assert max(power)>0 and min(power)==0
+    energy = sum((a+b)*.00005 for a,b in zip(power,power[1:]))
+    assert (out["heat"]["history"][-1]["solid_1"]-20)*1e-6 == pytest.approx(energy,rel=.01)
+    del spec["mechanism"]["joints"][0]["frictionloss"]
+    assert study(**spec)["gate"]["verdict"]=="ERROR"

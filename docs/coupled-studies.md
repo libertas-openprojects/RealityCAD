@@ -156,3 +156,9 @@ Select a moving part, assign its density and insert **Gas piston**. The chosen a
 **Timeline** shows the chamber pressure, volume, force and pump speed. The model updates gas inventory with ngspice and applies pressure force to the MuJoCo slide. Compare a pump running normally with a `pump_off_step` shutdown. Set `max_Pa` to check a pressure limit. The `pump_off` fault scan also covers piston pumps.
 
 This is a single isothermal chamber with uniform pressure. It does not exchange gas with separate vacuum nodes. Check shorter motion steps for sensitivity to the held load and the assumed linear volume change.
+
+## Trace dry friction into heat
+
+Set a slide or hinge’s `frictionloss` in newtons or newton metres. To send dissipation to the same part in a heat network, enable `dry_friction_heat` on its heat node. You can combine this with `damping_heat`. **Timeline** reports positive dissipated power from the MuJoCo joint friction constraint. The [energy test](../tests/test_scenario.py) compares temperature rise with integrated sampled power.
+
+A joint using bearing feedback already deposits dry and viscous losses in the bearing on the next step. It cannot also send them to a heat node. Surface rubbing between colliding parts and heat partition across contact faces are excluded.

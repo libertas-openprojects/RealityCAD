@@ -253,7 +253,7 @@ def network(job, spec, thermal):
         ids[part] = i
         signals[part] = f"v({i})"
         if thermal:
-            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat transient_resistors dew_point_C")
+            check_keys(node, "initial_C capacity_J_K loss_W_K", "watts motor circuit radiation_W_K4 touchable damping_heat dry_friction_heat transient_resistors dew_point_C")
             capacity = number(node["capacity_J_K"], positive=True)
             initial[part] = number(node["initial_C"])
             if initial[part] < -273.15:
@@ -261,20 +261,27 @@ def network(job, spec, thermal):
             sink = number(node["loss_W_K"])
             power = number(node.get("watts", 0))
             studies = job.record["scenario"]["studies"]
-            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat")):
+            if any(type(node.get(k, False)) is not bool for k in ("motor", "circuit", "touchable", "damping_heat", "dry_friction_heat")):
                 raise ValueError("Expected boolean heat options")
             if "transient_resistors" in node:
                 resistor_losses(job, spec, node["transient_resistors"], i, assigned, lines)
-            if node.get("damping_heat"):
+            if node.get("damping_heat") or node.get("dry_friction_heat"):
                 scenario = job.record["scenario"]
                 if ("bearing" in scenario["request"]["mechanism"]
                         and scenario["exchange"]["motor"] == part):
-                    raise ValueError("Bearing already absorbs the driven joint damping losses")
+                    raise ValueError("Bearing already absorbs the driven joint losses")
                 trace = joint_samples(job, spec, part)
-                points = " ".join(f"{k*dt} {s['damping_W']}" for k,s in enumerate(trace))
+                losses = [0.]*len(trace)
+                if node.get("damping_heat"):
+                    losses = [s["damping_W"] for s in trace]
+                if node.get("dry_friction_heat"):
+                    if not all("dry_friction_W" in s for s in trace):
+                        raise ValueError(f"{part} requires joint frictionloss for dry friction heat")
+                    losses = [p+s["dry_friction_W"] for p,s in zip(losses,trace,strict=True)]
+                points = " ".join(f"{k*dt} {w}" for k,w in enumerate(losses))
                 lines.append(f"Idamping{i} 0 {i} PWL({points})")
-                job.gate["limits"].append(f"{part} absorbs all viscous joint dissipation, interpolated "
-                    "between motion samples. Contact and dry friction heating excluded.")
+                job.gate["limits"].append(f"{part} absorbs the selected joint losses. Positive dissipation "
+                    "is interpolated between samples. Collision friction, wear and heat partition excluded.")
             if node.get("circuit"):
                 power += studies["circuit"]["supply_W"]
             if node.get("motor"):
