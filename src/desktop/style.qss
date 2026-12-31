@@ -46,7 +46,11 @@ QStatusBar QLabel {padding:3px; color:$text}
 QToolButton#tile, QFrame#flyout {background:$panel; border:1px solid $line; border-radius:10px}
 QToolButton#tile:hover {background:$raised; border-color:$focus}
 QToolButton#tile:checked {background:$accent; border:2px solid white}
+QLabel#ringCaption {font-size:11px; font-weight:bold; background:transparent}
+QLabel#ringTitle {font-size:13px; font-weight:bold; border-radius:8px; background:$panel; padding:3px}
+QLabel#ringCaption:disabled {color:$muted}
 QLabel#key {font-size:11px; font-weight:bold; border-radius:4px; border:1px solid $muted; background:$raised}
+QLabel#key[altHeld="true"] {background:$accent; color:white; border-color:white}
 #flyout QLineEdit {border:2px solid $accent; padding:5px}
 #flyout QListWidget::item {height:33px; padding:0 6px; border-bottom:1px solid $line}
 #flyout QListWidget::item:hover {background:$line}

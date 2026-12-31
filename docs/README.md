@@ -254,11 +254,11 @@ combination. Resolve any conflict shown, then click **Save**.
 
 - **Clear** removes a binding. **Restore default** resets the selected
   command. **Reset all** restores every default.
-- In Finder, type the beginning of a tool name, then click the result or
+- In Finder, type the beginning of a tool name, then click a matching rotary button or
   hold **Left Alt** and press its displayed letter. Enter a single letter
   when customising a tool. If two matches share a letter, Finder shows a
   temporary replacement. **Alt+Shift** plus the tile letter always selects
-  a category. With an empty search, **Alt** also works for unclaimed letters.
+  a category. Existing category shortcuts move to **Alt+Shift** automatically.
 - **Cancel** discards your edits. Saved shortcuts normally live in
   `~/.config/RealityCAD/shortcuts.json` on Linux.
 

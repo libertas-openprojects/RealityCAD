@@ -48,7 +48,7 @@ any motion program or simulation before rerunning it.
 | Set exact coordinates | Double-click a point in History and enter X and Y in sketch coordinates. |
 | Pan, zoom or fit | Middle-drag, scroll or press **F**. Use **Reference → Snap to 1 mm** to toggle grid snapping. |
 | Edit or remove | Double-click a history row to edit it. Select a row and press **Delete** to remove it. Remove dependent features first. |
-| Find a command | Right-click in either view or press **Space**. Type the start of a tool name, then click it or hold **Left Alt** and press its displayed letter. Customise modeller bindings under **View → Keyboard shortcuts…**. |
+| Find a command | Right-click in either view or press **Space**. Type the start of a tool name, then click its button around the cursor or hold **Left Alt** and press its displayed letter. Customise modeller bindings under **View → Keyboard shortcuts…**. |
 
 Click a sketch in History to return to its plane. To open a profile while
 editing it, use [Edit sketch in draft](#replace-a-profile-used-by-later-features).

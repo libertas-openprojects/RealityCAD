@@ -281,9 +281,9 @@ def test_finder_shortcut_scopes_and_reset():
     app.processEvents()
     dialog = ShortcutDialog(window, window.bindings)
     dialog.listing.setCurrentItem(dialog.rows["tile.Display"])
-    dialog.change("Alt+M")
+    dialog.change("Alt+Shift+M")
     assert not dialog.save.isEnabled()
-    dialog.change("Alt+K")
+    dialog.change("Alt+Shift+K")
     dialog.listing.setCurrentItem(dialog.rows["tool.Display.grid"])
     dialog.change("Ctrl+D")
     assert not dialog.save.isEnabled()
@@ -296,7 +296,7 @@ def test_finder_shortcut_scopes_and_reset():
     window.apply_shortcuts()
     assert window.actions_by_id["fit"].shortcut().isEmpty()
     window.open_finder()
-    QTest.keyClick(window.finder, Qt.Key_K, Qt.AltModifier)
+    QTest.keyClick(window.finder, Qt.Key_K, Qt.AltModifier | Qt.ShiftModifier)
     assert "Display" in window.finder.heading.text()
     QTest.keyClicks(window.finder.search, "gr")
     assert window.finder.row_keys["D"].data(Qt.UserRole) == "grid"
@@ -308,6 +308,9 @@ def test_finder_shortcut_scopes_and_reset():
     dialog.accept()
     assert window.bindings.current == window.bindings.defaults
     assert window.bindings.path.read_text() == "{}"
+    window.bindings.path.write_text('{"tile.Display":"Alt+K"}')
+    window.bindings.load()
+    assert window.bindings.current["tile.Display"] == "Alt+Shift+K"
     window.bindings.path.write_text('{"grid": "F"}')
     window.close()
     reopened = Window()
@@ -1992,4 +1995,84 @@ def test_cursor_filtered_mouse_selection():
     QTest.mouseClick(f.results.viewport(), Qt.LeftButton, pos=pos)
     app.processEvents()
     assert w.space.active.name == "Top" and not f.isVisible()
+    w.close()
+
+
+@pytest.mark.parametrize("modelling", [False, True])
+def test_rotary_tiles_follow_all_prefixes(tmp_path, modelling):
+    from PySide6.QtWidgets import QApplication, QLabel
+    from src.desktop.modelling import Modeller
+    from src.desktop.window import Window
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path) if modelling else Window()
+    w.resize(1200, 820)
+    w.show()
+    app.processEvents()
+    f = w.finder
+    f.popup(w.mapToGlobal(w.rect().center()))
+    categories = [tile.accessibleName() for tile in f.tiles]
+    names = [a.text().replace("&&", "&") for k, a in f.actions.items() if k != "finder"]
+    for prefix in sorted(
+        {name[:length].casefold() for name in names for length in (1, 2)} | {"zzzzz"}
+    ):
+        f.search.setText(prefix)
+        assert [t.accessibleName() for t in f.tiles] == sorted(
+            (name for name in names if name.casefold().startswith(prefix)),
+            key=str.casefold,
+        )
+        assert all(t.isHidden() for t in f.pool[len(f.tiles) :])
+        hints = []
+        for i, tile in enumerate(f.tiles):
+            assert tile.isVisible() and f.rect().contains(tile.geometry())
+            assert not any(
+                tile.geometry().intersects(other.geometry()) for other in f.tiles[:i]
+            )
+            if tile.isEnabled():
+                hint = tile.findChild(QLabel, "key").text()
+                hints.append(hint)
+                assert f.row_keys[hint] == f.results.item(i)
+        assert len(set(hints)) == len(hints)
+    f.search.clear()
+    assert [tile.accessibleName() for tile in f.tiles] == categories
+    w.close()
+
+
+def test_rotary_click_and_menu_mnemonic_conflict():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLabel
+    from src.desktop.window import Window
+
+    app = QApplication.instance() or QApplication([])
+    w = Window()
+    w.show()
+    app.processEvents()
+    # The workspace's phase shortcuts must stay outside the active Finder.
+    w.open_finder()
+    f = w.finder
+    QTest.keyClick(f.search, Qt.Key_1, Qt.AltModifier)
+    assert not w.in_modelling and f.isVisible()
+    QTest.keyClicks(f.search, "ri")
+    (tile,) = f.tiles
+    assert tile.accessibleName() == "Right"
+    QTest.mouseMove(tile, tile.rect().center())
+    app.processEvents()
+    assert f.focus_label.isVisible() and f.focus_label.text() == "Right"
+    QTest.mouseClick(tile, Qt.LeftButton)
+    app.processEvents()
+    assert not f.isVisible() and w.space.active.name == "Right"
+    w.open_finder()
+    QTest.keyClicks(f.search, "fr")
+    (front,) = f.tiles
+    tag = front.findChild(QLabel, "key")
+    assert tag.text() == "F"
+    QTest.keyPress(f.search, Qt.Key_Alt)
+    assert tag.property("altHeld")
+    QTest.keyRelease(f.search, Qt.Key_Alt)
+    assert not tag.property("altHeld")
+    QTest.keyClick(f.search, Qt.Key_F, Qt.AltModifier)
+    app.processEvents()
+    assert not f.isVisible() and w.space.active.name == "Front"
+    assert not app.activePopupWidget()
     w.close()

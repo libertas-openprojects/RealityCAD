@@ -43,7 +43,7 @@ class Bindings:
                 action.property("section"),
             )
         for group, _, letter, tools in groups:
-            self.defaults[f"tile.{group}"] = "Alt+" + letter
+            self.defaults[f"tile.{group}"] = "Alt+Shift+" + letter
             self.labels[f"tile.{group}"] = (group, "Finder tiles")
             for key, hint in tools:
                 name = f"tool.{group}.{key}"
@@ -63,8 +63,8 @@ class Bindings:
             if seq.count() != 1 or seq.toString() != value:
                 raise ValueError(f"Invalid shortcut for {title}")
             if key.startswith("tile."):
-                if not re.fullmatch(r"Alt\+[A-Z]", value):
-                    raise ValueError(f"{title} needs Alt plus a letter.")
+                if not re.fullmatch(r"Alt\+Shift\+[A-Z]", value):
+                    raise ValueError(f"{title} needs Alt+Shift plus a letter.")
                 scope = section
             elif key.startswith("tool."):
                 if not re.fullmatch("[A-Z]", value):
@@ -88,6 +88,14 @@ class Bindings:
             if not isinstance(overrides, dict):
                 raise ValueError("Invalid shortcut file")
             values = {k: overrides.get(k, v) for k, v in self.defaults.items()}
+            # Previously tile bindings shared Alt with the result keys.
+            for key, value in values.items():
+                if (
+                    key.startswith("tile.")
+                    and isinstance(value, str)
+                    and re.fullmatch(r"Alt\+[A-Z]", value)
+                ):
+                    values[key] = "Alt+Shift+" + value[-1]
             self.validate(values)
             self.current = values
 
@@ -189,7 +197,7 @@ class ShortcutDialog(QDialog):
             widget.setEnabled(row is not None)
         if row:
             kind = (
-                "Alt + a letter"
+                "Alt + Shift + a letter"
                 if self.key.startswith("tile.")
                 else "one letter (use Left Alt in Finder)"
                 if self.key.startswith("tool.")

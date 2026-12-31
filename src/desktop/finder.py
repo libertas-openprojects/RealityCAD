@@ -1,6 +1,6 @@
 """Cursor-local command groups, keyboard navigation and global tool search."""
 
-from math import cos, pi, sin
+from math import ceil, cos, pi, sin, sqrt
 from string import ascii_uppercase
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
@@ -39,20 +39,12 @@ class Finder(QWidget):
         self.catalogue = groups
         self.group = next((i for i, g in enumerate(groups) if g[0] == "Measure"), 0)
         self.setFocusPolicy(Qt.StrongFocus)
-        for i, (name, symbol, key, _) in enumerate(self.catalogue):
-            tile = QToolButton(self, objectName="tile")
-            tile.setAccessibleName(name)
-            tile.setIcon(icon(symbol))
-            tile.setIconSize(QSize(26, 26))
-            tile.setCheckable(True)
-            tile.setFocusPolicy(Qt.NoFocus)
-            tile.clicked.connect(lambda checked=False, n=i: self.choose(n))
-            label = QLabel(key, tile, objectName="key")
-            label.setAlignment(Qt.AlignCenter)
-            label.setAttribute(Qt.WA_TransparentForMouseEvents)
-            label.setGeometry(SIZE["tile"] - 19, 3, 16, 16)
-            shadow(tile)
-            self.tiles.append(tile)
+        self.pool = []
+        self.focus_label = QLabel(self, objectName="ringTitle")
+        self.focus_label.setAlignment(Qt.AlignCenter)
+        self.focus_label.setWordWrap(True)
+        self.focus_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.focus_label.hide()
         self.panel = QFrame(self, objectName="flyout")
         shadow(self.panel)
         layout = QVBoxLayout(self.panel)
@@ -75,15 +67,76 @@ class Finder(QWidget):
 
     def set_shortcuts(self, keys):
         self.groups = []
-        for tile, (name, symbol, _, tools) in zip(self.tiles, self.catalogue):
-            shortcut = keys[f"tile.{name}"]
-            letter = shortcut.removeprefix("Alt+")
-            label = tile.findChild(QLabel, "key")
-            label.setText(letter)
-            label.setVisible(bool(letter))
-            tile.setToolTip(f"{name}  ·  Alt+Shift+{letter}" if letter else name)
+        for name, symbol, _, tools in self.catalogue:
+            letter = keys[f"tile.{name}"].split("+")[-1]
             entries = [(key, keys[f"tool.{name}.{key}"]) for key, _ in tools]
             self.groups.append((name, symbol, letter, entries))
+        if self.isVisible():
+            self.filter(self.search.text())
+
+    def make_tile(self, index):
+        tile = QToolButton(self, objectName="tile")
+        tile.setFocusPolicy(Qt.NoFocus)
+        tile.clicked.connect(lambda checked=False: self.activate_tile(index))
+        tile.installEventFilter(self)
+        for label in (
+            QLabel(tile, objectName="key"),
+            QLabel(tile, objectName="ringCaption"),
+        ):
+            label.setAlignment(Qt.AlignCenter)
+            label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        size = SIZE["tile"]
+        tile.findChild(QLabel, "ringCaption").setGeometry(2, size - 21, size - 4, 17)
+        shadow(tile)
+        return tile
+
+    def populate_ring(self, tools):
+        searching = bool(self.search.text())
+        count = len(tools) if searching else len(self.groups)
+        while len(self.pool) < count:
+            self.pool.append(self.make_tile(len(self.pool)))
+        for tile in self.pool[count:]:
+            tile.hide()
+        self.tiles = self.pool[:count]
+        self.focus_label.hide()
+        for i, tile in enumerate(self.tiles):
+            if searching:
+                key, letter = tools[i]
+                action = self.actions[key]
+                name = action.text().replace("&&", "&")
+                image = action.icon()
+                enabled = action.isEnabled()
+                shortcut = "Left Alt + " + letter if enabled and letter else ""
+            else:
+                name, symbol, letter, _ = self.groups[i]
+                image = icon(symbol)
+                enabled = True
+                shortcut = "Alt+Shift+" + letter if letter else ""
+            tile.setAccessibleName(name)
+            tile.setToolTip(f"{name}  ·  {shortcut}" if shortcut else name)
+            tile.setIcon(image)
+            tile.setIconSize(QSize(21, 21) if searching else QSize(26, 26))
+            tile.setCheckable(not searching)
+            tile.setChecked(not searching and i == self.group)
+            tile.setEnabled(enabled)
+            label = tile.findChild(QLabel, "key")
+            width = 17 if searching else 32
+            label.setGeometry(SIZE["tile"] - width - 3, 3, width, 16)
+            label.setText(letter if searching else "⇧" + letter)
+            label.setVisible(bool(shortcut))
+            caption = tile.findChild(QLabel, "ringCaption")
+            caption.setText(
+                caption.fontMetrics().elidedText(name, Qt.ElideRight, caption.width())
+            )
+            caption.setVisible(searching)
+            tile.show()
+        self.position()
+
+    def activate_tile(self, index):
+        if self.search.text():
+            self.execute(self.results.item(index))
+        else:
+            self.choose(index)
 
     def popup(self, point):
         self.setGeometry(self.parent().rect())
@@ -95,6 +148,11 @@ class Finder(QWidget):
 
     def position(self):
         tile, radius, width = SIZE["tile"], SIZE["radius"], SIZE["flyout"]
+        # Inscribe each square button in a circle for larger result sets.
+        count = len(self.tiles)
+        if count > 8:
+            radius = max(radius, ceil((sqrt(2) * tile + 4) / (2 * sin(pi / count))))
+        self.radius = radius
         reach = radius + tile // 2
         height = 88 + 34 * min(6, max(1, self.results.count()))
         # Flip the flyout on the right half of the canvas before clamping the hub.
@@ -106,6 +164,7 @@ class Finder(QWidget):
         )
         y = max(reach + 12, min(self.anchor.y(), self.height() - reach - 12))
         self.hub = QPoint(x, y)
+        self.focus_label.setGeometry(x - 58, y - 32, 116, 64)
         self.update()
         for i, button in enumerate(self.tiles):
             angle = 2 * pi * i / len(self.tiles)
@@ -126,7 +185,7 @@ class Finder(QWidget):
         if not hasattr(self, "hub"):
             return
         painter = QPainter(self)
-        radius = SIZE["radius"] + SIZE["tile"] * 0.8
+        radius = self.radius + SIZE["tile"] * 0.8
         wash = QRadialGradient(self.hub, radius)
         tint = QColor(COLORS["panel"])
         tint.setAlpha(25)
@@ -139,8 +198,6 @@ class Finder(QWidget):
 
     def choose(self, index):
         self.group = index
-        for i, tile in enumerate(self.tiles):
-            tile.setChecked(i == index)
         if self.search.text():
             self.search.clear()
         else:
@@ -217,7 +274,7 @@ class Finder(QWidget):
         if not tools:
             row = QListWidgetItem("No matching tools", self.results)
             row.setFlags(Qt.NoItemFlags)
-        self.position()
+        self.populate_ring(tools)
 
     def hover(self, row):
         if row.flags() & Qt.ItemIsEnabled:
@@ -229,7 +286,19 @@ class Finder(QWidget):
             self.dismiss()
             QTimer.singleShot(0, action.trigger)
 
+    def highlight_keys(self, held):
+        for label in self.findChildren(QLabel, "key"):
+            if not held or (
+                label.isVisible()
+                and (self.search.text() or label.parentWidget() not in self.tiles)
+            ):
+                label.setProperty("altHeld", held)
+                label.style().unpolish(label)
+                label.style().polish(label)
+                label.update()
+
     def dismiss(self):
+        self.highlight_keys(False)
         self.hide()
         self.parent().setFocus()
 
@@ -238,6 +307,13 @@ class Finder(QWidget):
             self.dismiss()
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Enter and obj in self.tiles:
+            self.focus_label.setText(obj.accessibleName())
+            self.focus_label.show()
+            if self.search.text():
+                self.hover(self.results.item(self.tiles.index(obj)))
+        elif event.type() == QEvent.Leave and obj in self.tiles:
+            self.focus_label.hide()
         if event.type() == QEvent.ShortcutOverride:
             event.accept()
             return True
@@ -251,6 +327,7 @@ class Finder(QWidget):
                 event.key() == Qt.Key_AltGr
                 or event.nativeVirtualKey() in (0xFFEA, 0xA5, 0x3D)
             )
+            self.highlight_keys(event.type() == QEvent.KeyPress and not self.right_alt)
             return True
         if event.type() != QEvent.KeyPress:
             return False
@@ -277,7 +354,7 @@ class Finder(QWidget):
             category = bool(event.modifiers() & Qt.ShiftModifier)
             if not category and letter in self.row_keys:
                 self.execute(self.row_keys[letter])
-            elif category or not self.search.text():
+            elif category:
                 for i, (_, _, hint, _) in enumerate(self.groups):
                     if hint and hint == letter:
                         self.choose(i)
