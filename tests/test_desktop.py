@@ -1709,3 +1709,34 @@ def test_modelling_snapshot_roundtrip(request, monkeypatch):
     owner.phase("checks")
     assert owner.digest == digest and not prompts
     owner.close()
+
+
+def test_plate_draft(tmp_path):
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.modelling import Modeller
+    from src.cad.project import Project
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path, Path("docs/examples/plate.rcad"))
+    original = w.project.data
+    for end in ("cancelDraft", "applyDraft"):
+        w.command("draft")
+        data = w.draft.data
+        data["features"][0]["entities"].clear()
+        w.draft.apply(data)
+        w.refresh()
+        assert "Pad" in w.draft_label.text()
+        with pytest.raises(ValueError, match="Pad"):
+            w.command("applyDraft")
+        assert w.project.data == original and not w.recovery.exists()
+        with pytest.raises(ValueError, match="draft"):
+            w.command("inspect")
+        w.draw("rectangle", [(None, (-20, -20)), (None, (20, 20))])
+        w.command(end)
+    assert list(w.project.model.outputs) == ["Rim"]
+    assert Project.open(w.recovery).data == w.project.data != original
+    w.command("undo")
+    assert w.project.data == original
+    w.close()
+    app.processEvents()

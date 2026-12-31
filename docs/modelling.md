@@ -206,3 +206,15 @@ Use `Project.add(kind, id, **settings)` to append features. For a grouped
 edit, change a copy from `project.data` and pass it to `project.apply(data)`.
 See the [example file](examples/plate.rcad) and [modelling tests](../tests/test_modelling.py)
 for feature settings, reference failures and regeneration checks.
+
+## Replace a profile used by later features
+
+Select the sketch in History and choose **Sketch → Edit sketch in draft**.
+Delete the old entities and draw their replacements. Later features are
+temporarily hidden from History. If the profile cannot build, the draft bar
+names the failing feature and the 3D tab shows the last committed solid.
+
+**Apply draft** rebuilds the whole model as one undoable edit. If it fails,
+correct the draft and try again. **Cancel draft** drops the changes. Drafts
+have local undo and redo. Save, recovery, export, inspection and studies
+use committed models only. A draft is lost if the app crashes.

@@ -43,6 +43,9 @@ GROUPS = (
         "S",
         (
             ("sketch", "N"),
+            ("draft", "D"),
+            ("applyDraft", "Y"),
+            ("cancelDraft", "X"),
             ("line", "L"),
             ("rectangle", "R"),
             ("circle", "C"),
@@ -151,6 +154,9 @@ GROUPS = (
     ),
 )
 NAMES = {
+    "draft": "Edit sketch in draft",
+    "applyDraft": "Apply draft",
+    "cancelDraft": "Cancel draft",
     "studies": "Project studies",
     "face": "Pick face",
     "edge": "Pick edge",
@@ -251,7 +257,7 @@ def unique(names, prefix):
 
 
 def feature_form(owner, kind, old=None):
-    m = owner.project.model
+    m = owner.working.model
     keys = list(m.solids)
     bodies = list(reversed(m.outputs)) + [k for k in keys if k not in m.outputs]
     sketches = list(m.sketches)
@@ -338,7 +344,7 @@ def feature_form(owner, kind, old=None):
     else:
         fields = {
             "id": unique(
-                [f["id"] for f in owner.project.data["features"]], kind.capitalize()
+                [f["id"] for f in owner.working.data["features"]], kind.capitalize()
             ),
             **fields,
         }
@@ -372,7 +378,7 @@ def feature_form(owner, kind, old=None):
         return dict(old or {"kind": kind}, **values)
 
     def preview(values):
-        data = owner.project.data
+        data = owner.working.data
         item = make(values)
         if old:
             data["features"] = [
@@ -416,6 +422,7 @@ class Modeller(QMainWindow):
             if path
             else Project(recovery=self.recovery)
         )
+        self.draft = None
         self.saved = self.project.data
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["History", "Value / type"])
@@ -495,6 +502,11 @@ class Modeller(QMainWindow):
             for key in keys:
                 bar.addAction(self.actions[key])
             self.addToolBarBreak()
+        self.draft_bar = self.addToolBar("Draft")
+        for key in ("applyDraft", "cancelDraft"):
+            self.draft_bar.addAction(self.actions[key])
+        self.draft_label = QLabel()
+        self.draft_bar.addWidget(self.draft_label)
         self.finder = Finder(self, self.actions, GROUPS)
         self.canvas.finder.connect(self.finder.popup)
         self.preview.finder.connect(self.finder.popup)
@@ -544,19 +556,61 @@ class Modeller(QMainWindow):
         item.setData(0, Qt.UserRole, identity)
         return item
 
-    def refresh(self):
-        self.studies.refresh()
-        m = self.project.model
+    @property
+    def working(self):
+        return self.draft or self.project
+
+    blocked_in_draft = {
+        "draft",
+        "save",
+        "saveAs",
+        "open",
+        "studies",
+        "inspect",
+        "export",
+        "rollback",
+        "restore",
+    }
+
+    def begin_draft(self, key):
+        if self.studies.job:
+            raise ValueError("Wait for the study to finish.")
         data = self.project.data
+        rows = data["features"]
+        stop = next(i + 1 for i, f in enumerate(rows) if f["id"] == key)
+        self.tail = rows[stop:]
+        self.draft = Project(dict(data, features=rows[:stop]))
+        self.studies.timer.stop()
+        self.studies.hide()
+        self.canvas.choose("")
+        self.tabs.setCurrentIndex(0)
+        self.refresh()
+
+    def draft_data(self):
+        data = self.draft.data
+        data["features"].extend(self.tail)
+        return data
+
+    def refresh(self):
+        editing = self.draft is not None
+        self.draft_bar.setVisible(editing)
+        for k in ("applyDraft", "cancelDraft"):
+            self.actions[k].setEnabled(editing)
+        for k in self.blocked_in_draft:
+            self.actions[k].setEnabled(not editing)
+        if not editing:
+            self.studies.refresh()
+        m = self.working.model
+        data = self.working.data
         self.setWindowTitle(
             ("* " if data != self.saved else "")
             + (self.path.name if self.path else "Untitled")
             + "   ·   RealityCAD Modeller"
         )
-        self.actions["undo"].setEnabled(bool(self.project.past))
-        self.actions["redo"].setEnabled(bool(self.project.future))
+        self.actions["undo"].setEnabled(bool(self.working.past))
+        self.actions["redo"].setEnabled(bool(self.working.future))
         for k in ("export", "inspect"):
-            self.actions[k].setEnabled(bool(m.outputs))
+            self.actions[k].setEnabled(bool(m.outputs) and not editing)
         self.tree.clear()
         group = self.row(self.tree, "Parameters", "mm / degrees")
         for k, expr in data["parameters"].items():
@@ -589,7 +643,16 @@ class Modeller(QMainWindow):
                         rule_item.setText(0, f"#{i + 1} {e['kind']}")
             node.setExpanded(key == self.active)
         self.load_sketch()
-        meshes = cad_tools.meshes(m.outputs)
+        display = m
+        if editing:
+            try:
+                display = Model(self.draft_data(), m)
+                self.draft_label.setText("Draft preview · unsaved")
+            except ValueError as exc:
+                display = self.project.model
+                self.draft_label.setText(f"Last committed solid · {exc}")
+        self.tabs.setTabText(1, "3D model" if not editing else "Draft · see status")
+        meshes = cad_tools.meshes(display.outputs)
         self.preview.load(meshes)
         self.rolled = False
         self.pick_kind = None
@@ -601,7 +664,7 @@ class Modeller(QMainWindow):
             else "Choose New sketch to start drawing"
         )
         self.coords.setText(
-            f"{len(meshes)} {'solid' if len(meshes) == 1 else 'solids'}   ·   {sum(s.volume for s in m.outputs.values()):.6g} mm³"
+            f"{len(meshes)} {'solid' if len(meshes) == 1 else 'solids'}   ·   {sum(s.volume for s in display.outputs.values()):.6g} mm³"
         )
 
     def current(self):
@@ -612,12 +675,12 @@ class Modeller(QMainWindow):
         ids = item.data(0, Qt.UserRole)
         if len(ids) < 2 or ids[0] == "parameter":
             return
-        if ids[1] in self.project.model.sketches:
+        if ids[1] in self.working.model.sketches:
             self.active = ids[1]
             self.load_sketch()
             self.tabs.setCurrentIndex(0)
-        elif ids[1] in self.project.model.anchors and not self.rolled:
-            model = self.project.model
+        elif ids[1] in self.working.model.anchors and not self.rolled:
+            model = self.working.model
             candidates = [
                 model.tracked[key][ids[1]]
                 for key in model.outputs
@@ -632,7 +695,7 @@ class Modeller(QMainWindow):
                 )
             self.preview.update()
             self.tabs.setCurrentIndex(1)
-        elif ids[1] in self.project.model.solids:
+        elif ids[1] in self.working.model.solids:
             self.tabs.setCurrentIndex(1)
 
     def select_point(self, key):
@@ -643,9 +706,9 @@ class Modeller(QMainWindow):
 
     def load_sketch(self):
         spec = next(
-            (f for f in self.project.data["features"] if f["id"] == self.active), None
+            (f for f in self.working.data["features"] if f["id"] == self.active), None
         )
-        self.canvas.load(spec, self.project.model.sketches.get(self.active))
+        self.canvas.load(spec, self.working.model.sketches.get(self.active))
         self.tabs.setTabText(0, "Sketch   ·   " + (self.active or "New"))
 
     def capture(self, index, ray):
@@ -653,24 +716,25 @@ class Modeller(QMainWindow):
             return
         try:
             body = self.preview.parts[index]["id"]
-            solid = self.project.model.solids[body]
+            solid = self.working.model.solids[body]
             ref = topology.pick(solid, self.pick_kind, ray, 12 / self.preview.scale())
             name = unique(
-                [f["id"] for f in self.project.data["features"]],
+                [f["id"] for f in self.working.data["features"]],
                 self.pick_kind.capitalize(),
             )
             pose = self.preview.angle, self.preview.zoom, self.preview.pan.copy()
-            self.project.add("anchor", name, body=body, reference=ref)
+            self.working.add("anchor", name, body=body, reference=ref)
             self.refresh()
             self.preview.angle, self.preview.zoom, self.preview.pan = pose
-            self.preview.mark(self.project.model.anchors[name][1])
+            self.preview.mark(self.working.model.anchors[name][1])
             self.statusBar().showMessage(f"Saved {name} on {body} · {ref['geometry']}")
         except Exception as exc:
             self.statusBar().showMessage(str(exc))
 
-    def apply_edit(self, data):
+    def apply_edit(self, data, target=None):
+        target = target or self.working
         try:
-            self.project.apply(data)
+            target.apply(data)
             return
         except ValueError as exc:
             if "Repair the reference" not in str(exc):
@@ -678,9 +742,7 @@ class Modeller(QMainWindow):
         for i, f in enumerate(data["features"]):
             if f["kind"] != "anchor" or f.get("suppressed"):
                 continue
-            prefix = Model(
-                dict(data, features=data["features"][:i]), self.project.model
-            )
+            prefix = Model(dict(data, features=data["features"][:i]), target.model)
             solid = prefix.solids[f["body"]]
             try:
                 topology.resolve(solid, f["reference"])
@@ -691,12 +753,12 @@ class Modeller(QMainWindow):
                 if not replacement:
                     raise ValueError("Cancelled reference repair. Edit discarded.")
                 f["reference"] = replacement
-        self.project.apply(data)
+        target.apply(data)
 
     def move_point(self, key, xy):
         if self.rolled:
             return
-        data = self.project.data
+        data = self.working.data
         sketch = next(f for f in data["features"] if f["id"] == self.active)
         if key in sketch.get("projections", {}):
             return
@@ -710,14 +772,14 @@ class Modeller(QMainWindow):
             return
         sketch["points"][key] = list(xy)
         try:
-            self.project.apply(data)
+            self.working.apply(data)
             self.refresh()
         except Exception as exc:
             self.statusBar().showMessage(f"Point unchanged · {exc}")
 
     def draw(self, kind, points):
         try:
-            data = self.project.data
+            data = self.working.data
             s = next(f for f in data["features"] if f["id"] == self.active)
             ids = []
             for key, xy in points:
@@ -732,7 +794,7 @@ class Modeller(QMainWindow):
                     construction=self.actions["construction"].isChecked(),
                 )
             )
-            self.project.apply(data)
+            self.working.apply(data)
             self.refresh()
         except Exception as exc:
             QMessageBox.warning(self, "Could not draw", str(exc))
@@ -758,7 +820,19 @@ class Modeller(QMainWindow):
             QMessageBox.warning(self, "Modelling command failed", str(exc))
 
     def command(self, key):
-        p = self.project
+        p = self.working
+        if self.draft and key in self.blocked_in_draft | {"face", "edge", "vertex"}:
+            raise ValueError("Apply or cancel the draft first.")
+        if key in ("applyDraft", "cancelDraft"):
+            if not self.draft:
+                return
+            if key == "applyDraft":
+                self.apply_edit(self.draft_data(), self.project)
+            self.draft = None
+            self.tail = []
+            self.canvas.choose("")
+            self.refresh()
+            return
         if key == "studies":
             self.studies.show()
             return
@@ -769,6 +843,10 @@ class Modeller(QMainWindow):
             raise ValueError(
                 "Viewing an earlier feature. Choose Edit → Show final model first."
             )
+        if key == "draft":
+            if not self.active:
+                raise ValueError("Select a sketch first")
+            return self.begin_draft(self.active)
         if key in ("face", "edge", "vertex"):
             self.pick_kind = key
             self.tabs.setCurrentIndex(1)
@@ -1071,6 +1149,8 @@ class Modeller(QMainWindow):
         self.refresh()
 
     def save(self, choose=False):
+        if self.draft:
+            raise ValueError("Apply or cancel the draft first.")
         path = self.path
         if choose or path is None:
             name, _ = QFileDialog.getSaveFileName(
@@ -1089,6 +1169,19 @@ class Modeller(QMainWindow):
         return True
 
     def leave(self):
+        if self.draft:
+            if (
+                QMessageBox.question(
+                    self.window(),
+                    "Unsaved draft",
+                    "Discard the current draft?",
+                    QMessageBox.Discard | QMessageBox.Cancel,
+                    QMessageBox.Cancel,
+                )
+                != QMessageBox.Discard
+            ):
+                return False
+            self.command("cancelDraft")
         if self.studies.job:
             QMessageBox.warning(
                 self.window(),
