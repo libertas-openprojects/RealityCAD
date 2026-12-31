@@ -1,6 +1,7 @@
 """Parametric modelling workspace. Keep authored data independent of Qt widgets."""
 
 import re
+from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
@@ -107,6 +108,9 @@ GROUPS = (
             ("suppress", "S"),
             ("rollback", "B"),
             ("restore", "T"),
+            ("insert", "I"),
+            ("earlier", "A"),
+            ("later", "L"),
         ),
     ),
     (
@@ -154,6 +158,9 @@ GROUPS = (
     ),
 )
 NAMES = {
+    "insert": "Insert after selected",
+    "earlier": "Move earlier",
+    "later": "Move later",
     "draft": "Edit sketch in draft",
     "applyDraft": "Apply draft",
     "cancelDraft": "Cancel draft",
@@ -562,6 +569,7 @@ class Modeller(QMainWindow):
 
     blocked_in_draft = {
         "draft",
+        "insert",
         "save",
         "saveAs",
         "open",
@@ -572,23 +580,53 @@ class Modeller(QMainWindow):
         "restore",
     }
 
-    def begin_draft(self, key):
+    def begin_draft(self, key, insert=False):
         if self.studies.job:
             raise ValueError("Wait for the study to finish.")
         data = self.project.data
         rows = data["features"]
         stop = next(i + 1 for i, f in enumerate(rows) if f["id"] == key)
+        self.insert_after = key if insert else None
         self.tail = rows[stop:]
         self.draft = Project(dict(data, features=rows[:stop]))
         self.studies.timer.stop()
         self.studies.hide()
         self.canvas.choose("")
-        self.tabs.setCurrentIndex(0)
+        self.tabs.setCurrentIndex(int(insert and bool(self.draft.model.outputs)))
         self.refresh()
 
     def draft_data(self):
         data = self.draft.data
-        data["features"].extend(self.tail)
+        tail = deepcopy(self.tail)
+        if self.insert_after:
+            # Follow an unbranched replacement of the selected output only.
+            body = self.insert_after
+            for f in data["features"]:
+                if f.get("body") == body and f["id"] in self.draft.model.solids:
+                    body = f["id"]
+                elif f.get("seed") == body and f["id"] in self.draft.model.solids:
+                    body = f["id"]
+            if body != self.insert_after:
+                if any(
+                    f.get(field) == self.insert_after
+                    for f in tail
+                    for field in ("tool", "seed")
+                ):
+                    raise ValueError(
+                        "Cannot automatically replace a tool or pattern seed."
+                    )
+                candidates = [
+                    f
+                    for f in tail
+                    if f.get("body") == self.insert_after and f["kind"] != "anchor"
+                ]
+                if len(candidates) > 1:
+                    raise ValueError(
+                        "Multiple downstream branches. Edit their body inputs explicitly."
+                    )
+                if candidates:
+                    candidates[0]["body"] = body
+        data["features"].extend(tail)
         return data
 
     def refresh(self):
@@ -655,7 +693,11 @@ class Modeller(QMainWindow):
         if editing:
             try:
                 display = Model(self.draft_data(), m)
-                self.draft_label.setText("Draft preview · unsaved")
+                self.draft_label.setText(
+                    "Draft preview · unsaved"
+                    if not self.insert_after
+                    else f"Inserting after {self.insert_after} · unsaved"
+                )
             except ValueError as exc:
                 display = self.project.model
                 self.draft_label.setText(f"Last committed solid · {exc}")
@@ -857,7 +899,12 @@ class Modeller(QMainWindow):
 
     def command(self, key):
         p = self.working
-        if self.draft and key in self.blocked_in_draft | {"face", "edge", "vertex"}:
+        if self.draft and key in self.blocked_in_draft | {
+            "insert",
+            "face",
+            "edge",
+            "vertex",
+        }:
             raise ValueError("Apply or cancel the draft first.")
         if key in ("applyDraft", "cancelDraft"):
             if not self.draft:
@@ -875,10 +922,19 @@ class Modeller(QMainWindow):
         if key == "restore":
             self.refresh()
             return
-        if self.rolled and key not in ("fit", "finder", "rollback"):
+        if self.rolled and key not in ("fit", "finder", "rollback", "insert"):
             raise ValueError(
                 "Viewing an earlier feature. Choose Edit → Show final model first."
             )
+        if key in ("insert", "earlier", "later"):
+            ids = self.current()
+            if not ids or ids[0] != "feature":
+                raise ValueError("Select a history feature")
+            if key == "insert":
+                return self.begin_draft(ids[1], True)
+            p.move(ids[1], 1 if key == "later" else -1)
+            self.refresh()
+            return
         if key == "draft":
             if not self.active:
                 raise ValueError("Select a sketch first")
@@ -1043,6 +1099,7 @@ class Modeller(QMainWindow):
             raise ValueError("Select an item in the history first")
         if key == "parameter" or (key in ("edit", "delete") and ids[0] == "parameter"):
             if key == "delete":
+                p.check_removal("$" + ids[1])
                 del data["parameters"][ids[1]]
             else:
                 fields = (
@@ -1073,6 +1130,7 @@ class Modeller(QMainWindow):
             idx = indices[0] if indices else None
             if section == "feature":
                 if key == "delete":
+                    p.check_removal(name)
                     items.remove(f)
                 else:
                     if f["kind"] == "anchor":

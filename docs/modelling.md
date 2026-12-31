@@ -232,3 +232,16 @@ New circular edge and cylindrical face picks also record the number of
 similar surfaces or curves. Pattern changes can therefore request review
 even when the intended instance survived. Older picks lack this check.
 Identical geometry at the same relative position can still be indistinguishable.
+
+## Insert or move a feature
+
+Choose a history row and use **Edit → Insert after selected**. The editor
+opens a draft up to that row. Add the new feature and check the preview
+before applying. For example, insert a hole after Pad in the plate example.
+Rim will use the drilled body. Automatic replacement supports one downstream
+body operation. Ambiguous branches, tool replacements and pattern seed
+replacements need explicit editing.
+
+Use **Edit → Move earlier** or **Move later** to move a row. Inputs must
+precede their users. If a dependency blocks a move, deletion or suppression,
+the error names the affected features.

@@ -1740,3 +1740,35 @@ def test_plate_draft(tmp_path):
     assert w.project.data == original
     w.close()
     app.processEvents()
+
+
+def test_insert_cut_before_rim(tmp_path):
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.modelling import Modeller
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path, Path("docs/examples/plate.rcad"))
+    p = w.project
+    original = p.data
+    with pytest.raises(ValueError, match="Pad must follow Plate"):
+        p.move("Pad", -1)
+    with pytest.raises(ValueError, match="Pad, Rim"):
+        p.toggle("Plate")
+    assert p.data == original
+    w.tree.setCurrentItem(w.tree.topLevelItem(2))
+    w.command("insert")
+    w.draft.add(
+        "hole", "Drill", body="Pad", plane="Pad:Z+", x=18, y=0, diameter=6, depth=8
+    )
+    w.command("applyDraft")
+    assert p.data["features"][-1]["body"] == "Drill"
+    assert list(p.model.outputs) == ["Rim"]
+    p.add("point", "Datum", xyz=[0, 0, 0])
+    p.move("Datum", -1)
+    assert p.data["features"][-2]["id"] == "Datum"
+    for _ in range(3):
+        p.undo()
+    assert p.data == original
+    w.close()
+    app.processEvents()

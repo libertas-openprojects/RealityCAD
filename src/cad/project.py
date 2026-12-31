@@ -7,6 +7,7 @@ import tempfile
 from copy import deepcopy
 from pathlib import Path
 
+from . import history
 from .features import Model
 from .kernel import save_step
 
@@ -81,9 +82,40 @@ class Project:
         data["features"] = data["features"][: index + 1]
         return Model(data, self.model)
 
+    def check_removal(self, key):
+        links = history.graph(self._data, self.model)
+        active = self.model_active()
+        used = [name for name in history.affected(links, key) if name in active]
+        if used:
+            raise ValueError(f"{key} is required by " + ", ".join(used))
+
+    def model_active(self):
+        return {f["id"] for f in self._data["features"] if not f.get("suppressed")} | {
+            "$" + k for k in self._data["parameters"]
+        }
+
+    def move(self, key, delta):
+        data = self.data
+        rows = data["features"]
+        i = next(i for i, f in enumerate(rows) if f["id"] == key)
+        if not 0 <= i + delta < len(rows):
+            raise ValueError("Already at the end of history in this direction")
+        rows.insert(i + delta, rows.pop(i))
+        links = history.graph(self._data, self.model)
+        pending = {f["id"] for f in rows}
+        for f in rows:
+            name = f["id"]
+            missing = pending & links[name]
+            if missing:
+                raise ValueError(f"{name} must follow " + ", ".join(sorted(missing)))
+            pending.remove(name)
+        self.apply(data)
+
     def toggle(self, key):
         data = self.data
         f = next(f for f in data["features"] if f["id"] == key)
+        if not f.get("suppressed"):
+            self.check_removal(key)
         f["suppressed"] = not f.get("suppressed", False)
         self.apply(data)
 
