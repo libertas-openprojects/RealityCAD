@@ -698,3 +698,36 @@ def test_grouped_array():
     data["features"][-1]["axis2"] = "X"
     with pytest.raises(ValueError, match="independent"):
         p.apply(data)
+
+
+def test_linked_editing_preserves_constraints():
+    from src.cad.sketch import modify
+
+    s = dict(
+        points=dict(a=[0, 1], b=[10, 1], c=["x", 0], d=["x", 2]),
+        entities=[dict(kind="line", points=list(pair)) for pair in ("ab", "cd")],
+        constraints=[dict(kind="horizontal", points=["a", "b"])],
+    )
+    modify(s, 0, "trim", boundary=1, end="End")
+    modify(s, 0, "offset", distance=2)
+    modify(s, 2, "mirror", axis="X")
+    for x in (4, 6):
+        pts, _ = solve(s, Parameters({"x": x}))
+        assert pts[s["entities"][3]["points"][1]] == pytest.approx((x, -3))
+    assert pts["b"] == (10, 1)
+    modify(s, 1, "extend", boundary=2, end="End")
+    pts, _ = solve(s, Parameters({"x": 5}))
+    assert pts[s["entities"][1]["points"][1]] == pytest.approx((5, 3))
+
+
+def test_slot_profile():
+    p = Project()
+    p.add(
+        "sketch",
+        "sk",
+        plane="XY",
+        points=dict(a=[0, 0], b=[10, 0], c=[10, 2]),
+        entities=[dict(kind="slot", points=list("abc"))],
+    )
+    p.add("extrude", "slot", sketch="sk", depth=1)
+    assert p.model.shape().volume == pytest.approx(40 + 4 * math.pi)

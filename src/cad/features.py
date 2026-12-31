@@ -107,6 +107,23 @@ def profile(spec, plane, num):
                 curve = b.Edge.make_circle(
                     math.dist(center, rim), b.Plane(origin=center)
                 )
+            case "slot":
+                start, end, rim = map(b.Vector, coords)
+                axis = (end - start).normalized()
+                radius = (rim - end).length
+                normal = b.Vector(-axis.Y, axis.X, 0) * radius
+                curve = b.Wire(
+                    [
+                        b.Edge.make_line(start + normal, end + normal),
+                        b.Edge.make_three_point_arc(
+                            end + normal, end + axis * radius, end - normal
+                        ),
+                        b.Edge.make_line(end - normal, start - normal),
+                        b.Edge.make_three_point_arc(
+                            start - normal, start - axis * radius, start + normal
+                        ),
+                    ]
+                )
             case "rectangle":
                 (x, y), (u, v) = coords
                 curve = b.Wire.make_polygon(
@@ -151,7 +168,7 @@ FIELDS = {
     "axis": "start end",
     "frame": "origin axis xpoint",
     "plane": "base offset rotation",
-    "sketch": "plane points entities free constraints projections",
+    "sketch": "plane points entities free constraints projections derived",
     "extrude": "sketch depth region extent target",
     "revolve": "sketch axis angle",
     "loft": "sections",

@@ -91,6 +91,80 @@ RULES = {
 }
 
 
+def derive(spec, pts, number):
+    """Linked construction from existing sketch points. Re-evaluated by the solver."""
+    kind = spec["kind"]
+    if kind == "mirror":
+        a = pts[spec["points"][0]]
+        return a * np.array([1, -1] if spec["axis"] == "X" else [-1, 1])
+    a, b, *tail = (pts[name] for name in spec["points"])
+    direction = b - a
+    if kind == "offset":
+        length = np.linalg.norm(direction)
+        if length == 0:
+            raise ValueError("Offset requires distinct points")
+        distance = number(spec["distance"])
+        if spec["radial"]:
+            if length + distance <= 0:
+                raise ValueError("Offset closes the circle")
+            return b + direction * (distance / length)
+        return (a, b)[spec["end"]] + np.array([-direction[1], direction[0]]) * (
+            distance / length
+        )
+    if kind in ("trim", "extend"):
+        c, d = tail
+        other = d - c
+        cross = direction[0] * other[1] - direction[1] * other[0]
+        if not cross:
+            raise ValueError("Choose intersecting lines")
+        t = ((c[0] - a[0]) * other[1] - (c[1] - a[1]) * other[0]) / cross
+        if not (0 < t < 1 if kind == "trim" else t > 1):
+            raise ValueError("Intersection is not in the selected direction")
+        return a + direction * t
+    raise ValueError("Unknown derived point")
+
+
+def modify(sketch, index, kind, **options):
+    """Keep original point identities and constraints. Only redirect the selected entity."""
+    entity = sketch["entities"][index]
+    names = entity["points"]
+    derived = sketch.setdefault("derived", {})
+    used = set(sketch["points"]) | set(sketch.get("projections", {})) | set(derived)
+
+    def add(sources, **settings):
+        i = 1
+        while f"linked{i}" in used:
+            i += 1
+        name = f"linked{i}"
+        used.add(name)
+        derived[name] = dict(kind=kind, points=sources, **settings)
+        return name
+
+    if kind in ("trim", "extend"):
+        limit = sketch["entities"][options["boundary"]]
+        if entity["kind"] != "line" or limit["kind"] != "line" or limit is entity:
+            raise ValueError("Select a line and a different boundary line")
+        end = int(options["end"] == "End")
+        entity["points"] = names.copy()
+        entity["points"][end] = add([names[1 - end], names[end], *limit["points"]])
+        return
+    if kind == "mirror":
+        if options["axis"] not in ("X", "Y"):
+            raise ValueError("Choose a sketch axis")
+        points = [add([key], axis=options["axis"]) for key in names]
+    elif kind == "offset" and entity["kind"] in ("line", "circle"):
+        radial = entity["kind"] == "circle"
+        points = [
+            key
+            if radial and i == 0
+            else add(names.copy(), distance=options["distance"], radial=radial, end=i)
+            for i, key in enumerate(names)
+        ]
+    else:
+        raise ValueError("Offset supports lines and circles")
+    sketch["entities"].append(dict(entity, points=points))
+
+
 def solve(sketch, number, diagnostics=None):
     """Only free points may move. Verify final residuals even with no free points."""
     pts = {
@@ -99,6 +173,20 @@ def solve(sketch, number, diagnostics=None):
     free = sketch.get("free", [])
     if len(set(free)) != len(free):
         raise ValueError("Duplicate free point")
+    linked = sketch.get("derived", {})
+    if set(linked) & (set(pts) | set(free)):
+        raise ValueError("Linked points must remain driven")
+    # JSON key ordering must not change the result or hide cyclic dependencies.
+    ordered = []
+    remaining = dict(linked)
+    known = set(pts)
+    while remaining:
+        ready = [k for k, s in remaining.items() if set(s["points"]) <= known]
+        if not ready:
+            raise ValueError("Missing or circular linked point")
+        for key in ready:
+            ordered.append((key, remaining.pop(key)))
+            known.add(key)
     rules = []
     for rule in sketch.get("constraints", []):
         kind = rule["kind"]
@@ -115,6 +203,8 @@ def solve(sketch, number, diagnostics=None):
 
     def residual(x):
         pts.update(zip(free, np.reshape(x, (-1, 2)), strict=True))
+        for key, spec in ordered:
+            pts[key] = derive(spec, pts, number)
         errors = []
         for kind, ids, v in rules:
             a, b, *tail = (pts[i] for i in ids)

@@ -187,7 +187,9 @@ class Canvas(QWidget):
             self.pending = []
         else:
             self.pending.append(point)
-            if len(self.pending) == {"arc": 3, "polygon": -1}.get(self.tool, 2):
+            if len(self.pending) == {"arc": 3, "slot": 3, "polygon": -1}.get(
+                self.tool, 2
+            ):
                 self.drawn.emit(self.tool, self.pending)
                 self.pending = []
         self.update()

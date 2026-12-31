@@ -305,3 +305,19 @@ mirror patterns replay those tools at every instance.
 
 For an array choose **Linear pattern**. Set **Count2** above one and choose
 a second axis and pitch. Both counts include the original location.
+
+## Edit a sketch entity
+
+Choose **Sketch → Slot**, click the two end centres, then a point on the
+rim at the second end. To edit an existing entity, select its row under
+the sketch in History and choose a tool from **Sketch**.
+
+- **Trim** or **Extend** moves the chosen end of a straight segment to
+  the intersection with another line, continued infinitely.
+- **Offset** creates a parallel line or concentric circle. Positive values
+  mean left along the line or outward from the circle.
+- **Mirror entity** copies an entity across the local X or Y axis.
+
+Generated points follow the source points. Trim and Extend retain the old
+endpoint and its constraints as inputs. Use a draft when changing a
+profile that already drives a solid.

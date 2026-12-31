@@ -31,7 +31,7 @@ from src.cad import history, imported, topology
 from src.cad.features import SIDES, Model, side
 from src.cad.project import Project
 from src.cad.revisions import Archive, export_snapshot
-from src.cad.sketch import RULES
+from src.cad.sketch import RULES, modify
 
 from . import cad_tools
 from .drafting import Canvas
@@ -54,6 +54,11 @@ GROUPS = (
             ("circle", "C"),
             ("arc", "A"),
             ("polygon", "P"),
+            ("slot", "S"),
+            ("trim", "T"),
+            ("extend", "E"),
+            ("offset", "O"),
+            ("mirrorSketch", "M"),
         ),
     ),
     (
@@ -162,6 +167,7 @@ GROUPS = (
     ),
 )
 NAMES = {
+    "mirrorSketch": "Mirror entity",
     "checkpoint": "Name current revision…",
     "restoreRevision": "Restore revision…",
     "insert": "Insert after selected",
@@ -218,7 +224,7 @@ SHORTCUTS = {
     "delete": "Del",
     "edit": "Return",
 }
-DRAW = ("line", "rectangle", "arc", "circle", "polygon")
+DRAW = ("line", "rectangle", "arc", "circle", "polygon", "slot")
 
 
 def ask(owner, title, fields, hint="", build=None):
@@ -896,7 +902,7 @@ class Modeller(QMainWindow):
             return
         data = self.working.data
         sketch = next(f for f in data["features"] if f["id"] == self.active)
-        if key in sketch.get("projections", {}):
+        if key in sketch.get("derived", {}) or key in sketch.get("projections", {}):
             return
         try:
             for value in sketch["points"][key]:
@@ -1129,6 +1135,7 @@ class Modeller(QMainWindow):
                 + "   ·   "
                 + {
                     "circle": "Centre then rim",
+                    "slot": "Start centre, end centre, then rim at end",
                     "arc": "Start, through point, end",
                     "polygon": "Click the first point to close",
                     "rectangle": "Opposite corners",
@@ -1192,6 +1199,45 @@ class Modeller(QMainWindow):
         items = data["features"]
         ids = self.current()
         focus = None
+        if key in ("trim", "extend", "mirrorSketch", "offset"):
+            if not ids or ids[0] != "entities":
+                raise ValueError("Select an entity under the sketch in History")
+            sketch = next(f for f in items if f["id"] == ids[1])
+            if key in ("trim", "extend"):
+                choices = {
+                    f"{i + 1} · " + " ".join(e["points"]): i
+                    for i, e in enumerate(sketch["entities"])
+                    if i != ids[2] and e["kind"] == "line"
+                }
+                if not choices:
+                    raise ValueError("Draw another line to define the boundary")
+                options = ask(
+                    self,
+                    key.capitalize(),
+                    dict(boundary=(choices, ""), end=(["Start", "End"], "End")),
+                    "Use the intersection with the infinite boundary line.",
+                )
+                if options:
+                    options["boundary"] = choices[options["boundary"]]
+            elif key == "offset":
+                options = ask(
+                    self,
+                    "Offset line or circle",
+                    dict(distance="1"),
+                    "Positive offsets go left along a line or outward from a circle.",
+                )
+            else:
+                options = ask(self, "Mirror entity", dict(axis=(["X", "Y"], "X")))
+            if options:
+                modify(
+                    sketch,
+                    ids[2],
+                    "mirror" if key == "mirrorSketch" else key,
+                    **options,
+                )
+                self.apply_edit(data)
+                self.refresh()
+            return
         if key in ("edit", "delete") and not ids:
             raise ValueError("Select an item in the history first")
         if key == "parameter" or (key in ("edit", "delete") and ids[0] == "parameter"):
@@ -1253,6 +1299,13 @@ class Modeller(QMainWindow):
                         return
                     f.update(values)
             elif section == "point":
+                if idx in f.get("derived", {}):
+                    if key != "delete":
+                        raise ValueError("Edit the source points of this linked point")
+                    del f["derived"][idx]
+                    self.apply_edit(data)
+                    self.refresh()
+                    return
                 if idx in f.get("projections", {}):
                     if key != "delete":
                         raise ValueError("Edit the projected source in History")
@@ -1309,6 +1362,8 @@ class Modeller(QMainWindow):
                 if (
                     values["release_last_point"]
                     and names
+                    and names[-1] not in f.get("derived", {})
+                    and names[-1] not in f.get("projections", {})
                     and names[-1] not in f.setdefault("free", [])
                 ):
                     f["free"].append(names[-1])
