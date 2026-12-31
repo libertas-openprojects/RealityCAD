@@ -107,6 +107,35 @@ def test_workspace_shared_geometry_and_projection():
     workspace.close()
 
 
+def right_alt(widget, pressed, *, altgr=False):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    event = QKeyEvent(
+        QEvent.KeyPress if pressed else QEvent.KeyRelease,
+        Qt.Key_AltGr if altgr else Qt.Key_Alt,
+        Qt.NoModifier,
+        108,
+        0xFE03 if altgr else 0xFFEA,
+        0,
+    )
+    QApplication.sendEvent(widget, event)
+
+
+def right_alt_click(widget, key):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    right_alt(widget, True)
+    try:
+        for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(widget, QKeyEvent(kind, key, Qt.AltModifier))
+    finally:
+        right_alt(widget, False)
+
+
 def test_finder_and_toolbar():
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import Qt, QPoint
@@ -146,7 +175,7 @@ def test_finder_and_toolbar():
     window.rail.buttons[5].click()
     assert window.tabs.currentWidget() == window.details
     window.open_finder(group="Display")
-    QTest.keyClick(finder, Qt.Key_G, Qt.AltModifier)
+    right_alt_click(finder, Qt.Key_G)
     app.processEvents()
     assert not finder.isVisible()
     assert all(not v.grid for v in window.space.views.values())
@@ -300,7 +329,7 @@ def test_finder_shortcut_scopes_and_reset():
     assert "Display" in window.finder.heading.text()
     QTest.keyClicks(window.finder.search, "gr")
     assert window.finder.row_keys["D"].data(Qt.UserRole) == "grid"
-    QTest.keyClick(window.finder.search, Qt.Key_D, Qt.AltModifier)
+    right_alt_click(window.finder.search, Qt.Key_D)
     app.processEvents()
     assert not window.actions_by_id["grid"].isChecked()
     dialog = ShortcutDialog(window, window.bindings)
@@ -1964,7 +1993,7 @@ def test_cursor_prefix_search_and_alt_selection(tmp_path):
     QTest.keyClicks(finder.search, "CH")
     QTest.keyClick(finder.search, Qt.Key_V, Qt.AltModifier)
     assert finder.search.text() == "CH" and names() == {"Chamfer"} and not calls
-    QTest.keyClick(finder.search, ord(hint(rows()[0])), Qt.AltModifier)
+    right_alt_click(finder.search, ord(hint(rows()[0])))
     app.processEvents()
     assert calls == ["chamfer"] and not finder.isVisible()
     editor.close()
@@ -2067,12 +2096,59 @@ def test_rotary_click_and_menu_mnemonic_conflict():
     (front,) = f.tiles
     tag = front.findChild(QLabel, "key")
     assert tag.text() == "F"
-    QTest.keyPress(f.search, Qt.Key_Alt)
-    assert tag.property("altHeld")
-    QTest.keyRelease(f.search, Qt.Key_Alt)
-    assert not tag.property("altHeld")
+    assert "Right Alt" in f.heading.text()
     QTest.keyClick(f.search, Qt.Key_F, Qt.AltModifier)
+    assert f.isVisible() and not tag.property("altHeld")
+    right_alt(f.search, True, altgr=True)
+    assert tag.property("altHeld")
+    right_alt(f.search, False, altgr=True)
+    assert not tag.property("altHeld")
+    right_alt_click(f.search, Qt.Key_F)
     app.processEvents()
     assert not f.isVisible() and w.space.active.name == "Front"
     assert not app.activePopupWidget()
+    w.close()
+
+
+def test_right_alt_reserved_outside_finder():
+    from PySide6.QtCore import Qt, QEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.window import Window, ShortcutDialog
+
+    app = QApplication.instance() or QApplication([])
+    w = Window()
+    w.show()
+    app.processEvents()
+    w.bindings.current["grid"] = "Alt+J"
+    w.apply_shortcuts()
+    grid = w.actions_by_id["grid"]
+    initial = grid.isChecked()
+    right_alt_click(w, Qt.Key_1)
+    right_alt_click(w, Qt.Key_J)
+    right_alt_click(w, Qt.Key_F)
+    app.processEvents()
+    assert not app.activePopupWidget() and not w.in_modelling
+    assert grid.isChecked() == initial
+    QTest.keyClick(w, Qt.Key_J, Qt.AltModifier)
+    assert grid.isChecked() != initial
+
+    dialog = ShortcutDialog(w, w.bindings)
+    original = dialog.capture.keySequence()
+    right_alt_click(dialog.capture, Qt.Key_J)
+    assert dialog.capture.keySequence() == original
+    dialog.close()
+
+    w.open_finder()
+    f = w.finder
+    f.search.setText("gr")
+    right_alt(f.search, True, altgr=True)
+    QApplication.sendEvent(
+        f.search, QKeyEvent(QEvent.KeyPress, Qt.Key_G, Qt.GroupSwitchModifier, "ŋ")
+    )
+    right_alt(w, False, altgr=True)
+    app.processEvents()
+    assert not f.isVisible() and grid.isChecked() == initial
+    assert not f.right_alt.held
     w.close()

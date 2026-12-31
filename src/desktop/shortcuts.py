@@ -1,12 +1,23 @@
 """One editable key combination per command, scoped to the workspace or Finder."""
 
 import json
-from pathlib import Path
 import re
+import sys
+from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, QStandardPaths, Qt
+from PySide6.QtCore import (
+    QEvent,
+    QIODevice,
+    QObject,
+    QSaveFile,
+    QSignalBlocker,
+    QStandardPaths,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QHBoxLayout,
     QHeaderView,
@@ -21,6 +32,59 @@ from PySide6.QtWidgets import (
 
 from .commands import GROUPS
 from .theme import icon
+
+
+def is_right_alt(event):
+    """Qt shares AltModifier between both sides. Match the physical modifier press."""
+    if event.key() == Qt.Key_AltGr:
+        return True
+    if event.key() != Qt.Key_Alt:
+        return False
+    # XKB Alt_R, Windows VK_RMENU and macOS right Option respectively.
+    if event.nativeVirtualKey() in (0xFFEA, 0xA5, 0x3D):
+        return True
+    if sys.platform == "win32":
+        return event.nativeScanCode() == 0x138
+    return sys.platform.startswith("linux") and event.nativeScanCode() == 108
+
+
+class RightAlt(QObject):
+    """Reserve Right Alt before Qt resolves menu and window shortcuts."""
+
+    changed = Signal(bool)
+
+    @classmethod
+    def shared(cls):
+        app = QApplication.instance()
+        if not hasattr(app, "finder_modifier"):
+            app.finder_modifier = cls(app)
+            app.installEventFilter(app.finder_modifier)
+        return app.finder_modifier
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.held = False
+
+    def set_held(self, value):
+        if self.held != value:
+            self.held = value
+            self.changed.emit(value)
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind == QEvent.ApplicationDeactivate:
+            self.set_held(False)
+        elif kind == QEvent.ShortcutOverride and (self.held or is_right_alt(event)):
+            event.accept()
+            return True
+        elif kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            if is_right_alt(event):
+                if not event.isAutoRepeat():
+                    self.set_held(kind == QEvent.KeyPress)
+                return True
+            if self.held and isinstance(obj, QKeySequenceEdit):
+                return True
+        return False
 
 
 def preferences_path():
@@ -60,6 +124,8 @@ class Bindings:
             if not isinstance(value, str):
                 raise ValueError(f"Invalid shortcut for {title}")
             seq = QKeySequence(value)
+            if seq.count() == 1 and seq[0].key() == Qt.Key_AltGr:
+                raise ValueError("Right Alt is reserved for Tool Finder.")
             if seq.count() != 1 or seq.toString() != value:
                 raise ValueError(f"Invalid shortcut for {title}")
             if key.startswith("tile."):
@@ -129,6 +195,11 @@ class ShortcutDialog(QDialog):
         self.search.addAction(icon("Search"), QLineEdit.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         layout.addWidget(self.search)
+        layout.addWidget(
+            QLabel(
+                "Right Alt (AltGr) is reserved for Tool Finder. Use Left Alt for other shortcuts."
+            )
+        )
         self.listing = QTreeWidget()
         self.listing.setRootIsDecorated(False)
         self.listing.setHeaderLabels(["Command", "Context", "Shortcut"])
@@ -197,9 +268,9 @@ class ShortcutDialog(QDialog):
             widget.setEnabled(row is not None)
         if row:
             kind = (
-                "Alt + Shift + a letter"
+                "Left Alt + Shift + a letter"
                 if self.key.startswith("tile.")
-                else "one letter (use Left Alt in Finder)"
+                else "one letter (use Right Alt in Finder)"
                 if self.key.startswith("tool.")
                 else "a key combination"
             )

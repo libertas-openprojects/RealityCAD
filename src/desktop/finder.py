@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from .commands import GROUPS
+from .shortcuts import RightAlt
 from .theme import COLORS, SIZE, icon
 
 
@@ -34,7 +35,8 @@ class Finder(QWidget):
         self.hide()
         self.actions = actions
         self.tiles = []
-        self.right_alt = False
+        self.right_alt = RightAlt.shared()
+        self.right_alt.changed.connect(self.modifier_changed)
         self.row_keys = {}
         self.catalogue = groups
         self.group = next((i for i, g in enumerate(groups) if g[0] == "Measure"), 0)
@@ -106,12 +108,12 @@ class Finder(QWidget):
                 name = action.text().replace("&&", "&")
                 image = action.icon()
                 enabled = action.isEnabled()
-                shortcut = "Left Alt + " + letter if enabled and letter else ""
+                shortcut = "Right Alt + " + letter if enabled and letter else ""
             else:
                 name, symbol, letter, _ = self.groups[i]
                 image = icon(symbol)
                 enabled = True
-                shortcut = "Alt+Shift+" + letter if letter else ""
+                shortcut = "Left Alt+Shift+" + letter if letter else ""
             tile.setAccessibleName(name)
             tile.setToolTip(f"{name}  ·  {shortcut}" if shortcut else name)
             tile.setIcon(image)
@@ -140,7 +142,6 @@ class Finder(QWidget):
 
     def popup(self, point):
         self.setGeometry(self.parent().rect())
-        self.right_alt = False
         self.anchor = self.mapFromGlobal(point)
         self.show()
         self.raise_()
@@ -247,7 +248,7 @@ class Finder(QWidget):
         if query:
             tools = self.matches(query)
         title = "Search" if query else name
-        self.heading.setText(f"{title}    ·    Left Alt + key")
+        self.heading.setText(f"{title}    ·    Right Alt + key")
         self.row_keys.clear()
         self.results.clear()
         for key, hint in tools:
@@ -275,6 +276,8 @@ class Finder(QWidget):
             row = QListWidgetItem("No matching tools", self.results)
             row.setFlags(Qt.NoItemFlags)
         self.populate_ring(tools)
+        if self.right_alt.held:
+            self.highlight_keys(True)
 
     def hover(self, row):
         if row.flags() & Qt.ItemIsEnabled:
@@ -285,6 +288,10 @@ class Finder(QWidget):
             action = self.actions[row.data(Qt.UserRole)]
             self.dismiss()
             QTimer.singleShot(0, action.trigger)
+
+    def modifier_changed(self, held):
+        if self.isVisible():
+            self.highlight_keys(held)
 
     def highlight_keys(self, held):
         for label in self.findChildren(QLabel, "key"):
@@ -317,24 +324,15 @@ class Finder(QWidget):
         if event.type() == QEvent.ShortcutOverride:
             event.accept()
             return True
-        if event.type() in (QEvent.KeyPress, QEvent.KeyRelease) and event.key() in (
-            Qt.Key_Alt,
-            Qt.Key_AltGr,
-        ):
-            # Qt usually reports both Alt keys as AltModifier. Exclude AltGr
-            # and native right Alt where the platform identifies the side.
-            self.right_alt = event.type() == QEvent.KeyPress and (
-                event.key() == Qt.Key_AltGr
-                or event.nativeVirtualKey() in (0xFFEA, 0xA5, 0x3D)
-            )
-            self.highlight_keys(event.type() == QEvent.KeyPress and not self.right_alt)
-            return True
         if event.type() != QEvent.KeyPress:
             return False
         key = event.key()
         letter = chr(key) if Qt.Key_A <= key <= Qt.Key_Z else ""
         if key == Qt.Key_Escape:
             self.dismiss()
+        elif self.right_alt.held:
+            if letter in self.row_keys and not event.isAutoRepeat():
+                self.execute(self.row_keys[letter])
         elif key in (Qt.Key_Return, Qt.Key_Enter):
             self.execute(self.results.currentItem())
         elif key in (Qt.Key_Down, Qt.Key_Up):
@@ -345,16 +343,10 @@ class Finder(QWidget):
                     self.results.setCurrentRow(n)
                     break
         elif event.modifiers() & Qt.AltModifier:
-            if self.right_alt or event.modifiers() & (
-                Qt.ControlModifier | Qt.GroupSwitchModifier | Qt.MetaModifier
+            if (
+                event.modifiers() == (Qt.AltModifier | Qt.ShiftModifier)
+                and not event.isAutoRepeat()
             ):
-                return False
-            if event.isAutoRepeat():
-                return True
-            category = bool(event.modifiers() & Qt.ShiftModifier)
-            if not category and letter in self.row_keys:
-                self.execute(self.row_keys[letter])
-            elif category:
                 for i, (_, _, hint, _) in enumerate(self.groups):
                     if hint and hint == letter:
                         self.choose(i)
