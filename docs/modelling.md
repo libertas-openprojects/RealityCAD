@@ -32,7 +32,7 @@ To compare simulations after changing a dimension, open
 **Send to inspection** switches to **5 · Inspect** with a STEP snapshot of
 the current solids, including unsaved edits. Your project stays open.
 Switching phases alone keeps the previous inspection model. After changing
-the design, send it again to refresh the snapshot and check the inputs of
+the design, click **Outdated** to refresh the snapshot and check the inputs of
 any motion program or simulation before rerunning it.
 
 ## Sketch controls
@@ -50,10 +50,9 @@ any motion program or simulation before rerunning it.
 | Edit or remove | Double-click a history row to edit it. Select a row and press **Delete** to remove it. Remove dependent features first. |
 | Find a command | Right-click in either view or press **Space**, then **/** to search. Customise modeller bindings under **View → Keyboard shortcuts…**. |
 
-Click a sketch in History to return to its plane. Each new feature goes
-at the end of the history. If an edit breaks a later feature, RealityCAD
-keeps the previous model. Remove the dependent operation first if you need
-to leave its profile open while editing.
+Click a sketch in History to return to its plane. To open a profile while
+editing it, use [Edit sketch in draft](#replace-a-profile-used-by-later-features).
+New features go at the end unless you [insert them earlier](#insert-or-move-a-feature).
 
 ## Dimensions and constraints
 
@@ -76,7 +75,7 @@ The free DOF count estimates how many independent coordinates can still change.
 | Horizontal, vertical, coincident | `p1 p2` | Match Y, X or both coordinates. |
 | Parallel, perpendicular, equal | `p1 p2 p3 p4` | Compare the segment from p1 to p2 with the segment from p3 to p4. Equal matches lengths. |
 
-The last two rows ignore **Value**. A partially constrained sketch can have
+Only dimensions and angles use **Value**. A partially constrained sketch can have
 multiple solutions. Check the rebuilt shape before using it.
 
 ## Pick geometry and create references
@@ -116,8 +115,8 @@ rules in the error message and the highlighted entries in History.
 Select a feature and choose **Edit → Suppress / resume** to toggle it.
 Suppression fails if another active feature still needs that input.
 **Edit → View history here** displays the output at an earlier step.
-Choose **Edit → Show final model** to resume editing. A rebuild reuses
-the unchanged prefix of History while its driving values remain unchanged.
+Choose **Edit → Show final model** to resume editing. Unchanged branches
+can reuse earlier geometry when their inputs match.
 
 ## Solid tools and references
 

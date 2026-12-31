@@ -1,6 +1,19 @@
 # Phase 1 — Modelling implementation plan
 
-This plan covers the first desktop workspace. It reflects the code at `8ca93ae`. The priorities and completion criteria below are proposed. They describe future work.
+The original gap assessment below describes the desktop workspace at `8ca93ae`. See the [modelling guide](modelling.md) for current controls and [project studies](linked-studies.md) for report history.
+
+## Implementation record
+
+| Scope | Commit | Coverage and limits |
+|---|---|---|
+| Sketch drafts | `c12317e` | Apply, cancel, local undo and replay of downstream features. Uncommitted drafts are session-only. |
+| Reference repair | `bcda8cb` | Dependency display, explicit replacement and split repair. Identical geometric witnesses can still be indistinguishable. |
+| History | `4b76882` | Earlier insertion and guarded moves. Automatic insertion follows a single body chain. |
+| Sketch feedback | `4db7ce2` | Canvas editing, local constraint diagnostics, straight segment snaps and parallel circular projections. |
+| Previews | `6fdb050` | Background feature dialogs, cancellation and reuse of unchanged branches. Committing and draft validation remain synchronous. |
+| STEP reconstruction | `7255cdf` | Rotated stock, parallel bores, counterbores and rectangular blind pockets. Both solid differences must be empty. |
+| Revisions | `2616ed1` | Named snapshots, inspection refresh, report history and revision provenance. Arbitrary support mapping remains a separate Analysis task. |
+| Optional tools | `467909f`, `a637573`, `a321322` | Parallel target planes, through cuts, closed regions, multiple edges, grouped arrays, linked sketch edits and slots. |
 
 [Modelling](modelling.md) already supports parameter-driven sketches, solid features, patterns, selected-face references, limited STEP editing, undo, recovery and export. [Project studies](linked-studies.md) already track changes and can rerun after edits. The main gap is keeping a model editable as its history grows.
 

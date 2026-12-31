@@ -1842,3 +1842,49 @@ def test_superseded_preview_is_discarded():
     app.processEvents()
     assert preview.message.text().startswith("Preview")
     dialog.reject()
+
+
+def test_repair_split_selection_in_transaction(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from src.cad.topology import pick
+    from src.cad.project import Project
+    from src.desktop.modelling import Modeller
+    from src.desktop import cad_tools
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path)
+    p = w.project
+    p.add("stock", "Block", origin=[0, 0, 0], size=[10, 20, 5])
+    ray = [[5, 3, 10], [0, 0, -1]]
+    p.add(
+        "anchor",
+        "Top",
+        body="Block",
+        reference=pick(p.model.solids["Block"], "face", ray, 0.01),
+    )
+    p.add("stock", "Groove", origin=[-1, 8, 4], size=[12, 2, 2])
+    p.add("cut", "Split", body="Block", tool="Groove")
+    original = p.data
+    change = p.data
+    change["features"].append(
+        dict(id="Lift", kind="offsetFace", body="Split", face="Top", distance=1)
+    )
+    monkeypatch.setattr(cad_tools, "repick", lambda *_: None)
+    with pytest.raises(ValueError, match="cancelled"):
+        w.apply_edit(change)
+    assert p.data == original
+
+    def choose(owner, body, solid, kind, context):
+        assert body == "Split" and "Lift" in context
+        return pick(solid, kind, ray, 0.01)
+
+    monkeypatch.setattr(cad_tools, "repick", choose)
+    w.apply_edit(change)
+    assert p.data["features"][-1]["face"] == "Repair1"
+    assert Project.open(w.recovery).model.shape().volume == pytest.approx(1060)
+    p.undo()
+    assert p.data == original
+    w.path = tmp_path / "repaired.rcad"
+    w.save()
+    w.close()
+    app.processEvents()
