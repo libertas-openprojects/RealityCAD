@@ -176,3 +176,29 @@ def test_invalid_edits_preserve_recovery(tmp_path):
     with pytest.raises(OSError):
         p.parameter("width", "12")
     assert p.model.shape().volume == pytest.approx(1000)
+
+
+def test_snapshot_interference_and_manifest(tmp_path):
+    import json
+
+    from src.gate.runner import run
+    from src.gui.worker import preview
+    from src.provenance.manifest import validate
+
+    p = block()
+    draw(p, "cylinder", "circle", [5, 10], [7, 10])
+    p.add("extrude", "plug", sketch="cylinder", depth=8)
+    for name, expected in [("interference", "FAIL"), ("united", "PASS")]:
+        if name == "united":
+            p.add("union", "joined", body="pad", tool="plug")
+        path = tmp_path / f"{name}.step"
+        p.export(path)
+        view = preview(path, tmp_path)
+        assert len(view["parts"]) == len(p.model.outputs)
+        validate(json.loads((tmp_path / (view["preview"] + ".json")).read_text()))
+        report, gate = run(path, tmp_path, contract="generic")
+        record = json.loads(report.read_text())
+        validate(record)
+        assert gate["verdict"] == expected
+        if expected == "FAIL":
+            assert any(f["check"] == "interference" for f in record["findings"])
