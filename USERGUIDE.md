@@ -23,10 +23,13 @@ For a desktop icon, run `./realitycad-desktop --shortcut` and open
 
 ### Create a part
 
-Press **Ctrl+N** to open the modeller. Choose **New sketch**, draw a
-rectangle and choose **Extrude**. Save the editable model as an `.rcad`
-project. **Send to inspection** opens a STEP snapshot for measurement
-and simulation. See [sketch controls, constraints and solid tools](docs/modelling.md).
+Choose **7 · Modelling** on the left rail or press **Alt+7**. Choose
+**New sketch**, draw a rectangle and choose **Extrude**. Press **Ctrl+S**
+to save the editable `.rcad` project.
+
+**Send to inspection** opens a STEP snapshot in **4 · Inspect**. Return
+with **Alt+7** to keep editing. Send again to update the snapshot.
+**Ctrl+N** starts a new project. See [sketch controls, constraints and solid tools](docs/modelling.md).
 
 Open [plate.rcad](docs/examples/plate.rcad) with **File → Open RealityCAD
 project…** to try an existing model. Double-click **width** in History
@@ -40,7 +43,7 @@ in the modeller.
 
 ### Open a model
 
-Press **Ctrl+O** to replace the example machine with your STEP file, or
+Outside Modelling, press **Ctrl+O** to open a STEP file, or
 launch with `./realitycad-desktop "path/to/model.step"`. The app uses a
 copy in `build/gui/`.
 
@@ -320,7 +323,8 @@ Right-click a view or press **Space** for **Tool Finder**.
   For Radius, press **Alt+M** for Measure, then **R**.
 - **Esc** closes Finder. The lower-left gear opens display tools.
 
-In **Window → Keyboard Shortcuts…**, select a command, click the shortcut
+Use **View → Keyboard shortcuts…** in Modelling and **Window → Keyboard
+Shortcuts…** in the other phases. Select a command, click the shortcut
 field, and press the new keys. Resolve conflicts before saving. Finder
 categories can reuse letters. **Restore default** resets one command.
 **Reset all** resets every binding.

@@ -1,8 +1,12 @@
 # Parametric modelling
 
-Open **File → New parametric model…** in RealityCAD Desktop or press
-**Ctrl+N**. To modify an existing design, choose **File → Open RealityCAD
-project…** and select an `.rcad` file. Try the [sample plate](examples/plate.rcad).
+Choose **7 · Modelling** on the left rail or press **Alt+7**. The sketch
+canvas, feature history and 3D view open in the main window. Switch to
+any other phase and return with **Alt+7** to resume the same project.
+
+Use **Ctrl+N** to start a new project or **File → Open RealityCAD project…**
+to open an `.rcad` file. Try the [sample plate](examples/plate.rcad).
+**File → Close project** ends the editing session.
 
 ![The sample plate in the modeller. History shows four parameters, a sketch, the extrusion and a fillet.](modeller.png)
 
@@ -25,10 +29,11 @@ To compare simulations after changing a dimension, open
 6. Press **Ctrl+S** and save an `.rcad` project. **File → Export STEP…**
    creates a separate solid model for other applications.
 
-**Send to inspection** closes the modeller and opens a STEP snapshot in the
-main workspace. Save the project when prompted to retain the editable history.
-The snapshot stays independent. After changing a design, send it again and
-check the inputs of any motion program or simulation before rerunning it.
+**Send to inspection** switches to **4 · Inspect** with a STEP snapshot of
+the current solids, including unsaved edits. Your project stays open.
+Switching phases alone keeps the previous inspection model. After changing
+the design, send it again to refresh the snapshot and check the inputs of
+any motion program or simulation before rerunning it.
 
 ## Sketch controls
 
@@ -173,8 +178,8 @@ workspace does not reconstruct its construction history.
 The desktop writes each successful edit to `build/gui/autosave.rcad`.
 After an interruption, open the modeller and choose **Yes** to recover,
 then save under a project name. **No** discards the recovery copy.
-Undo history lasts for the editing session. One modelling window can own
-the recovery folder at a time.
+Undo history lasts for the editing session. Only one RealityCAD instance can use
+the modelling recovery folder at a time.
 
 ## Scripting
 
