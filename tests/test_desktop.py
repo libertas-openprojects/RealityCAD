@@ -1530,3 +1530,50 @@ def test_modelling_pick_preview_and_repair(tmp_path, monkeypatch):
     w.path = tmp_path / "test.rcad"
     w.save()
     w.close()
+
+
+def test_project_study_worker(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtTest import QTest
+    from src.cad.studies import attach
+    from src.desktop.modelling import Modeller
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path)
+    w.project.parameter("width", 5)
+    w.project.add("stock", "Block", origin=[0, 0, 0], size=["width", 5, 5])
+    attach(
+        w.project,
+        "mass",
+        dict(
+            version=1,
+            materials={
+                "solid_1": dict(name="example", source="synthetic", density_kg_m3=1000)
+            },
+        ),
+    )
+    w.refresh()
+    w.command("studies")
+    panel = w.studies
+
+    def wait():
+        for _ in range(600):
+            if not panel.job and not panel.timer.isActive():
+                break
+            QTest.qWait(50)
+        assert panel.state.text().startswith("Current"), panel.state.text()
+
+    panel.start()
+    wait()
+    w.project.parameter("width", 10)
+    w.refresh()
+    assert "Outdated" in panel.state.text()
+    panel.auto.setChecked(True)
+    wait()
+    assert (
+        len(panel.records["mass"]) == 2
+        and panel.comparison.toPlainText().count("solid_1 mass") == 2
+    )
+    w.path = tmp_path / "bound.rcad"
+    w.save()
+    w.close()

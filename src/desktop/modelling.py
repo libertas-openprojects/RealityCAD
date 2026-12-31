@@ -126,6 +126,7 @@ GROUPS = (
             ("fit", "F"),
             ("finder", "T"),
             ("keys", "K"),
+            ("studies", "U"),
             ("face", "A"),
             ("edge", "E"),
             ("vertex", "V"),
@@ -146,6 +147,7 @@ GROUPS = (
     ),
 )
 NAMES = {
+    "studies": "Project studies",
     "face": "Pick face",
     "edge": "Pick edge",
     "vertex": "Pick vertex",
@@ -436,6 +438,7 @@ class Modeller(QMainWindow):
                     "constraint",
                     "fit",
                     "inspect",
+                    "studies",
                 ],
             ),
             (
@@ -470,6 +473,9 @@ class Modeller(QMainWindow):
             self.bindings.load()
         except (ValueError, OSError) as exc:
             QMessageBox.warning(self, "Using default shortcuts", str(exc))
+        from .project_studies import Studies
+
+        self.studies = Studies(self)
         self.shortcuts()
         self.refresh()
         if self.project.model.outputs:
@@ -486,6 +492,7 @@ class Modeller(QMainWindow):
         return item
 
     def refresh(self):
+        self.studies.refresh()
         m = self.project.model
         data = self.project.data
         self.setWindowTitle(
@@ -680,6 +687,9 @@ class Modeller(QMainWindow):
 
     def command(self, key):
         p = self.project
+        if key == "studies":
+            self.studies.show()
+            return
         if key == "restore":
             self.refresh()
             return
@@ -1004,6 +1014,13 @@ class Modeller(QMainWindow):
         return True
 
     def leave(self):
+        if self.studies.job:
+            QMessageBox.warning(
+                self,
+                "Study running",
+                "Wait for the running study to finish before closing the project.",
+            )
+            return False
         if self.project.data != self.saved:
             result = QMessageBox.question(
                 self,
