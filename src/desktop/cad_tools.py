@@ -15,9 +15,9 @@ from PySide6.QtCore import (
     Qt,
 )
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
-from src.cad.topology import pick, resolve
+from src.cad.topology import items, pick, resolve, signature
 
 from .theme import COLORS
 from .view import View
@@ -169,7 +169,17 @@ def repick(owner, body, solid, kind, context=None):
     view = PickView()
     view.load(meshes({body: solid}))
     layout.addWidget(view)
-    status = QLabel(f"Rotate the model and click a replacement {kind}.")
+    candidates = list(items(solid, kind))
+    choices = QComboBox()
+    choices.addItem(f"Click a {kind} or choose one by centre (mm)…")
+    for i, item in enumerate(candidates, 1):
+        centre = item.center() if kind == "vertex" else item.center(b.CenterOf.MASS)
+        geometry = "Point" if kind == "vertex" else item.geom_type.name
+        choices.addItem(f"{i} · {geometry} · " + ", ".join(f"{n:.6g}" for n in centre))
+    layout.addWidget(choices)
+    status = QLabel(
+        "Confirm the highlighted replacement. Hidden edges are outlined too."
+    )
     layout.addWidget(status)
     buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
     ok = buttons.button(QDialogButtonBox.Ok)
@@ -179,20 +189,39 @@ def repick(owner, body, solid, kind, context=None):
     layout.addWidget(buttons)
     result = None
 
-    def select(index, ray):
+    def highlight(index):
         nonlocal result
+        result = None
+        ok.setEnabled(False)
+        view.outlines = ()
+        view.update()
+        if not index:
+            status.setText(f"Choose a replacement {kind}.")
+            return
         try:
-            result = pick(solid, kind, ray, 12 / view.scale())
-            view.mark(resolve(solid, result))
-            status.setText(
-                f"{kind} · {result['geometry']} · relative centre "
-                + ", ".join(f"{n:.4g}" for n in result["center"])
-            )
+            item = candidates[index - 1]
+            view.mark(item)
+            ref = signature(solid, kind, item)
+            if not resolve(solid, ref).is_same(item):
+                raise ValueError("Unstable pick")
+            result = ref
+            status.setText("Check the highlighted replacement before confirming.")
             ok.setEnabled(True)
         except Exception as exc:
-            ok.setEnabled(False)
             status.setText(str(exc))
 
+    def select(index, ray):
+        try:
+            ref = pick(solid, kind, ray, 12 / view.scale())
+            item = resolve(solid, ref)
+            choices.setCurrentIndex(
+                next(i for i, c in enumerate(candidates, 1) if c.is_same(item))
+            )
+        except Exception as exc:
+            choices.setCurrentIndex(0)
+            status.setText(str(exc))
+
+    choices.currentIndexChanged.connect(highlight)
     view.hit.connect(select)
     if dialog.exec():
         return result

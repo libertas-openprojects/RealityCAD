@@ -223,7 +223,8 @@ use committed models only. A draft is lost if the app crashes.
 
 Hover over a feature name to see its inputs and affected features and studies.
 If a pick no longer resolves, review the affected items in the repair window.
-Click the replacement on the indicated body, check its outline and confirm.
+Click the replacement on the indicated body or choose it by centre coordinates
+from the list. Check the highlighted outline and confirm.
 For a split reference used by a finishing operation the editor adds a new
 pick immediately before that operation, preserving earlier uses. Replacing
 a study-bound pick requires reviewing the study binding.

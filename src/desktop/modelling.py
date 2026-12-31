@@ -380,7 +380,12 @@ def feature_form(owner, kind, old=None):
     else:
         fields = {
             "id": unique(
-                [f["id"] for f in owner.working.data["features"]], kind.capitalize()
+                [
+                    f["id"]
+                    for f in owner.working.data["features"]
+                    + (owner.tail if owner.draft else [])
+                ],
+                kind.capitalize(),
             ),
             **fields,
         }
@@ -523,6 +528,7 @@ class Modeller(QMainWindow):
                     "parameter",
                     "plane",
                     "sketch",
+                    "draft",
                     "constraint",
                     "fit",
                     "inspect",
@@ -611,20 +617,25 @@ class Modeller(QMainWindow):
     def working(self):
         return self.draft or self.project
 
-    blocked_in_draft = {
-        "draft",
-        "checkpoint",
-        "restoreRevision",
-        "insert",
-        "save",
-        "saveAs",
-        "open",
-        "studies",
-        "inspect",
-        "export",
-        "rollback",
-        "restore",
-    }
+    blocked_in_draft = frozenset(
+        {
+            "face",
+            "edge",
+            "vertex",
+            "draft",
+            "checkpoint",
+            "restoreRevision",
+            "insert",
+            "save",
+            "saveAs",
+            "open",
+            "studies",
+            "inspect",
+            "export",
+            "rollback",
+            "restore",
+        }
+    )
 
     def begin_draft(self, key, insert=False):
         if self.studies.job:
@@ -648,9 +659,10 @@ class Modeller(QMainWindow):
             # Follow an unbranched replacement of the selected output only.
             body = self.insert_after
             for f in data["features"]:
-                if f.get("body") == body and f["id"] in self.draft.model.solids:
-                    body = f["id"]
-                elif f.get("seed") == body and f["id"] in self.draft.model.solids:
+                if (
+                    body in (f.get("body"), f.get("seed"))
+                    and f["id"] in self.draft.model.solids
+                ):
                     body = f["id"]
             if body != self.insert_after:
                 if any(
@@ -699,7 +711,11 @@ class Modeller(QMainWindow):
         self.tree.clear()
         group = self.row(self.tree, "Parameters", "mm / degrees")
         for k, expr in data["parameters"].items():
-            self.row(group, k, f"{expr} = {m.number.values[k]:g}", "parameter", k)
+            row = self.row(group, k, f"{expr} = {m.number.values[k]:g}", "parameter", k)
+            row.setToolTip(
+                0,
+                "Used by · " + (", ".join(history.affected(links, "$" + k)) or "None"),
+            )
         group.setExpanded(True)
         if self.active not in m.sketches:
             self.active = next(reversed(m.sketches), None)
@@ -963,12 +979,7 @@ class Modeller(QMainWindow):
 
     def command(self, key):
         p = self.working
-        if self.draft and key in self.blocked_in_draft | {
-            "insert",
-            "face",
-            "edge",
-            "vertex",
-        }:
+        if self.draft and key in self.blocked_in_draft:
             raise ValueError("Apply or cancel the draft first.")
         if key in ("applyDraft", "cancelDraft"):
             if not self.draft:

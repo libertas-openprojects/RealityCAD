@@ -1888,3 +1888,28 @@ def test_repair_split_selection_in_transaction(tmp_path, monkeypatch):
     w.save()
     w.close()
     app.processEvents()
+
+
+def test_repair_hidden_face_by_centre():
+    import build123d as b
+    from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox
+    from PySide6.QtCore import QTimer
+    from src.desktop.cad_tools import PickView, repick
+    from src.cad.topology import resolve
+
+    app = QApplication.instance() or QApplication([])
+    solid = b.Solid.make_box(4, 5, 6)
+    checked = []
+
+    def select():
+        dialog = app.activeModalWidget()
+        choices = dialog.findChild(QComboBox)
+        ok = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok)
+        checked.append(choices.count() == 7 and not ok.isEnabled())
+        choices.setCurrentIndex(2)
+        checked.append(bool(dialog.findChild(PickView).outlines) and ok.isEnabled())
+        dialog.accept()
+
+    QTimer.singleShot(5, select)
+    ref = repick(None, "Block", solid, "face")
+    assert all(checked) and resolve(solid, ref).is_same(solid.faces()[1])
