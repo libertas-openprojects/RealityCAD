@@ -23,12 +23,12 @@ For a desktop icon, run `./realitycad-desktop --shortcut` and open
 
 ### Create a part
 
-Choose **7 · Modelling** on the left rail or press **Alt+7**. Choose
+Choose **1 · Modelling** on the left rail or press **Alt+1**. Choose
 **New sketch**, draw a rectangle and choose **Extrude**. Press **Ctrl+S**
 to save the editable `.rcad` project.
 
-**Send to inspection** opens a STEP snapshot in **4 · Inspect**. Return
-with **Alt+7** to keep editing. Send again to update the snapshot.
+**Send to inspection** opens a STEP snapshot in **5 · Inspect**. Return
+with **Alt+1** to keep editing. Send again to update the snapshot.
 **Ctrl+N** starts a new project. See [sketch controls, constraints and solid tools](docs/modelling.md).
 
 Open [plate.rcad](docs/examples/plate.rcad) with **File → Open RealityCAD

@@ -85,7 +85,7 @@ Choose **File → Open STEP…** or press **Ctrl+O** and select a trusted
 from a terminal with `./realitycad-desktop path/to/model.step`.
 
 The app keeps a working copy in `build/gui/`. It leaves your original file
-unchanged. To design a part, press **Alt+7** and follow the
+unchanged. To design a part, press **Alt+1** and follow the
 [parametric modelling guide](modelling.md). Save the editable project as
 an `.rcad` file and choose **Send to inspection** to test a STEP snapshot.
 
@@ -243,9 +243,9 @@ menu. Click a category and choose a tool. To search, press **/**, type
 The arrow at the top right hides or restores the toolbar.
 
 The numbered buttons on the left jump to different tasks. By default,
-**Alt+1** opens properties, **Alt+2** finds parts, **Alt+3** selects a
-check profile, **Alt+4** opens measurements, **Alt+5** shows check details,
-**Alt+6** expands the report and **Alt+7** opens **Modelling**. Your project,
+**Alt+1** opens **Modelling**, **Alt+2** opens properties, **Alt+3** finds
+parts, **Alt+4** selects a check profile, **Alt+5** opens measurements,
+**Alt+6** shows check details and **Alt+7** expands the report. Your project,
 camera and undo history stay in place when you switch phases.
 
 To change a binding, open **Window → Keyboard Shortcuts…**. Search for a

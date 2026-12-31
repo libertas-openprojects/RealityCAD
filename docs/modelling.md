@@ -1,8 +1,8 @@
 # Parametric modelling
 
-Choose **7 · Modelling** on the left rail or press **Alt+7**. The sketch
+Choose **1 · Modelling** on the left rail or press **Alt+1**. The sketch
 canvas, feature history and 3D view open in the main window. Switch to
-any other phase and return with **Alt+7** to resume the same project.
+any other phase and return with **Alt+1** to resume the same project.
 
 Use **Ctrl+N** to start a new project or **File → Open RealityCAD project…**
 to open an `.rcad` file. Try the [sample plate](examples/plate.rcad).
@@ -29,7 +29,7 @@ To compare simulations after changing a dimension, open
 6. Press **Ctrl+S** and save an `.rcad` project. **File → Export STEP…**
    creates a separate solid model for other applications.
 
-**Send to inspection** switches to **4 · Inspect** with a STEP snapshot of
+**Send to inspection** switches to **5 · Inspect** with a STEP snapshot of
 the current solids, including unsaved edits. Your project stays open.
 Switching phases alone keeps the previous inspection model. After changing
 the design, send it again to refresh the snapshot and check the inputs of
