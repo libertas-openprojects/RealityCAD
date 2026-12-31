@@ -433,3 +433,15 @@ def test_study_rejects_recycled_names_and_broken_documents(tmp_path):
         report, gate = execute(source, "check", tmp_path)
         validate(json.loads(report.read_text()))
         assert gate["verdict"] == "ERROR" and "interference" not in gate["checks_run"]
+
+
+def test_pattern_reuses_boolean_tool():
+    p = block()
+    p.add("stock", "boss", origin=[2, 2, 5], size=[1, 1, 1])
+    p.add("union", "joined", body="pad", tool="boss")
+    p.add("linear", "array", seed="joined", axis="Y", count=4, pitch=4)
+    assert p.model.shape().volume == pytest.approx(1004)
+    data = p.data
+    data["features"][-1]["pitch"] = 0
+    with pytest.raises(ValueError, match="no effect"):
+        p.apply(data)

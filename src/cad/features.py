@@ -352,14 +352,14 @@ class Model:
                 else:
                     sk = self.sketches[f["sketch"]]
                     tool = b.extrude(sk.face(), amount=depth, dir=-sk.plane.z_dir)
-                self.tools[key] = tool
+                self.tools[key] = ("cut", tool)
                 result = body.cut(tool)
                 if result.volume >= body.volume:
                     raise ValueError("Cut does not remove material")
             case "linear" | "circular" | "mirror":
                 seed = f["seed"]
                 body = consume("seed")
-                tool = self.tools[seed]
+                operation, tool = self.tools[seed]
                 if f["kind"] == "mirror":
                     copies = [tool.mirror(self.reference(f["plane"]))]
                 else:
@@ -378,10 +378,16 @@ class Model:
                 result = body
                 for copy in copies:
                     before = result.volume
-                    result = result.cut(copy)
+                    result = (
+                        result.fuse(copy) if operation == "union" else result.cut(copy)
+                    )
                     carried = topology.follow(result, carried)
-                    if result.volume >= before:
-                        raise ValueError("A pattern instance removes no material")
+                    if (
+                        result.volume <= before
+                        if operation == "union"
+                        else result.volume >= before
+                    ):
+                        raise ValueError("A pattern instance has no effect")
             case "extrude":
                 sk = self.sketches[f["sketch"]]
                 depth = num(f["depth"])
@@ -432,6 +438,8 @@ class Model:
                 body, tool = consume("body"), consume("tool")
                 if f["body"] == f["tool"]:
                     raise ValueError("Choose two different solids")
+                if f["kind"] != "intersect":
+                    self.tools[key] = (f["kind"], tool)
                 result = {
                     "union": body.fuse,
                     "cut": body.cut,
