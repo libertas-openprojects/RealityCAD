@@ -1486,3 +1486,47 @@ def test_modelling_forms(tmp_path):
     w.path = tmp_path / "saved.rcad"
     w.save()
     w.close()
+
+
+def test_modelling_pick_preview_and_repair(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLineEdit
+    from PySide6.QtCore import QTimer
+    from src.desktop.modelling import Modeller
+    from src.desktop import cad_tools
+    from src.desktop.view import View
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path)
+    w.project.add("stock", "Block", origin=[0, 0, 0], size=[10, 20, 5])
+    w.refresh()
+    w.show()
+    w.command("face")
+    w.preview.hit.emit(0, [[5, 10, 30], [0, 0, -1]])
+    assert "Face1" in w.project.model.anchors
+    volumes = []
+
+    def change():
+        dialog = app.activeModalWidget()
+        dialog.findChild(QLineEdit, "distance").setText("3")
+
+        def verify():
+            view = dialog.findChild(View)
+            volumes.append(view.points[:, 2].max())
+            dialog.accept()
+
+        QTimer.singleShot(500, verify)
+
+    QTimer.singleShot(10, change)
+    w.command("offsetFace")
+    assert volumes == pytest.approx([8])
+    assert w.project.model.shape().volume == pytest.approx(1600)
+    draft = w.project.data
+    ref = draft["features"][1]["reference"]
+    original = ref.copy()
+    ref["center"] = [0, 0, 0]
+    monkeypatch.setattr(cad_tools, "repick", lambda *_: original)
+    w.apply_edit(draft)
+    assert w.project.data["features"][1]["reference"] == original
+    w.path = tmp_path / "test.rcad"
+    w.save()
+    w.close()

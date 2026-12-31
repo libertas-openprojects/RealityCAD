@@ -1,10 +1,11 @@
 """Parametric modelling workspace. Keep authored data independent of Qt widgets."""
 
+import re
 from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCursor
+from PySide6.QtGui import QAction, QCursor, QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -22,14 +23,16 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 
-from src.cad.features import SIDES, side
+from src.cad.features import SIDES, side, Model
+from src.cad import topology, imported
+from . import cad_tools
 from src.cad.project import Project
 from src.cad.sketch import RULES
 
 from .drafting import Canvas
 from .finder import Finder
 from .shortcuts import Bindings, ShortcutDialog
-from .theme import icon, stylesheet
+from .theme import icon, stylesheet, COLORS
 from .view import View
 
 GROUPS = (
@@ -50,10 +53,40 @@ GROUPS = (
         "Solid",
         "Box",
         "B",
-        (("extrude", "E"), ("revolve", "R"), ("sweep", "S"), ("loft", "L")),
+        (
+            ("extrude", "E"),
+            ("revolve", "R"),
+            ("sweep", "S"),
+            ("loft", "L"),
+            ("hole", "H"),
+            ("pocket", "P"),
+        ),
     ),
-    ("Finish", "Radius", "F", (("fillet", "F"), ("chamfer", "C"), ("shell", "S"))),
-    ("Boolean", "Boxes", "O", (("union", "U"), ("cut", "C"), ("intersect", "I"))),
+    (
+        "Finish",
+        "Radius",
+        "F",
+        (
+            ("fillet", "F"),
+            ("chamfer", "C"),
+            ("shell", "S"),
+            ("offsetFace", "O"),
+            ("reconstruct", "R"),
+        ),
+    ),
+    (
+        "Boolean",
+        "Boxes",
+        "O",
+        (
+            ("union", "U"),
+            ("cut", "C"),
+            ("intersect", "I"),
+            ("linear", "L"),
+            ("circular", "P"),
+            ("mirror", "M"),
+        ),
+    ),
     (
         "Edit",
         "SlidersHorizontal",
@@ -64,19 +97,39 @@ GROUPS = (
             ("delete", "D"),
             ("undo", "U"),
             ("redo", "R"),
+            ("suppress", "S"),
+            ("rollback", "B"),
+            ("restore", "T"),
         ),
     ),
     (
         "Reference",
         "Axis3d",
         "R",
-        (("plane", "P"), ("constraint", "C"), ("construction", "G"), ("snap", "S")),
+        (
+            ("plane", "P"),
+            ("constraint", "C"),
+            ("construction", "G"),
+            ("snap", "S"),
+            ("point", "D"),
+            ("axis", "A"),
+            ("frame", "F"),
+            ("project", "J"),
+        ),
     ),
     (
         "View",
         "View",
         "V",
-        (("select", "S"), ("fit", "F"), ("finder", "T"), ("keys", "K")),
+        (
+            ("select", "S"),
+            ("fit", "F"),
+            ("finder", "T"),
+            ("keys", "K"),
+            ("face", "A"),
+            ("edge", "E"),
+            ("vertex", "V"),
+        ),
     ),
     (
         "File",
@@ -84,6 +137,7 @@ GROUPS = (
         "D",
         (
             ("open", "O"),
+            ("imported", "M"),
             ("save", "S"),
             ("saveAs", "A"),
             ("export", "E"),
@@ -92,6 +146,21 @@ GROUPS = (
     ),
 )
 NAMES = {
+    "face": "Pick face",
+    "edge": "Pick edge",
+    "vertex": "Pick vertex",
+    "offsetFace": "Offset planar face",
+    "point": "Datum point",
+    "axis": "Datum axis",
+    "frame": "Coordinate frame",
+    "project": "Project point",
+    "imported": "Import STEP solid…",
+    "reconstruct": "Recognize stock and bores",
+    "suppress": "Suppress / resume",
+    "rollback": "View history here",
+    "restore": "Show final model",
+    "linear": "Linear pattern",
+    "circular": "Circular pattern",
     "sketch": "New sketch",
     "parameter": "Add parameter",
     "constraint": "Add constraint",
@@ -124,13 +193,14 @@ SHORTCUTS = {
 DRAW = ("line", "rectangle", "arc", "circle", "polygon")
 
 
-def ask(owner, title, fields, hint=""):
+def ask(owner, title, fields, hint="", build=None):
     """String defaults, checkboxes and (options, selected) combos."""
     dialog = QDialog(owner)
     dialog.setWindowTitle(title)
     dialog.setMinimumWidth(360)
     layout = QFormLayout(dialog)
     reads = {}
+    inputs = []
     for key, value in fields.items():
         if isinstance(value, tuple):
             options, selected = value
@@ -145,12 +215,17 @@ def ask(owner, title, fields, hint=""):
         else:
             w = QLineEdit(str(value))
             reads[key] = lambda edit=w: edit.text().strip()
+        inputs.append(w)
         w.setObjectName(key)
         layout.addRow(key.replace("_", " ").capitalize(), w)
     if hint:
         label = QLabel(hint)
         label.setWordWrap(True)
         layout.addRow(label)
+    if build:
+        cad_tools.preview(
+            dialog, layout, inputs, lambda: {k: v() for k, v in reads.items()}, build
+        )
     box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
     box.accepted.connect(dialog.accept)
     box.rejected.connect(dialog.reject)
@@ -172,7 +247,13 @@ def feature_form(owner, kind, old=None):
     bodies = list(reversed(m.outputs)) + [k for k in keys if k not in m.outputs]
     sketches = list(m.sketches)
     planes = list(m.planes)
-    if kind in ("plane", "sketch"):
+    faces = [
+        k
+        for k, (_, a) in m.anchors.items()
+        if isinstance(a, topology.b.Face) and a.geom_type == topology.b.GeomType.PLANE
+    ]
+    planes.extend(faces)
+    if kind in ("plane", "sketch", "hole", "mirror"):
         for key in bodies:
             for name in SIDES:
                 try:
@@ -183,16 +264,45 @@ def feature_form(owner, kind, old=None):
     sk = (sketches, owner.active or "")
     body = (bodies, "")
     fields = {
+        "point": dict(xyz="0 0 0"),
+        "axis": dict(start=(m.points, ""), end=(m.points, "")),
+        "frame": dict(origin=(m.points, ""), axis=(m.axes, "Z"), xpoint=(m.points, "")),
+        "stock": dict(origin="0 0 0", size="10 10 10"),
+        "hole": dict(
+            body=body,
+            plane=(planes, bodies[0] + ":Z+" if bodies else "XY"),
+            x="0",
+            y="0",
+            diameter="5",
+            depth="10",
+        ),
+        "pocket": dict(body=body, sketch=sk, depth="1"),
+        "linear": dict(seed=(m.tools, ""), axis=(m.axes, "X"), count="2", pitch="10"),
+        "circular": dict(seed=(m.tools, ""), axis=(m.axes, "Z"), count="4", angle="90"),
+        "mirror": dict(seed=(m.tools, ""), plane=(planes, "YZ")),
+        "offsetFace": dict(body=body, face=(faces, ""), distance="1"),
         "sketch": dict(plane=(planes, "XY")),
         "plane": dict(base=(planes, "XY"), offset="10", rotation="0 0 0"),
         "extrude": dict(sketch=sk, depth="10"),
-        "revolve": dict(sketch=sk, axis=("XYZ", "Z"), angle="360"),
+        "revolve": dict(sketch=sk, axis=(m.axes, "Z"), angle="360"),
         "sweep": dict(sketch=sk, path=(sketches, "")),
         "loft": dict(sections=" ".join(sketches)),
-        "shell": dict(body=body, opening=(SIDES, "Z+"), thickness="1"),
+        "shell": dict(body=body, opening=([*SIDES, *faces], "Z+"), thickness="1"),
         "fillet": dict(body=body, edges="Z+", size="1"),
         "chamfer": dict(body=body, edges="Z+", size="1"),
     }.get(kind, dict(body=body, tool=(bodies, bodies[1] if len(bodies) > 1 else "")))
+    if kind in ("fillet", "chamfer"):
+        picked = (
+            [
+                k
+                for k, (owner_id, a) in m.anchors.items()
+                if owner_id == bodies[0] and isinstance(a, topology.b.Edge)
+            ]
+            if bodies
+            else []
+        )
+        if picked:
+            fields["edges"] = picked[-1]
     if old:
         for key, v in fields.items():
             value = old.get(key, v)
@@ -224,16 +334,41 @@ def feature_form(owner, kind, old=None):
         hint = "Enter sketch IDs separated by spaces, in loft order."
     if kind == "revolve":
         hint = "Choose a global axis and angle in degrees."
-    values = ask(owner, kind.capitalize(), fields, hint)
-    if values:
-        for key in ("sections", "rotation"):
-            if key in values:
+    if kind in ("hole", "pocket"):
+        hint += " Depth goes opposite the plane normal."
+    if kind == "circular":
+        hint = "Count includes the seed. Angle is the step between copies."
+
+    def make(values):
+        for key in ("sections", "rotation", "xyz", "size", "origin"):
+            if key in values and (key not in ("size", "origin") or kind == "stock"):
                 values[key] = values[key].split()
         if kind == "plane" and len(values["rotation"]) != 3:
             raise ValueError("Enter three rotation angles")
         if kind == "sketch" and not old:
             values.update(points={}, entities=[], constraints=[], free=[])
         return dict(old or {"kind": kind}, **values)
+
+    def preview(values):
+        data = owner.project.data
+        item = make(values)
+        if old:
+            data["features"] = [
+                item if f["id"] == old["id"] else f for f in data["features"]
+            ]
+        else:
+            data["features"].append(item)
+        return Model(data, m)
+
+    values = ask(
+        owner,
+        kind.capitalize(),
+        fields,
+        hint,
+        None if kind in ("sketch", "axis", "point", "plane", "frame") else preview,
+    )
+    if values:
+        return make(values)
 
 
 class Modeller(QMainWindow):
@@ -263,6 +398,8 @@ class Modeller(QMainWindow):
         self.canvas.selected.connect(self.select_point)
         self.canvas.moved.connect(self.move_point)
         self.preview = View()
+        self.pick_kind = None
+        self.preview.hit.connect(self.capture)
         self.tabs = QTabWidget()
         self.tabs.addTab(self.canvas, "Sketch")
         self.tabs.addTab(self.preview, "3D model")
@@ -313,6 +450,9 @@ class Modeller(QMainWindow):
                     "fillet",
                     "chamfer",
                     "shell",
+                    "face",
+                    "edge",
+                    "vertex",
                 ],
             ),
         ]:
@@ -367,6 +507,8 @@ class Modeller(QMainWindow):
         for f in data["features"]:
             key = f["id"]
             node = self.row(self.tree, key, f["kind"], "feature", key)
+            if f.get("suppressed"):
+                node.setText(1, "Suppressed")
             if key not in m.sketches:
                 continue
             profile = m.sketches[key]
@@ -375,7 +517,7 @@ class Modeller(QMainWindow):
                 self.row(node, pt, ", ".join(f"{n:.5g}" for n in xy), "point", key, pt)
             for section in ("entities", "constraints"):
                 for i, e in enumerate(f.get(section, [])):
-                    self.row(
+                    rule_item = self.row(
                         node,
                         ("↳ " if e.get("construction") else "") + e["kind"],
                         " ".join(e["points"]) + " " + str(e.get("value", "")),
@@ -383,15 +525,14 @@ class Modeller(QMainWindow):
                         key,
                         i,
                     )
+                    if section == "constraints":
+                        rule_item.setText(0, f"#{i + 1} {e['kind']}")
             node.setExpanded(key == self.active)
         self.load_sketch()
-        meshes = []
-        for key, solid in m.outputs.items():
-            vertices, triangles = solid.tessellate(0.05)
-            meshes.append(
-                dict(id=key, xyz=[tuple(v) for v in vertices], indices=triangles)
-            )
+        meshes = cad_tools.meshes(m.outputs)
         self.preview.load(meshes)
+        self.rolled = False
+        self.pick_kind = None
         self.statusBar().showMessage(
             f"{self.canvas.tool.capitalize()} active   ·   Esc to select or drag points"
             if self.canvas.tool
@@ -431,9 +572,55 @@ class Modeller(QMainWindow):
         self.canvas.load(spec, self.project.model.sketches.get(self.active))
         self.tabs.setTabText(0, "Sketch   ·   " + (self.active or "New"))
 
+    def capture(self, index, ray):
+        if not self.pick_kind:
+            return
+        try:
+            body = self.preview.parts[index]["id"]
+            solid = self.project.model.solids[body]
+            ref = topology.pick(solid, self.pick_kind, ray, 12 / self.preview.scale())
+            name = unique(
+                [f["id"] for f in self.project.data["features"]],
+                self.pick_kind.capitalize(),
+            )
+            self.project.add("anchor", name, body=body, reference=ref)
+            self.refresh()
+            self.statusBar().showMessage(f"Saved {name} on {body} · {ref['geometry']}")
+        except Exception as exc:
+            self.statusBar().showMessage(str(exc))
+
+    def apply_edit(self, data):
+        try:
+            self.project.apply(data)
+            return
+        except ValueError as exc:
+            if "Repair the reference" not in str(exc):
+                raise
+        for i, f in enumerate(data["features"]):
+            if f["kind"] != "anchor" or f.get("suppressed"):
+                continue
+            prefix = Model(
+                dict(data, features=data["features"][:i]), self.project.model
+            )
+            solid = prefix.solids[f["body"]]
+            try:
+                topology.resolve(solid, f["reference"])
+            except ValueError:
+                replacement = cad_tools.repick(
+                    self, f["body"], solid, f["reference"]["kind"]
+                )
+                if not replacement:
+                    raise ValueError("Cancelled reference repair. Edit discarded.")
+                f["reference"] = replacement
+        self.project.apply(data)
+
     def move_point(self, key, xy):
+        if self.rolled:
+            return
         data = self.project.data
         sketch = next(f for f in data["features"] if f["id"] == self.active)
+        if key in sketch.get("projections", {}):
+            return
         try:
             for value in sketch["points"][key]:
                 float(value)
@@ -475,10 +662,99 @@ class Modeller(QMainWindow):
         try:
             self.command(key)
         except Exception as exc:
+            if "Unsatisfied sketch constraints" in str(exc):
+                for i in range(self.tree.topLevelItemCount()):
+                    node = self.tree.topLevelItem(i)
+                    if str(exc).startswith(node.text(0) + " (sketch)"):
+                        node.setExpanded(True)
+                        failed = re.findall(r"#(\d+) ", str(exc))
+                        for j in range(node.childCount()):
+                            child = node.child(j)
+                            identity = child.data(0, Qt.UserRole)
+                            if (
+                                identity[0] == "constraints"
+                                and str(identity[-1] + 1) in failed
+                            ):
+                                child.setForeground(0, QColor(COLORS["bad"]))
             QMessageBox.warning(self, "Modelling command failed", str(exc))
 
     def command(self, key):
         p = self.project
+        if key == "restore":
+            self.refresh()
+            return
+        if self.rolled and key not in ("fit", "finder", "rollback"):
+            raise ValueError(
+                "Viewing an earlier feature. Choose Edit → Show final model first."
+            )
+        if key in ("face", "edge", "vertex"):
+            self.pick_kind = key
+            self.tabs.setCurrentIndex(1)
+            self.statusBar().showMessage(
+                f"Click a {key} to save a reference. Esc cancels."
+            )
+            return
+        if key == "imported":
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import STEP solid", "", "STEP (*.step *.stp *.STEP *.STP)"
+            )
+            if not path:
+                return
+            values = ask(
+                self,
+                "Import solid",
+                dict(
+                    id=unique([f["id"] for f in p.data["features"]], "Imported"),
+                    index="1",
+                ),
+                "Choose the STEP solid number, starting at 1.",
+            )
+            if values:
+                p.add(
+                    "imported",
+                    values["id"],
+                    index=int(values["index"]),
+                    content=imported.embed(path),
+                )
+                self.refresh()
+                self.tabs.setCurrentIndex(1)
+            return
+        if key in ("suppress", "rollback", "reconstruct"):
+            ids = self.current()
+            if not ids or ids[0] != "feature":
+                raise ValueError("Select a history feature")
+            if key == "rollback":
+                self.preview.load(cad_tools.meshes(p.rollback(ids[1]).outputs))
+                self.tabs.setCurrentIndex(1)
+                self.canvas.choose("")
+                self.pick_kind = None
+                self.rolled = True
+                self.statusBar().showMessage(
+                    "History at " + ids[1] + " · Edit → Show final model to resume"
+                )
+                return
+            if key == "suppress":
+                p.toggle(ids[1])
+            else:
+                imported.reconstruct(p, ids[1])
+            self.refresh()
+            return
+        if key == "project":
+            if not self.active or not p.model.points:
+                raise ValueError(
+                    "Choose a sketch and create a datum point or vertex pick first"
+                )
+            values = ask(self, "Project point", dict(source=(p.model.points, "")))
+            if values:
+                data = p.data
+                sketch = next(f for f in data["features"] if f["id"] == self.active)
+                sketch.setdefault("projections", {})[
+                    unique(p.model.sketches[self.active].points, "ref")
+                ] = values["source"]
+                p.apply(data)
+                self.refresh()
+                self.tabs.setCurrentIndex(0)
+            return
         if key == "finder":
             return self.finder.popup(QCursor.pos())
         if key == "keys":
@@ -494,6 +770,7 @@ class Modeller(QMainWindow):
         if key == "construction":
             return
         if key == "select":
+            self.pick_kind = None
             self.canvas.choose("")
             self.statusBar().showMessage(
                 "Select a point or double-click history to edit"
@@ -599,11 +876,34 @@ class Modeller(QMainWindow):
                 if key == "delete":
                     items.remove(f)
                 else:
+                    if f["kind"] == "anchor":
+                        ref = cad_tools.repick(
+                            self,
+                            f["body"],
+                            p.model.solids[f["body"]],
+                            f["reference"]["kind"],
+                        )
+                        if ref:
+                            f["reference"] = ref
+                            p.apply(data)
+                            self.refresh()
+                        return
+                    if f["kind"] == "imported":
+                        raise ValueError(
+                            "Choose Finish → Recognize stock and bores or pick a face to offset."
+                        )
                     values = feature_form(self, f["kind"], f)
                     if not values:
                         return
                     f.update(values)
             elif section == "point":
+                if idx in f.get("projections", {}):
+                    if key != "delete":
+                        raise ValueError("Edit the projected source in History")
+                    del f["projections"][idx]
+                    p.apply(data)
+                    self.refresh()
+                    return
                 free = f.setdefault("free", [])
                 if key == "delete":
                     del f["points"][idx]
@@ -677,7 +977,7 @@ class Modeller(QMainWindow):
                 return
             items.append(feature)
             focus = feature
-        p.apply(data)
+        self.apply_edit(data)
         if focus:
             self.canvas.choose("")
             if key == "sketch":
