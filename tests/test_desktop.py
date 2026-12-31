@@ -1453,3 +1453,36 @@ def test_model_recovery(tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Discard)
     assert w.close() and not copy.exists()
     owner.close()
+
+
+def test_modelling_forms(tmp_path):
+    """Drive the real modal forms, including the default plane, constraint and feature selectors."""
+    from PySide6.QtWidgets import QApplication, QLineEdit
+    from PySide6.QtCore import QTimer
+    from src.desktop.modelling import Modeller
+
+    app = QApplication.instance() or QApplication([])
+    w = Modeller(None, tmp_path)
+    w.show()
+
+    def submit(command, **settings):
+        def fill():
+            dialog = app.activeModalWidget()
+            for field, text in settings.items():
+                dialog.findChild(QLineEdit, field).setText(text)
+            dialog.accept()
+
+        QTimer.singleShot(0, fill)
+        w.command(command)
+
+    submit("sketch", id="Bore")
+    w.draw("circle", [(None, (0, 0)), (None, (2, 0))])
+    submit("parameter", name="radius", expression="3")
+    submit("constraint", value="radius")
+    submit("extrude", depth="5")
+    assert w.project.model.shape().volume == pytest.approx(45 * np.pi)
+    submit("plane", id="Upper", offset="radius * 3")
+    assert w.project.model.planes["Upper"].origin.Z == pytest.approx(9)
+    w.path = tmp_path / "saved.rcad"
+    w.save()
+    w.close()

@@ -1,11 +1,12 @@
 """Native .rcad documents. Each edit is committed only after a complete rebuild."""
 
 import argparse
-from copy import deepcopy
 import json
-from pathlib import Path
-import tempfile
 import os
+import tempfile
+from copy import deepcopy
+from pathlib import Path
+
 from .features import Model
 from .kernel import save_step
 

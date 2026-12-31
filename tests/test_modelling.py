@@ -1,5 +1,10 @@
 import math
+
 import pytest
+
+from src.cad.features import side
+from src.cad.kernel import load_step
+from src.cad.project import Project
 from src.cad.sketch import Parameters, solve
 
 
@@ -34,11 +39,6 @@ def test_constraint_network():
     s["constraints"].append(dict(kind="vertical", points=["a", "b"]))
     with pytest.raises(ValueError):
         solve(s, Parameters({"span": 10}))
-
-
-from src.cad.project import Project
-from src.cad.features import side
-from src.cad.kernel import load_step
 
 
 def draw(p, name, kind, a, b, plane="XY"):

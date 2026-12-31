@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from uuid import uuid4
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCursor
 from PySide6.QtWidgets import (
@@ -20,14 +21,16 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
 )
-from src.cad.project import Project
+
 from src.cad.features import SIDES, side
+from src.cad.project import Project
 from src.cad.sketch import RULES
+
 from .drafting import Canvas
-from .view import View
-from .shortcuts import Bindings, ShortcutDialog
 from .finder import Finder
+from .shortcuts import Bindings, ShortcutDialog
 from .theme import icon, stylesheet
+from .view import View
 
 GROUPS = (
     (

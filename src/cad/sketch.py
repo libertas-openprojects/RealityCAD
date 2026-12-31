@@ -3,6 +3,7 @@
 import ast
 import math
 import operator
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -141,7 +142,15 @@ def solve(sketch, number):
     x = np.array([pts[k] for k in free]).ravel()
     dof = len(x)
     if rules and dof:
-        fit = least_squares(residual, x, gtol=1e-12, ftol=1e-12, xtol=1e-12)
+        # A reflective step can straddle the target at equal cost for a
+        # free circle rim. Retry from the original seed with a rectangular
+        # trust region and require the same residual for either solution.
+        for method in ("trf", "dogbox"):
+            fit = least_squares(
+                residual, x, method=method, gtol=1e-12, ftol=1e-12, xtol=1e-12
+            )
+            if np.all(np.abs(fit.fun) <= 1e-8):
+                break
         x = fit.x
         dof -= np.linalg.matrix_rank(fit.jac)
     if not np.all(np.abs(residual(x)) <= 1e-8):

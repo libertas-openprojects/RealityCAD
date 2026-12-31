@@ -2,7 +2,9 @@
 
 import math
 from dataclasses import dataclass
+
 import build123d as b
+
 from .sketch import Parameters, solve
 
 PLANES = {"XY": b.Plane.XY, "XZ": b.Plane.XZ, "YZ": b.Plane.YZ}

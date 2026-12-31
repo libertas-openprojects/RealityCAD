@@ -1,9 +1,11 @@
 """Model-plane drawing. Screen tessellation is exclusively for the sketch preview."""
 
 import math
-from PySide6.QtCore import Qt, QPointF, QRectF, Signal
-from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
+
 from .theme import COLORS
 
 
