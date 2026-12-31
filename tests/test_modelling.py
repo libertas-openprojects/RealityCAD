@@ -365,3 +365,23 @@ def test_kernel_history_tracks_modified_but_not_split_faces():
     with pytest.raises(ValueError, match="split"):
         p.model.anchor("top", "split", "face")
     assert p.rollback("pad").tracked["pad"] == {}
+
+
+def test_direct_end_and_bore():
+    from src.cad.topology import pick
+
+    p = block()
+    ref = pick(p.model.outputs["pad"], "face", [[5, 10, 20], [0, 0, -1]], 0.01)
+    p.add("anchor", "top", body="pad", reference=ref)
+    p.add("plane", "newEnd", base="XY", offset=8)
+    p.add("replaceFace", "tall", body="pad", face="top", plane="newEnd")
+    assert p.model.shape().volume == pytest.approx(1600)
+    p.undo()
+    p.add("rotateFace", "tilted", body="pad", face="top", axis="X", angle=5)
+    assert p.model.shape().volume > 1000
+    p.undo()
+    p.add("hole", "drill", body="pad", plane="top", x=5, y=4, diameter=2, depth=5)
+    ref = pick(p.model.outputs["drill"], "face", [[5, 4, 2], [1, 0, 0]], 0.01)
+    p.add("anchor", "bore", body="drill", reference=ref)
+    p.add("removeCylinder", "filled", body="drill", face="bore")
+    assert p.model.shape().volume == pytest.approx(1000)

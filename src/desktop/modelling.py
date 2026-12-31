@@ -71,6 +71,9 @@ GROUPS = (
             ("chamfer", "C"),
             ("shell", "S"),
             ("offsetFace", "O"),
+            ("rotateFace", "T"),
+            ("replaceFace", "P"),
+            ("removeCylinder", "D"),
             ("reconstruct", "R"),
         ),
     ),
@@ -152,6 +155,9 @@ NAMES = {
     "edge": "Pick edge",
     "vertex": "Pick vertex",
     "offsetFace": "Offset planar face",
+    "rotateFace": "Rotate end face",
+    "replaceFace": "Replace end face",
+    "removeCylinder": "Remove bore / boss",
     "point": "Datum point",
     "axis": "Datum axis",
     "frame": "Coordinate frame",
@@ -283,6 +289,20 @@ def feature_form(owner, kind, old=None):
         "circular": dict(seed=(m.tools, ""), axis=(m.axes, "Z"), count="4", angle="90"),
         "mirror": dict(seed=(m.tools, ""), plane=(planes, "YZ")),
         "offsetFace": dict(body=body, face=(faces, ""), distance="1"),
+        "rotateFace": dict(body=body, face=(faces, ""), axis=(m.axes, "X"), angle="5"),
+        "replaceFace": dict(body=body, face=(faces, ""), plane=(planes, "XY")),
+        "removeCylinder": dict(
+            body=body,
+            face=(
+                [
+                    k
+                    for k, (_, a) in m.anchors.items()
+                    if isinstance(a, topology.b.Face)
+                    and a.geom_type == topology.b.GeomType.CYLINDER
+                ],
+                "",
+            ),
+        ),
         "sketch": dict(plane=(planes, "XY")),
         "plane": dict(base=(planes, "XY"), offset="10", rotation="0 0 0"),
         "extrude": dict(sketch=sk, depth="10"),

@@ -106,6 +106,9 @@ FIELDS = {
     "imported": "content index",
     "stock": "origin size",
     "offsetFace": "body face distance",
+    "removeCylinder": "body face",
+    "rotateFace": "body face axis angle",
+    "replaceFace": "body face plane",
     "hole": "body plane x y diameter depth",
     "pocket": "body sketch depth",
     "linear": "seed axis count pitch",
@@ -300,6 +303,27 @@ class Model:
                     *map(positive, f["size"]),
                     plane=b.Plane(origin=tuple(map(num, f["origin"]))),
                 )
+            case "removeCylinder" | "rotateFace" | "replaceFace":
+                from .imported import remove_cylinder, replace_end
+
+                body = consume("body")
+                face = self.anchor(f["face"], f["body"], "face")
+                if f["kind"] == "removeCylinder":
+                    result = remove_cylinder(body, face)
+                else:
+                    if f["kind"] == "rotateFace":
+                        axis = self.axes[f["axis"]]
+                        angle = num(f["angle"])
+                        normal = topology.plane(face).z_dir
+                        target = b.Plane(
+                            origin=face.center().rotate(axis, angle),
+                            z_dir=normal.rotate(
+                                b.Axis((0, 0, 0), axis.direction), angle
+                            ),
+                        )
+                    else:
+                        target = self.reference(f["plane"])
+                    result = replace_end(body, face, target)
             case "offsetFace":
                 body = consume("body")
                 face = self.anchor(f["face"], f["body"], "face")
