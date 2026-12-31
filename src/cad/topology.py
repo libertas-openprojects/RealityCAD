@@ -4,6 +4,18 @@ import build123d as b
 import numpy as np
 
 
+class UnresolvedPick(ValueError):
+    """The original body no longer has a unique matching selection."""
+
+
+class LostReference(ValueError):
+    def __init__(self, name, body, kind):
+        self.name, self.body, self.kind = name, body, kind
+        super().__init__(
+            f"Select a {kind} on {body}. The reference {name} may have split or disappeared."
+        )
+
+
 def items(solid, kind):
     return {"face": solid.faces, "edge": solid.edges, "vertex": solid.vertices}[kind]()
 
@@ -25,6 +37,8 @@ def signature(solid, kind, item):
             for f in solid.faces()
             if any(item.is_same(i) for i in items(f, kind))
         )
+    if kind != "vertex" and item.geom_type in (b.GeomType.CIRCLE, b.GeomType.CYLINDER):
+        out["peers"] = sum(i.geom_type == item.geom_type for i in items(solid, kind))
     return out
 
 
@@ -34,6 +48,8 @@ def resolve(solid, ref):
         if ref["kind"] != "vertex" and item.geom_type.name != ref["geometry"]:
             continue
         test = signature(solid, ref["kind"], item)
+        if "peers" in ref and test.get("peers") != ref["peers"]:
+            continue
         if test.get("adjacent") != ref.get("adjacent"):
             continue
         if not np.allclose(
@@ -43,7 +59,7 @@ def resolve(solid, ref):
         if np.allclose(test["center"], ref["center"], rtol=0, atol=1e-7):
             candidates.append(item)
     if len(candidates) != 1:
-        raise ValueError(
+        raise UnresolvedPick(
             f"{len(candidates)} matches for {ref['kind']}. Repair the reference."
         )
     return candidates[0]
@@ -103,4 +119,12 @@ def follow(result, references):
         ]
         if len(matches) == 1:
             carried[name] = matches[0]
-    return carried
+    # Two distinct picks merging onto a single result have lost their identity.
+    return {
+        name: item
+        for name, item in carried.items()
+        if not any(
+            item.is_same(other) and not references[name].is_same(references[key])
+            for key, other in carried.items()
+        )
+    }

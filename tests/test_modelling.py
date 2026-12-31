@@ -445,3 +445,31 @@ def test_pattern_reuses_boolean_tool():
     data["features"][-1]["pitch"] = 0
     with pytest.raises(ValueError, match="no effect"):
         p.apply(data)
+
+
+def test_pattern_repair_and_dependencies():
+    from src.cad import topology, history
+
+    p = block()
+    p.parameter("count", 3)
+    p.add("hole", "hole", body="pad", plane="pad:Z+", x=4, y=3, diameter=2, depth=5)
+    p.add("linear", "row", seed="hole", axis="Y", count="count", pitch=5)
+    wall = next(
+        f for f in p.model.solids["row"].faces() if f.geom_type.name == "CYLINDER"
+    )
+    p.add(
+        "anchor",
+        "wall",
+        body="row",
+        reference=topology.signature(p.model.solids["row"], "face", wall),
+    )
+    assert history.affected(history.graph(p.data, p.model), "$width") == [
+        "base",
+        "pad",
+        "hole",
+        "row",
+        "wall",
+    ]
+    with pytest.raises(ValueError, match="Repair"):
+        p.parameter("count", 2)
+    assert p.data["parameters"]["count"] == 3

@@ -200,6 +200,9 @@ class Model:
                 self.history.append(
                     (f, deps, {n: getattr(self, n).copy() for n in self.registries})
                 )
+            except (topology.LostReference, topology.UnresolvedPick) as exc:
+                exc.consumer = key
+                raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
             except Exception as exc:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
 
@@ -208,9 +211,7 @@ class Model:
         if not isinstance(
             item, {"face": b.Face, "edge": b.Edge, "vertex": b.Vertex}[kind]
         ):
-            raise ValueError(
-                f"Select a {kind} on {body}. The reference may have split or disappeared."
-            )
+            raise topology.LostReference(name, body, kind)
         return item
 
     def reference(self, name):

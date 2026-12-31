@@ -93,11 +93,15 @@ def preview(dialog, layout, inputs, values, build):
     dialog.finished.connect(timer.stop)
 
 
-def repick(owner, body, solid, kind):
+def repick(owner, body, solid, kind, context=None):
     dialog = QDialog(owner)
     dialog.resize(780, 600)
     dialog.setWindowTitle(f"Repair reference · {body}")
     layout = QVBoxLayout(dialog)
+    if context:
+        label = QLabel("Affected · " + context)
+        label.setWordWrap(True)
+        layout.addWidget(label)
     view = PickView()
     view.load(meshes({body: solid}))
     layout.addWidget(view)

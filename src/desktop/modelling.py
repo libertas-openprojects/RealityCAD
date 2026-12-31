@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 
-from src.cad import imported, topology
+from src.cad import history, imported, topology
 from src.cad.features import SIDES, Model, side
 from src.cad.project import Project
 from src.cad.sketch import RULES
@@ -611,6 +611,7 @@ class Modeller(QMainWindow):
         self.actions["redo"].setEnabled(bool(self.working.future))
         for k in ("export", "inspect"):
             self.actions[k].setEnabled(bool(m.outputs) and not editing)
+        links = history.graph(data, m)
         self.tree.clear()
         group = self.row(self.tree, "Parameters", "mm / degrees")
         for k, expr in data["parameters"].items():
@@ -621,6 +622,13 @@ class Modeller(QMainWindow):
         for f in data["features"]:
             key = f["id"]
             node = self.row(self.tree, key, f["kind"], "feature", key)
+            node.setToolTip(
+                0,
+                "Inputs · "
+                + (", ".join(sorted(links[key])) or "None")
+                + "\nUsed by · "
+                + (", ".join(history.affected(links, key)) or "None"),
+            )
             if f.get("suppressed"):
                 node.setText(1, "Suppressed")
             if key not in m.sketches:
@@ -733,27 +741,55 @@ class Modeller(QMainWindow):
 
     def apply_edit(self, data, target=None):
         target = target or self.working
-        try:
-            target.apply(data)
-            return
-        except ValueError as exc:
-            if "Repair the reference" not in str(exc):
-                raise
-        for i, f in enumerate(data["features"]):
-            if f["kind"] != "anchor" or f.get("suppressed"):
-                continue
-            prefix = Model(dict(data, features=data["features"][:i]), target.model)
-            solid = prefix.solids[f["body"]]
+        rows = data["features"]
+        while True:
             try:
-                topology.resolve(solid, f["reference"])
-            except ValueError:
-                replacement = cad_tools.repick(
-                    self, f["body"], solid, f["reference"]["kind"]
+                target.apply(data)
+                return
+            except ValueError as exc:
+                lost = exc.__cause__
+                if isinstance(lost, topology.LostReference):
+                    key, body, kind = lost.consumer, lost.body, lost.kind
+                elif isinstance(lost, topology.UnresolvedPick):
+                    key = lost.consumer
+                    anchor = next(f for f in rows if f["id"] == key)
+                    body, kind = anchor["body"], anchor["reference"]["kind"]
+                else:
+                    raise
+            i = next(i for i, f in enumerate(rows) if f["id"] == key)
+            prefix = Model(dict(data, features=rows[:i]), target.model)
+            feature = rows[i]
+            deps = {f["id"]: history.inputs(f) for f in rows}
+            deps.update(
+                {
+                    "Study · " + n: set(s["bindings"])
+                    for n, s in data.get("studies", {}).items()
+                }
+            )
+            context = ", ".join([key, *history.affected(deps, key)])
+            replacement = cad_tools.repick(
+                self, body, prefix.solids[body], kind, context
+            )
+            if not replacement:
+                raise ValueError("Reference repair cancelled. No changes applied.")
+            topology.resolve(prefix.solids[body], replacement)
+            if isinstance(lost, topology.LostReference):
+                name = unique(deps, "Repair")
+                field = next(
+                    k
+                    for k in ("face", "edges", "opening")
+                    if lost.name in feature.get(k, "").split()
                 )
-                if not replacement:
-                    raise ValueError("Cancelled reference repair. Edit discarded.")
-                f["reference"] = replacement
-        target.apply(data)
+                feature[field] = " ".join(
+                    name if x == lost.name else x for x in feature[field].split()
+                )
+                rows.insert(
+                    i, dict(kind="anchor", id=name, body=body, reference=replacement)
+                )
+            else:
+                feature["reference"] = replacement
+                if "binding_id" in feature:
+                    feature["binding_id"] = uuid4().hex
 
     def move_point(self, key, xy):
         if self.rolled:
@@ -772,7 +808,7 @@ class Modeller(QMainWindow):
             return
         sketch["points"][key] = list(xy)
         try:
-            self.working.apply(data)
+            self.apply_edit(data)
             self.refresh()
         except Exception as exc:
             self.statusBar().showMessage(f"Point unchanged · {exc}")
@@ -794,7 +830,7 @@ class Modeller(QMainWindow):
                     construction=self.actions["construction"].isChecked(),
                 )
             )
-            self.working.apply(data)
+            self.apply_edit(data)
             self.refresh()
         except Exception as exc:
             QMessageBox.warning(self, "Could not draw", str(exc))
@@ -1048,7 +1084,9 @@ class Modeller(QMainWindow):
                         )
                         if ref:
                             f["reference"] = ref
-                            p.apply(data)
+                            if "binding_id" in f:
+                                f["binding_id"] = uuid4().hex
+                            self.apply_edit(data)
                             self.refresh()
                         return
                     if f["kind"] == "imported":

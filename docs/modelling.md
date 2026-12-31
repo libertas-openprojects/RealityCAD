@@ -218,3 +218,17 @@ names the failing feature and the 3D tab shows the last committed solid.
 correct the draft and try again. **Cancel draft** drops the changes. Drafts
 have local undo and redo. Save, recovery, export, inspection and studies
 use committed models only. A draft is lost if the app crashes.
+
+## Repair a selection
+
+Hover over a feature name to see its inputs and affected features and studies.
+If a pick no longer resolves, review the affected items in the repair window.
+Click the replacement on the indicated body, check its outline and confirm.
+For a split reference used by a finishing operation the editor adds a new
+pick immediately before that operation, preserving earlier uses. Replacing
+a study-bound pick requires reviewing the study binding.
+
+New circular edge and cylindrical face picks also record the number of
+similar surfaces or curves. Pattern changes can therefore request review
+even when the intended instance survived. Older picks lack this check.
+Identical geometry at the same relative position can still be indistinguishable.
