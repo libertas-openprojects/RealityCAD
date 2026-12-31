@@ -440,6 +440,7 @@ class Modeller(QMainWindow):
         self.canvas = Canvas()
         self.canvas.drawn.connect(self.draw)
         self.canvas.selected.connect(self.select_point)
+        self.canvas.edit_rule.connect(self.edit_rule)
         self.canvas.moved.connect(self.move_point)
         self.preview = cad_tools.PickView()
         self.pick_kind = None
@@ -686,7 +687,15 @@ class Modeller(QMainWindow):
                         i,
                     )
                     if section == "constraints":
-                        rule_item.setText(0, f"#{i + 1} {e['kind']}")
+                        rule_item.setText(
+                            0,
+                            f"#{i + 1} {e['kind']}"
+                            + (
+                                " · dependent"
+                                if i in profile.diagnostics["redundant"]
+                                else ""
+                            ),
+                        )
             node.setExpanded(key == self.active)
         self.load_sketch()
         display = m
@@ -747,6 +756,16 @@ class Modeller(QMainWindow):
             self.tabs.setCurrentIndex(1)
         elif ids[1] in self.working.model.solids:
             self.tabs.setCurrentIndex(1)
+
+    def edit_rule(self, index):
+        for i in range(self.tree.topLevelItemCount()):
+            node = self.tree.topLevelItem(i)
+            for j in range(node.childCount()):
+                row = node.child(j)
+                if row.data(0, Qt.UserRole) == ("constraints", self.active, index):
+                    self.tree.setCurrentItem(row)
+                    self.run("edit")
+                    return
 
     def select_point(self, key):
         for item in self.tree.findItems(key, Qt.MatchExactly | Qt.MatchRecursive):
@@ -996,14 +1015,21 @@ class Modeller(QMainWindow):
                 raise ValueError(
                     "Choose a sketch and create a datum point or vertex pick first"
                 )
-            segments = [
-                name for name in p.model.anchors if name + ".start" in p.model.points
-            ]
+            segments = {
+                name: (".centre", ".rim")
+                if name + ".centre" in p.model.points
+                else (".start", ".mid", ".end")
+                if name + ".mid" in p.model.points
+                else (".start", ".end")
+                for name, (body, item) in p.model.anchors.items()
+                if isinstance(item, b.Edge)
+                and item.geom_type in (b.GeomType.LINE, b.GeomType.CIRCLE)
+            }
             values = ask(
                 self,
-                "Project point or line",
+                "Project point or edge",
                 dict(source=([*p.model.points, *segments], "")),
-                "Choose a picked straight edge to project both endpoints as a construction line.",
+                "Choose a picked line, circle or arc for linked construction geometry.",
             )
             if values:
                 data = p.data
@@ -1011,13 +1037,21 @@ class Modeller(QMainWindow):
                 source = values["source"]
                 projected = sketch.setdefault("projections", {})
                 names = []
-                for suffix in (".start", ".end") if source in segments else ("",):
+                for suffix in segments.get(source, ("",)):
                     name = unique(set(sketch["points"]) | set(projected), "ref")
                     names.append(name)
                     projected[name] = source + suffix
-                if len(names) == 2:
+                if source in segments:
                     sketch["entities"].append(
-                        dict(kind="line", points=names, construction=True)
+                        dict(
+                            kind="arc"
+                            if len(names) == 3
+                            else "circle"
+                            if ".centre" in segments[source]
+                            else "line",
+                            points=names,
+                            construction=True,
+                        )
                     )
                 p.apply(data)
                 self.refresh()
@@ -1193,11 +1227,15 @@ class Modeller(QMainWindow):
                     "Constraint",
                     dict(
                         kind=(RULES, old.get("kind", "distance")),
-                        points=" ".join(old.get("points", list(f["points"])[:2])),
+                        points=" ".join(
+                            old.get(
+                                "points", self.canvas.picked or list(f["points"])[:2]
+                            )
+                        ),
                         value=old.get("value", "10"),
                         release_last_point=not indices,
                     ),
-                    "Enter two point IDs or two pairs for parallel, perpendicular and equal. Angle uses degrees from +X. Distance, dx and dy use mm.",
+                    "Pick points before opening this dialog or enter their IDs. Tangent uses line then centre and rim. Symmetry uses point pair then axis. Concentric uses two centres. Angle is in degrees.",
                 )
                 if not values:
                     return

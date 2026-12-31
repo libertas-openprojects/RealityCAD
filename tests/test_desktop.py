@@ -1772,3 +1772,40 @@ def test_insert_cut_before_rim(tmp_path):
     assert p.data == original
     w.close()
     app.processEvents()
+
+
+def test_canvas_snap_and_dimensions(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from src.desktop import modelling
+
+    app = QApplication.instance() or QApplication([])
+    w = modelling.Modeller(None, tmp_path)
+    w.project.add(
+        "sketch",
+        "sk",
+        plane="XY",
+        points={"a": [0, 0], "b": [10, 0], "c": [3, -5], "d": [3, 5]},
+        entities=[dict(kind="line", points=list(pair)) for pair in ("ab", "cd")],
+        free=["b"],
+        constraints=[dict(kind="dx", points=["a", "b"], value=10)],
+    )
+    w.refresh()
+    w.show()
+    app.processEvents()
+    c = w.canvas
+    c.choose("line")
+    assert c.locate(c.screen((3.2, 0))) == (None, (3, 0))
+    assert c.locate(c.screen((5.2, 0))) == (None, (5, 0))
+    c.choose("")
+    monkeypatch.setattr(
+        modelling,
+        "ask",
+        lambda *_: dict(kind="dx", points="a b", value="12", release_last_point=False),
+    )
+    QTest.mouseDClick(c, Qt.LeftButton, pos=c.labels[0].center().toPoint())
+    assert w.project.model.sketches["sk"].points["b"][0] == pytest.approx(12)
+    w.path = tmp_path / "test.rcad"
+    w.save()
+    w.close()

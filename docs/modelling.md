@@ -245,3 +245,21 @@ replacements need explicit editing.
 Use **Edit → Move earlier** or **Move later** to move a row. Inputs must
 precede their users. If a dependency blocks a move, deletion or suppression,
 the error names the affected features.
+
+## Pick points and edit dimensions
+
+In Select mode click the points in order, then choose **Reference → Add
+constraint**. Click empty space to clear the selection. Double-click a
+constraint label on the sketch to edit it. A small ring indicates possible
+movement near the current solution. A dependent rule adds no independent
+restriction at that solution. These indicators use the local solver Jacobian.
+
+- **Concentric** takes the two centre points.
+- **Symmetry** takes the pair to mirror, then two points on the mirror axis.
+- **Tangent** takes two points on the supporting line, then a circle centre
+  and rim. Tangency can fall outside the drawn segment.
+
+With snapping on, straight segment midpoints and crossings can be picked
+while drawing. These snaps set coordinates without adding constraints.
+**Project point** also accepts picked circles and arcs parallel to the sketch.
+An oblique projection would require a conic and is refused.

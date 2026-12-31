@@ -85,10 +85,13 @@ RULES = {
     "parallel": (4, None),
     "perpendicular": (4, None),
     "equal": (4, None),
+    "concentric": (2, None),
+    "symmetry": (4, None),
+    "tangent": (4, None),
 }
 
 
-def solve(sketch, number):
+def solve(sketch, number, diagnostics=None):
     """Only free points may move. Verify final residuals even with no free points."""
     pts = {
         k: np.array([number(x), number(y)]) for k, (x, y) in sketch["points"].items()
@@ -122,7 +125,7 @@ def solve(sketch, number):
                     errors.append(dy - v)
                 case "vertical" | "dx":
                     errors.append(dx - v)
-                case "coincident":
+                case "coincident" | "concentric":
                     errors.extend(u)
                 case "distance":
                     errors.append(np.linalg.norm(u) - v)
@@ -133,7 +136,20 @@ def solve(sketch, number):
                 case _:
                     w = tail[1] - tail[0]
                     l, r = np.linalg.norm(u), np.linalg.norm(w)
-                    if kind == "equal":
+                    if kind == "symmetry":
+                        # The axis bisects the point pair at right angles.
+                        mid = (a + b) / 2 - tail[0]
+                        errors.extend(
+                            (
+                                u @ w / max(r, 1e-15),
+                                (mid[0] * w[1] - mid[1] * w[0]) / max(r, 1e-15),
+                            )
+                        )
+                    elif kind == "tangent":
+                        # First pair defines the line, second the circle centre and rim.
+                        d = tail[0] - a
+                        errors.append(abs(dx * d[1] - dy * d[0]) / max(l, 1e-15) - r)
+                    elif kind == "equal":
                         errors.append(l - r)
                     elif kind == "parallel":
                         errors.append((dx * w[1] - dy * w[0]) / max(l * r, 1e-15))
@@ -160,7 +176,7 @@ def solve(sketch, number):
         bad = []
         offset = 0
         for i, (kind, ids, _) in enumerate(rules):
-            count = 2 if kind == "coincident" else 1
+            count = 2 if kind in ("coincident", "concentric", "symmetry") else 1
             if not np.all(np.abs(errors[offset : offset + count]) <= 1e-8):
                 bad.append(f"#{i + 1} {kind} {' '.join(ids)}")
             offset += count
@@ -169,8 +185,30 @@ def solve(sketch, number):
             + ", ".join(bad)
         )
     for kind, ids, _ in rules:
-        if kind in ("angle", "parallel", "perpendicular"):
+        if kind == "symmetry":
+            ids = ids[2:]
+        if kind in ("angle", "parallel", "perpendicular", "tangent", "symmetry"):
             for a, b in zip(ids[::2], ids[1::2]):
                 if np.linalg.norm(pts[a] - pts[b]) < 1e-8:
                     raise ValueError("Undefined direction")
+    if diagnostics is not None:
+        moving = set(free)
+        redundant = set()
+        if rules and free:
+            rank = len(x) - dof
+            null = np.linalg.svd(fit.jac, full_matrices=True)[2][rank:]
+            moving = {
+                key
+                for i, key in enumerate(free)
+                if np.linalg.norm(null[:, 2 * i : 2 * i + 2]) > 1e-8
+            }
+            offset = 0
+            previous = 0
+            for i, (kind, _, _) in enumerate(rules):
+                offset += 2 if kind in ("coincident", "concentric", "symmetry") else 1
+                current = np.linalg.matrix_rank(fit.jac[:offset])
+                if current == previous:
+                    redundant.add(i)
+                previous = current
+        diagnostics.update(moving=moving, redundant=redundant)
     return {k: tuple(v.tolist()) for k, v in pts.items()}, int(dof)

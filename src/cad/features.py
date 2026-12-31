@@ -48,6 +48,7 @@ class Profile:
     dof: int
     curves: list
     wires: list
+    diagnostics: dict
 
     def face(self):
         if not self.wires or any(not w.is_closed for w in self.wires):
@@ -60,7 +61,8 @@ class Profile:
 
 
 def profile(spec, plane, num):
-    points, dof = solve(spec, num)
+    diagnostics = {}
+    points, dof = solve(spec, num, diagnostics)
     curves = []
     section = []
     for entity in spec["entities"]:
@@ -98,7 +100,12 @@ def profile(spec, plane, num):
         if not entity.get("construction", False):
             section.extend(curve.edges())
     return Profile(
-        plane, points, dof, curves, b.Wire.combine(section, tol=1e-8) if section else []
+        plane,
+        points,
+        dof,
+        curves,
+        b.Wire.combine(section, tol=1e-8) if section else [],
+        diagnostics,
     )
 
 
@@ -259,6 +266,13 @@ class Model:
                 self.tracked[f["body"]] = {**self.tracked.get(f["body"], {}), key: item}
                 if isinstance(item, b.Vertex):
                     self.points[key] = item.center()
+                if isinstance(item, b.Edge) and item.geom_type == b.GeomType.CIRCLE:
+                    if item.is_closed:
+                        self.points[key + ".centre"] = item.arc_center
+                        self.points[key + ".rim"] = item.position_at(0)
+                    else:
+                        for suffix, t in zip((".start", ".mid", ".end"), (0, 0.5, 1)):
+                            self.points[key + suffix] = item.position_at(t)
                 if isinstance(item, b.Edge) and item.geom_type == b.GeomType.LINE:
                     self.points[key + ".start"] = item.start_point()
                     self.points[key + ".end"] = item.end_point()
@@ -294,6 +308,17 @@ class Model:
                 for name, source in f.get("projections", {}).items():
                     if name in resolved["points"] or name in f.get("free", []):
                         raise ValueError("Projected points must remain linked")
+                    parent = source.partition(".")[0]
+                    if parent in self.anchors:
+                        edge = self.anchors[parent][1]
+                        if (
+                            isinstance(edge, b.Edge)
+                            and edge.geom_type == b.GeomType.CIRCLE
+                            and edge.normal().cross(plane.z_dir).length > 1e-8
+                        ):
+                            raise ValueError(
+                                "Oblique circular projection needs a conic. Choose a parallel plane."
+                            )
                     pt = plane.to_local_coords(self.points[source])
                     resolved["points"][name] = [pt.X, pt.Y]
                 self.sketches[key] = profile(resolved, plane, num)

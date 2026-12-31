@@ -12,6 +12,7 @@ from .theme import COLORS
 class Canvas(QWidget):
     drawn = Signal(str, list)
     selected = Signal(str)
+    edit_rule = Signal(int)
     moved = Signal(str, object)
     finder = Signal(object)
     position = Signal(str)
@@ -28,11 +29,20 @@ class Canvas(QWidget):
         self.tool = ""
         self.pending = []
         self.cursor_xy = None
+        self.picked = []
+        self.labels = []
+        self.rules = []
+        self.guides = []
+        self.mobile = set()
         self.points = {}
         self.lines = []
 
     def load(self, sketch, profile):
         self.pending = []
+        self.picked = []
+        self.rules = sketch.get("constraints", []) if profile else []
+        self.labels = []
+        self.mobile = profile.diagnostics["moving"] if profile else set()
         self.points = profile.points if profile else {}
         self.moving = None
         self.lines = []
@@ -53,10 +63,24 @@ class Canvas(QWidget):
                             ],
                         )
                     )
+        segments = [line for _, line in self.lines if len(line) == 2]
+        self.guides = []
+        for i, ((x, y), (u, v)) in enumerate(segments):
+            self.guides.append(((x + u) / 2, (y + v) / 2))
+            dx, dy = u - x, v - y
+            for (a, b), (c, d) in segments[:i]:
+                ex, ey = c - a, d - b
+                det = dx * ey - dy * ex
+                if det:
+                    t = ((a - x) * ey - (b - y) * ex) / det
+                    q = ((a - x) * dy - (b - y) * dx) / det
+                    if 0 <= t <= 1 and 0 <= q <= 1:
+                        self.guides.append((x + t * dx, y + t * dy))
         self.update()
 
     def choose(self, tool):
         self.moving = None
+        self.picked = []
         self.tool = tool
         self.pending = []
         self.setCursor(Qt.CrossCursor if tool else Qt.ArrowCursor)
@@ -103,6 +127,10 @@ class Canvas(QWidget):
             and (self.screen(self.pending[0][1]) - pos).manhattanLength() < 8
         ):
             return self.pending[0]
+        if self.snap and (self.tool or self.moving):
+            for point in self.guides:
+                if (self.screen(point) - pos).manhattanLength() < 8:
+                    return None, point
         x, y = delta.x() / self.scale, -delta.y() / self.scale
         return None, (round(x), round(y)) if self.snap else (x, y)
 
@@ -124,6 +152,15 @@ class Canvas(QWidget):
                 self.moved.emit(key, xy)
             self.update()
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton and not self.tool:
+            for index, box in enumerate(self.labels):
+                if box.contains(event.position()):
+                    self.moving = None
+                    self.edit_rule.emit(index)
+                    return
+        super().mouseDoubleClickEvent(event)
+
     def mousePressEvent(self, event):
         if event.button() == Qt.RightButton:
             self.finder.emit(event.globalPosition().toPoint())
@@ -134,8 +171,12 @@ class Canvas(QWidget):
         point = self.locate(event.position())
         if not self.tool:
             if point[0]:
+                self.picked = (self.picked + [point[0]])[-4:]
                 self.moving = point[0]
                 self.selected.emit(point[0])
+            else:
+                self.picked = []
+            self.update()
             return
         if (
             self.tool == "polygon"
@@ -180,8 +221,27 @@ class Canvas(QWidget):
         p.setPen(QColor(COLORS["accent"]))
         for key, point in self.points.items():
             pos = self.screen(point)
+            if key in self.mobile:
+                p.drawEllipse(pos, 6, 6)
+            if key in self.picked:
+                p.drawEllipse(pos, 9, 9)
             p.drawEllipse(pos, 3, 3)
             p.drawText(pos + QPointF(5, -6), key)
+        self.labels = []
+        for i, rule in enumerate(self.rules):
+            a, b = (self.screen(self.points[key]) for key in rule["points"][:2])
+            label = f"#{i + 1} {rule['kind']} " + str(rule.get("value", ""))
+            box = QRectF(
+                (a.x() + b.x()) / 2 + 6,
+                (a.y() + b.y()) / 2 + 6,
+                p.fontMetrics().horizontalAdvance(label) + 10,
+                p.fontMetrics().height() + 4,
+            )
+            while any(box.intersects(prev) for prev in self.labels):
+                box.translate(0, box.height())
+            self.labels.append(box)
+            p.fillRect(box, QColor(COLORS["paper"]))
+            p.drawText(box, Qt.AlignCenter, label)
         if self.moving and self.cursor_xy:
             p.drawLine(
                 self.screen(self.points[self.moving]), self.screen(self.cursor_xy)

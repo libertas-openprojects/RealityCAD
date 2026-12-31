@@ -473,3 +473,51 @@ def test_pattern_repair_and_dependencies():
     with pytest.raises(ValueError, match="Repair"):
         p.parameter("count", 2)
     assert p.data["parameters"]["count"] == 3
+
+
+def test_sketch_feedback_and_relations():
+    points = dict(a=[-4, 0], b=[4, 0], c=[0, 3], r=[0, 6], d=[0, 1], e=[0, 2], f=[2, 2])
+    s = dict(
+        points=points,
+        free=["f"],
+        constraints=[
+            dict(kind="tangent", points=list("abcr")),
+            dict(kind="symmetry", points=list("abde")),
+            dict(kind="concentric", points=list("cf")),
+            dict(kind="horizontal", points=list("cf")),
+        ],
+    )
+    info = {}
+    pts, dof = solve(s, Parameters({}), info)
+    assert pts["f"] == pytest.approx((0, 3)) and dof == 0
+    assert 3 in info["redundant"] and not info["moving"]
+    s["constraints"].pop(2)
+    assert solve(s, Parameters({}), info)[1] == 1 and info["moving"] == {"f"}
+    points["c"] = [0, 4]
+    with pytest.raises(ValueError, match="tangent"):
+        solve(s, Parameters({}))
+
+
+def test_circle_projection():
+    from src.cad.topology import signature
+
+    p = block()
+    p.parameter("dia", 2)
+    p.add("hole", "hole", body="pad", plane="pad:Z+", x=3, y=4, diameter="dia", depth=5)
+    body = p.model.outputs["hole"]
+    edge = next(e for e in body.edges() if e.geom_type.name == "CIRCLE")
+    p.add("anchor", "ring", body="hole", reference=signature(body, "edge", edge))
+    p.add(
+        "sketch",
+        "traced",
+        plane="XY",
+        points={},
+        entities=[dict(kind="circle", points=["c", "r"], construction=True)],
+        projections=dict(c="ring.centre", r="ring.rim"),
+    )
+    p.parameter("dia", 4)
+    assert p.model.sketches["traced"].curves[0].radius == pytest.approx(2)
+    data = p.data
+    data["features"][-1]["plane"] = "XZ"
+    with pytest.raises(ValueError, match="Oblique"):
+        p.apply(data)
