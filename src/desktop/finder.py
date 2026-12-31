@@ -1,9 +1,10 @@
 """Cursor-local command groups, keyboard navigation and global tool search."""
 
-from math import cos, sin, pi
+from math import cos, pi, sin
+from string import ascii_uppercase
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QPainter, QRadialGradient, QColor
+from PySide6.QtGui import QColor, QPainter, QRadialGradient
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
@@ -33,6 +34,8 @@ class Finder(QWidget):
         self.hide()
         self.actions = actions
         self.tiles = []
+        self.right_alt = False
+        self.row_keys = {}
         self.catalogue = groups
         self.group = next((i for i, g in enumerate(groups) if g[0] == "Measure"), 0)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -61,6 +64,8 @@ class Finder(QWidget):
         self.search.setClearButtonEnabled(True)
         self.results = QListWidget()
         self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.results.setMouseTracking(True)
+        self.results.itemEntered.connect(self.hover)
         self.results.itemClicked.connect(self.execute)
         self.search.textChanged.connect(self.filter)
         for item in (self.heading, self.search, self.results):
@@ -76,12 +81,13 @@ class Finder(QWidget):
             label = tile.findChild(QLabel, "key")
             label.setText(letter)
             label.setVisible(bool(letter))
-            tile.setToolTip(f"{name}  ·  {shortcut}" if shortcut else name)
+            tile.setToolTip(f"{name}  ·  Alt+Shift+{letter}" if letter else name)
             entries = [(key, keys[f"tool.{name}.{key}"]) for key, _ in tools]
             self.groups.append((name, symbol, letter, entries))
 
     def popup(self, point):
         self.setGeometry(self.parent().rect())
+        self.right_alt = False
         self.anchor = self.mapFromGlobal(point)
         self.show()
         self.raise_()
@@ -135,33 +141,65 @@ class Finder(QWidget):
         self.group = index
         for i, tile in enumerate(self.tiles):
             tile.setChecked(i == index)
-        self.search.clear()
-        self.filter("")
-        self.setFocus()
+        if self.search.text():
+            self.search.clear()
+        else:
+            self.filter("")
+        self.search.setFocus()
+
+    def matches(self, query):
+        # Prefer the active group's bindings. Reserve them before allocating
+        # temporary letters for collisions and actions without a tile.
+        preferred = {}
+        for group in [self.groups[self.group], *self.groups]:
+            for key, hint in group[3]:
+                preferred.setdefault(key, hint)
+        keys = sorted(
+            (
+                key
+                for key, action in self.actions.items()
+                if key != "finder"
+                and action.text().replace("&&", "&").casefold().startswith(query)
+            ),
+            key=lambda key: self.actions[key].text().casefold(),
+        )
+        assigned = {}
+        available = set(ascii_uppercase)
+        active = dict(self.groups[self.group][3])
+        for key in sorted(keys, key=lambda key: key not in active):
+            hint = preferred.get(key)
+            if hint in available and self.actions[key].isEnabled():
+                assigned[key] = hint
+                available.remove(hint)
+        for key in keys:
+            if (
+                key not in assigned
+                and preferred.get(key) != ""
+                and self.actions[key].isEnabled()
+            ):
+                for letter in self.actions[key].text().upper() + ascii_uppercase:
+                    if letter in available:
+                        assigned[key] = letter
+                        available.remove(letter)
+                        break
+        return [(key, assigned.get(key, "")) for key in keys]
 
     def filter(self, text):
-        query = text.strip().casefold()
+        query = text.casefold()
         name, _, _, tools = self.groups[self.group]
-        self.heading.setText("Tools    ›    " + ("Search" if query else name))
-        self.results.clear()
         if query:
-            # A category prefix works too, e.g. "measure distance".
-            tools = []
-            for key, action in self.actions.items():
-                categories = [
-                    group
-                    for group, _, _, entries in self.catalogue
-                    if any(command == key for command, _ in entries)
-                ]
-                keywords = " ".join([action.text(), *categories]).casefold()
-                if key != "finder" and all(word in keywords for word in query.split()):
-                    tools.append((key, ""))
+            tools = self.matches(query)
+        title = "Search" if query else name
+        self.heading.setText(f"{title}    ·    Left Alt + key")
+        self.row_keys.clear()
+        self.results.clear()
         for key, hint in tools:
             action = self.actions[key]
             row = QListWidgetItem(action.icon(), action.text(), self.results)
             row.setData(Qt.UserRole, key)
             row.setToolTip(action.toolTip())
-            if hint:
+            if hint and action.isEnabled():
+                self.row_keys[hint] = row
                 tag = QLabel(hint, objectName="key")
                 tag.setAlignment(Qt.AlignCenter)
                 tag.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -181,6 +219,10 @@ class Finder(QWidget):
             row.setFlags(Qt.NoItemFlags)
         self.position()
 
+    def hover(self, row):
+        if row.flags() & Qt.ItemIsEnabled:
+            self.results.setCurrentItem(row)
+
     def execute(self, row):
         if row and row.flags() & Qt.ItemIsEnabled:
             action = self.actions[row.data(Qt.UserRole)]
@@ -199,10 +241,21 @@ class Finder(QWidget):
         if event.type() == QEvent.ShortcutOverride:
             event.accept()
             return True
+        if event.type() in (QEvent.KeyPress, QEvent.KeyRelease) and event.key() in (
+            Qt.Key_Alt,
+            Qt.Key_AltGr,
+        ):
+            # Qt usually reports both Alt keys as AltModifier. Exclude AltGr
+            # and native right Alt where the platform identifies the side.
+            self.right_alt = event.type() == QEvent.KeyPress and (
+                event.key() == Qt.Key_AltGr
+                or event.nativeVirtualKey() in (0xFFEA, 0xA5, 0x3D)
+            )
+            return True
         if event.type() != QEvent.KeyPress:
             return False
         key = event.key()
-        letter = event.text().upper()
+        letter = chr(key) if Qt.Key_A <= key <= Qt.Key_Z else ""
         if key == Qt.Key_Escape:
             self.dismiss()
         elif key in (Qt.Key_Return, Qt.Key_Enter):
@@ -215,14 +268,25 @@ class Finder(QWidget):
                     self.results.setCurrentRow(n)
                     break
         elif event.modifiers() & Qt.AltModifier:
-            for i, (_, _, hint, _) in enumerate(self.groups):
-                if hint and hint == letter:
-                    self.choose(i)
+            if self.right_alt or event.modifiers() & (
+                Qt.ControlModifier | Qt.GroupSwitchModifier | Qt.MetaModifier
+            ):
+                return False
+            if event.isAutoRepeat():
+                return True
+            category = bool(event.modifiers() & Qt.ShiftModifier)
+            if not category and letter in self.row_keys:
+                self.execute(self.row_keys[letter])
+            elif category or not self.search.text():
+                for i, (_, _, hint, _) in enumerate(self.groups):
+                    if hint and hint == letter:
+                        self.choose(i)
+                        break
         elif key in (Qt.Key_Tab, Qt.Key_Backtab):
             self.choose(
                 (self.group + (1 if key == Qt.Key_Tab else -1)) % len(self.catalogue)
             )
-        elif key == Qt.Key_Slash and obj is not self.search:
+        elif key == Qt.Key_Slash and not self.search.text():
             self.search.setFocus()
         elif obj is self.search:
             return False
@@ -230,11 +294,10 @@ class Finder(QWidget):
             self.choose(
                 (self.group + (1 if key == Qt.Key_Right else -1)) % len(self.catalogue)
             )
-        elif letter and letter.isprintable():
-            for n, (_, hint) in enumerate(self.groups[self.group][3]):
-                if hint == letter and not self.search.text():
-                    self.execute(self.results.item(n))
-                    return True
+        elif key == Qt.Key_Backspace:
+            self.search.setFocus()
+            self.search.backspace()
+        elif event.text() and event.text().isprintable():
             self.search.setFocus()
             self.search.insert(event.text())
         else:

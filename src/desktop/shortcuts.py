@@ -191,7 +191,7 @@ class ShortcutDialog(QDialog):
             kind = (
                 "Alt + a letter"
                 if self.key.startswith("tile.")
-                else "one letter"
+                else "one letter (use Left Alt in Finder)"
                 if self.key.startswith("tool.")
                 else "a key combination"
             )

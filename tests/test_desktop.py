@@ -133,7 +133,7 @@ def test_finder_and_toolbar():
         assert finder.results.count() == len(commands)
         assert finder.rect().contains(finder.panel.geometry())
     QTest.keyClick(finder, Qt.Key_Slash)
-    QTest.keyClicks(finder.search, "measure dist")
+    QTest.keyClicks(finder.search, "dist")
     assert finder.results.count() == 1
     assert finder.results.item(0).text() == "Distance"
     finder.search.clear()
@@ -146,7 +146,7 @@ def test_finder_and_toolbar():
     window.rail.buttons[5].click()
     assert window.tabs.currentWidget() == window.details
     window.open_finder(group="Display")
-    QTest.keyClick(finder, Qt.Key_G)
+    QTest.keyClick(finder, Qt.Key_G, Qt.AltModifier)
     app.processEvents()
     assert not finder.isVisible()
     assert all(not v.grid for v in window.space.views.values())
@@ -298,7 +298,9 @@ def test_finder_shortcut_scopes_and_reset():
     window.open_finder()
     QTest.keyClick(window.finder, Qt.Key_K, Qt.AltModifier)
     assert "Display" in window.finder.heading.text()
-    QTest.keyClick(window.finder, Qt.Key_D)
+    QTest.keyClicks(window.finder.search, "gr")
+    assert window.finder.row_keys["D"].data(Qt.UserRole) == "grid"
+    QTest.keyClick(window.finder.search, Qt.Key_D, Qt.AltModifier)
     app.processEvents()
     assert not window.actions_by_id["grid"].isChecked()
     dialog = ShortcutDialog(window, window.bindings)
@@ -1913,3 +1915,81 @@ def test_repair_hidden_face_by_centre():
     QTimer.singleShot(5, select)
     ref = repick(None, "Block", solid, "face")
     assert all(checked) and resolve(solid, ref).is_same(solid.faces()[1])
+
+
+def test_cursor_prefix_search_and_alt_selection(tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtTest import QTest
+    from src.desktop.modelling import Modeller
+
+    app = QApplication.instance() or QApplication([])
+    editor = Modeller(None, tmp_path)
+    editor.show()
+    app.processEvents()
+    finder = editor.finder
+    calls = []
+    action = editor.actions["chamfer"]
+    action.triggered.disconnect()
+    action.triggered.connect(lambda: calls.append("chamfer"))
+
+    def rows():
+        return [finder.results.item(i) for i in range(finder.results.count())]
+
+    def names():
+        return {row.text() for row in rows()}
+
+    def hint(row):
+        return finder.results.itemWidget(row).findChild(QLabel, "key").text()
+
+    QTest.mouseClick(editor.canvas, Qt.RightButton, pos=editor.canvas.rect().center())
+    assert finder.search.hasFocus()
+    original = names()
+    QTest.keyClick(app.focusWidget(), Qt.Key_C)
+    assert finder.isVisible() and finder.search.text() == "c"
+    assert {"Circle", "Chamfer"} <= names()
+    assert all(name.casefold().startswith("c") for name in names())
+    assert "New sketch" not in names()
+    letters = [hint(row) for row in rows() if row.flags() & Qt.ItemIsEnabled]
+    assert len(letters) == len(set(letters))
+    QTest.keyClick(app.focusWidget(), Qt.Key_H)
+    assert names() == {"Chamfer"}
+    QTest.keyClick(finder.search, Qt.Key_Backspace)
+    assert "Circle" in names()
+    QTest.keyClick(finder.search, Qt.Key_Backspace)
+    assert names() == original
+    QTest.keyClicks(finder.search, "CH")
+    QTest.keyClick(finder.search, Qt.Key_V, Qt.AltModifier)
+    assert finder.search.text() == "CH" and names() == {"Chamfer"} and not calls
+    QTest.keyClick(finder.search, ord(hint(rows()[0])), Qt.AltModifier)
+    app.processEvents()
+    assert calls == ["chamfer"] and not finder.isVisible()
+    editor.close()
+
+
+def test_cursor_filtered_mouse_selection():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from src.desktop.window import Window
+
+    app = QApplication.instance() or QApplication([])
+    w = Window()
+    w.show()
+    app.processEvents()
+    w.open_finder()
+    f = w.finder
+    QTest.keyClicks(f.search, "istance")
+    assert f.results.item(0).text() == "No matching tools"
+    QTest.keyClick(f.search, Qt.Key_Return)
+    assert f.isVisible()
+    f.search.clear()
+    QTest.keyClicks(f.search, "top")
+    app.processEvents()
+    assert f.results.count() == 1
+    pos = f.results.visualItemRect(f.results.item(0)).center()
+    QTest.mouseMove(f.results.viewport(), pos)
+    QTest.mouseClick(f.results.viewport(), Qt.LeftButton, pos=pos)
+    app.processEvents()
+    assert w.space.active.name == "Top" and not f.isVisible()
+    w.close()

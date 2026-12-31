@@ -238,8 +238,8 @@ Use **Save as…** before closing the app to reopen them later.
 ## Find tools and change shortcuts
 
 Right-click a view or press **Space** to open **Finder**, the circular tool
-menu. Click a category and choose a tool. To search, press **/**, type
-`measure dist`, and press **Enter**. Press **Esc** to dismiss Finder.
+menu. Choose a category or type a name prefix such as `dist` for Distance.
+Press **Enter** to run the highlighted tool or **Esc** to dismiss Finder.
 The arrow at the top right hides or restores the toolbar.
 
 The numbered buttons on the left jump to different tasks. By default,
@@ -254,9 +254,11 @@ combination. Resolve any conflict shown, then click **Save**.
 
 - **Clear** removes a binding. **Restore default** resets the selected
   command. **Reset all** restores every default.
-- Finder categories use **Alt** and a letter. Commands in a category use
-  a single letter outside the search field. For example, **Alt+M** then
-  **R** selects Radius. You can reuse letters in different categories.
+- In Finder, type the beginning of a tool name, then click the result or
+  hold **Left Alt** and press its displayed letter. Enter a single letter
+  when customising a tool. If two matches share a letter, Finder shows a
+  temporary replacement. **Alt+Shift** plus the tile letter always selects
+  a category. With an empty search, **Alt** also works for unclaimed letters.
 - **Cancel** discards your edits. Saved shortcuts normally live in
   `~/.config/RealityCAD/shortcuts.json` on Linux.
 

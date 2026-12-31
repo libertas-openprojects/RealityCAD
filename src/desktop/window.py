@@ -351,7 +351,8 @@ class Window(QMainWindow):
             self,
             "RealityCAD",
             f"Right-click a view{alternative} for Finder. Click a tile for its tools. "
-            "Use / to search, arrows and Enter to choose, or Esc to close.\n\n"
+            "Type the start of a tool name. Click a result, use arrows and Enter, "
+            "or hold Left Alt and press its displayed letter. Esc closes Finder.\n\n"
             "Drag the shaded view to orbit. Right-drag to pan. Double-check measurements "
             "on the original geometry. Use the Checks tab for skipped checks and limits.",
         )

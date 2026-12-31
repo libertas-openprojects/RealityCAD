@@ -323,9 +323,15 @@ A **manifest** records inputs, checks, and results in JSON. Copies stay in
 
 Right-click a view or press **Space** for **Tool Finder**.
 
-- Press **/** to search, then use the arrows and **Enter**.
-- Press **Tab** to cycle categories, or use the letters on the tiles.
-  For Radius, press **Alt+M** for Measure, then **R**.
+- Start typing a tool name. In Modelling, **c** shows Circle, Chamfer and
+  other names starting with C. Type **h** to narrow the list to Chamfer.
+  Clear the search to return to the selected category.
+- Click a result, hold **Left Alt** and press the letter beside it, or use
+  the arrow keys and **Enter**. Check the displayed letters as you type.
+  Finder assigns temporary letters when shortcuts overlap across categories.
+- Click a tile, press **Tab**, or use **Alt+Shift** and the tile letter
+  to switch categories. With an empty search, **Alt** and the tile letter
+  also work when no visible tool uses that letter.
 - **Esc** closes Finder. The lower-left gear opens display tools.
 
 Use **View → Keyboard shortcuts…** in Modelling and **Window → Keyboard
