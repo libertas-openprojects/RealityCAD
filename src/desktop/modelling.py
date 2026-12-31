@@ -384,8 +384,10 @@ def feature_form(owner, kind, old=None):
             values.update(points={}, entities=[], constraints=[], free=[])
         return dict(old or {"kind": kind}, **values)
 
+    snapshot = owner.working.data
+
     def preview(values):
-        data = owner.working.data
+        data = deepcopy(snapshot)
         item = make(values)
         if old:
             data["features"] = [
@@ -393,7 +395,7 @@ def feature_form(owner, kind, old=None):
             ]
         else:
             data["features"].append(item)
-        return Model(data, m)
+        return Model(data)
 
     values = ask(
         owner,

@@ -521,3 +521,37 @@ def test_circle_projection():
     data["features"][-1]["plane"] = "XZ"
     with pytest.raises(ValueError, match="Oblique"):
         p.apply(data)
+
+
+def test_branch_replay_matches_clean_rebuild(tmp_path):
+    p = block()
+    p.add("stock", "other", origin=[80, 0, 0], size=[20, 20, 10])
+    p.add(
+        "hole",
+        "drill",
+        body="other",
+        plane="other:Z+",
+        x=90,
+        y=10,
+        diameter=3,
+        depth=10,
+    )
+    p.parameter("width", 15)
+    assert p.model.reused == 2
+    fresh = Project(p.data)
+    assert list(p.model.outputs) == list(fresh.model.outputs) == ["pad", "drill"]
+    for key, body in p.model.outputs.items():
+        new = fresh.model.outputs[key]
+        assert not body.cut(new).solids() and not new.cut(body).solids()
+    p.export(tmp_path / "cached.step")
+    fresh.export(tmp_path / "fresh.step")
+    assert [s.volume for s in load_step(tmp_path / "cached.step").solids()] == [
+        s.volume for s in load_step(tmp_path / "fresh.step").solids()
+    ]
+    with pytest.raises(ValueError, match="does not remove"):
+        p.apply(
+            dict(
+                p.data,
+                features=[*p.data["features"][:-1], dict(p.data["features"][-1], x=0)],
+            )
+        )

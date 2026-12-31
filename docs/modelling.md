@@ -263,3 +263,9 @@ With snapping on, straight segment midpoints and crossings can be picked
 while drawing. These snaps set coordinates without adding constraints.
 **Project point** also accepts picked circles and arcs parallel to the sketch.
 An oblique projection would require a conic and is refused.
+
+Feature dialogs calculate their preview in the background. Editing a field
+or closing the dialog discards the old result. A running kernel operation
+can finish before cancellation takes effect. Apply and draft validation
+still rebuild synchronously. An unchanged branch can reuse geometry only
+when its authored settings, evaluated inputs and referenced objects match.

@@ -1,11 +1,12 @@
 """Rebuild ordered features from authored IDs. Never persist OCCT face indices."""
 
+import json
 import math
 from dataclasses import dataclass
 
 import build123d as b
 
-from . import topology
+from . import history, topology
 from .sketch import Parameters, solve
 
 PLANES = {"XY": b.Plane.XY, "XZ": b.Plane.XZ, "YZ": b.Plane.YZ}
@@ -187,19 +188,31 @@ class Model:
                 }
                 if unexpected or type(f.get("suppressed", False)) is not bool:
                     raise ValueError(f"Invalid settings {sorted(unexpected)}")
-                # Only a byte-equivalent authored prefix with unchanged evaluated
-                # dependencies can reuse kernel objects. Rebuild the entire suffix.
                 if previous and i < len(previous.history):
                     old, deps, state = previous.history[i]
-                    if old == f and all(
-                        self.number.values.get(k) == v for k, v in deps.items()
+                    if (
+                        old == f
+                        and json.dumps(old) == json.dumps(f)
+                        and all(
+                            k in self.number.values
+                            and float(self.number.values[k]).hex() == float(v).hex()
+                            for k, v in deps.items()
+                        )
                     ):
-                        for name, registry in state.items():
-                            setattr(self, name, registry.copy())
-                        self.history.append(previous.history[i])
-                        self.reused += 1
-                        continue
-                previous = None
+                        before = previous.history[i - 1][2] if i else None
+                        if self.replay(f, before, state):
+                            self.history.append(
+                                (
+                                    f,
+                                    deps,
+                                    {
+                                        n: getattr(self, n).copy()
+                                        for n in self.registries
+                                    },
+                                )
+                            )
+                            self.reused += 1
+                            continue
                 self.number.used.clear()
                 if not f.get("suppressed"):
                     self.build(key, f)
@@ -212,6 +225,29 @@ class Model:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
             except Exception as exc:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
+
+    def replay(self, f, before, after):
+        """Apply only this feature's registry changes when all referenced objects survive."""
+        if before is None:
+            for name, registry in after.items():
+                setattr(self, name, registry.copy())
+            return True
+        refs = history.inputs(f)
+        for name, registry in before.items():
+            current = getattr(self, name)
+            for k in registry.keys() | current.keys():
+                if k.partition(".")[0] in refs and registry.get(k) is not current.get(
+                    k
+                ):
+                    return False
+        for name, registry in after.items():
+            current = getattr(self, name)
+            for k in before[name].keys() - registry.keys():
+                current.pop(k, None)
+            for k, item in registry.items():
+                if before[name].get(k) is not item:
+                    current[k] = item
+        return True
 
     def anchor(self, name, body, kind):
         item = self.tracked.get(body, {}).get(name)

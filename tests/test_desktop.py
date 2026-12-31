@@ -1809,3 +1809,25 @@ def test_canvas_snap_and_dimensions(tmp_path, monkeypatch):
     w.path = tmp_path / "test.rcad"
     w.save()
     w.close()
+
+
+def test_superseded_preview_is_discarded():
+    from PySide6.QtWidgets import QApplication, QDialog, QFormLayout
+    from src.desktop.cad_tools import Preview
+    from src.cad.project import Project
+    from PySide6.QtCore import QThreadPool
+
+    app = QApplication.instance() or QApplication([])
+    dialog = QDialog()
+    preview = Preview(dialog, QFormLayout(dialog), [], dict, lambda _: Project().model)
+    preview.timer.stop()
+    preview.start()
+    stale = preview.task.stop
+    preview.cancel()
+    preview.start()
+    preview.display(stale, [], "stale")
+    assert stale.is_set() and preview.message.text() != "stale"
+    assert QThreadPool.globalInstance().waitForDone(5000)
+    app.processEvents()
+    assert preview.message.text().startswith("Preview")
+    dialog.reject()

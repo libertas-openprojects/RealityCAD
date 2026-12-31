@@ -1,8 +1,19 @@
 """Interactive tools shared by the feature preview and reference repair dialogs."""
 
+from threading import Event
+
 import build123d as b
 import numpy as np
-from PySide6.QtCore import QPointF, QTimer
+from PySide6.QtCore import (
+    QPointF,
+    QTimer,
+    QObject,
+    Signal,
+    Slot,
+    QRunnable,
+    QThreadPool,
+    Qt,
+)
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
@@ -61,36 +72,89 @@ def meshes(bodies):
     return result
 
 
-def preview(dialog, layout, inputs, values, build):
-    view = View()
-    view.setMinimumSize(360, 220)
-    message = QLabel()
-    message.setWordWrap(True)
-    layout.addRow(view)
-    layout.addRow(message)
-    timer = QTimer(dialog)
-    timer.setSingleShot(True)
+class PreviewResult(QObject):
+    ready = Signal(object, object, str)
 
-    def refresh():
+
+class PreviewTask(QRunnable):
+    """Own all preview geometry. Never tessellate the committed model in a worker."""
+
+    def __init__(self, build, values):
+        super().__init__()
+        self.build = build
+        self.values = values
+        self.stop = Event()
+        self.result = PreviewResult()
+
+    def run(self):
+        if self.stop.is_set():
+            return
         try:
-            model = build(values())
-            view.load(meshes(model.outputs))
-            message.setText(
+            model = self.build(self.values)
+            if self.stop.is_set():
+                return
+            parts = meshes(model.outputs)
+            message = (
                 f"Preview   ·   {sum(s.volume for s in model.outputs.values()):.6g} mm³"
             )
         except Exception as exc:
-            view.load([])
-            message.setText(str(exc))
+            parts, message = [], str(exc)
+        if not self.stop.is_set():
+            self.result.ready.emit(self.stop, parts, message)
 
-    timer.timeout.connect(refresh)
-    for widget in inputs:
-        signal = getattr(widget, "textChanged", None) or getattr(
-            widget, "currentTextChanged", None
-        )
-        if signal is not None:
-            signal.connect(lambda *_: timer.start(250))
-    timer.start(0)
-    dialog.finished.connect(timer.stop)
+
+class Preview(QObject):
+    def __init__(self, dialog, layout, inputs, values, build):
+        super().__init__(dialog)
+        self.values, self.build = values, build
+        self.task = None
+        self.view = View()
+        self.view.setMinimumSize(360, 220)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        layout.addRow(self.view)
+        layout.addRow(self.message)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.start)
+        for widget in inputs:
+            signal = (
+                getattr(widget, "textChanged", None)
+                or getattr(widget, "currentTextChanged", None)
+                or getattr(widget, "toggled", None)
+            )
+            if signal is not None:
+                signal.connect(self.changed)
+        dialog.finished.connect(self.cancel)
+        self.timer.start(0)
+
+    @Slot()
+    def cancel(self):
+        self.timer.stop()
+        if self.task:
+            self.task.stop.set()
+            self.task = None
+
+    @Slot()
+    def changed(self):
+        self.cancel()
+        self.message.setText("Updating preview…")
+        self.timer.start(250)
+
+    def start(self):
+        self.task = PreviewTask(self.build, self.values())
+        self.task.result.ready.connect(self.display, Qt.QueuedConnection)
+        QThreadPool.globalInstance().start(self.task)
+
+    @Slot(object, object, str)
+    def display(self, token, parts, message):
+        if self.task and token is self.task.stop and not token.is_set():
+            self.view.load(parts)
+            self.message.setText(message)
+
+
+def preview(dialog, layout, inputs, values, build):
+    dialog.preview_worker = Preview(dialog, layout, inputs, values, build)
 
 
 def repick(owner, body, solid, kind, context=None):
