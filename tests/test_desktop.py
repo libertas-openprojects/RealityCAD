@@ -1361,3 +1361,91 @@ def test_volume_and_switching_examples(tmp_path, name):
             panel.slider.setValue(1)
             assert panel.plot.index == 1
     dialog.close()
+
+
+def test_modelling_workflow(tmp_path, monkeypatch):
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from src.desktop import window, modelling
+    from src.cad.kernel import load_step
+    from src.cad.project import Project
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(window, "FILES", tmp_path)
+    failures = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda parent, title, msg: failures.append(msg)
+    )
+    owner = window.Window()
+    owner.show()
+    owner.actions_by_id["modelNew"].trigger()
+    app.processEvents()
+    w = owner.findChild(modelling.Modeller)
+    assert w and w.isVisible(), failures
+    w.bindings.validate(w.bindings.current)
+    answers = iter(
+        [
+            dict(id="Plate", plane="XY"),
+            dict(name="height", expression="6"),
+            dict(id="Block", sketch="Plate", depth="height"),
+            dict(expression="12"),
+        ]
+    )
+    monkeypatch.setattr(modelling, "ask", lambda *_: next(answers))
+    w.actions["rectangle"].trigger()
+    app.processEvents()
+    for xy in [(0, 0), (20, 10)]:
+        QTest.mouseClick(w.canvas, Qt.LeftButton, pos=w.canvas.screen(xy).toPoint())
+    app.processEvents()
+    assert len(w.canvas.points) == 2, failures
+    assert Project.open(w.recovery).data == w.project.data
+    w.command("parameter")
+    w.command("extrude")
+    app.processEvents()
+    assert w.preview.parts[0]["id"] == "Block"
+    assert w.project.model.shape().volume == pytest.approx(1200)
+    w.tree.setCurrentItem(w.tree.topLevelItem(0).child(0))
+    w.command("edit")
+    assert w.project.model.shape().volume == pytest.approx(2400)
+    w.command("undo")
+    assert w.project.model.shape().volume == pytest.approx(1200)
+    w.command("redo")
+    QTest.mouseClick(w.preview, Qt.RightButton)
+    assert w.finder.isVisible()
+    w.finder.search.setText("chamfer")
+    assert w.finder.results.count() == 1
+    w.finder.dismiss()
+    path = tmp_path / "test.rcad"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
+    w.command("save")
+    assert not w.recovery.exists() and Project.open(path).data == w.project.data
+    snapshots = []
+    monkeypatch.setattr(owner, "load", lambda path: snapshots.append(load_step(path)))
+    w.command("inspect")
+    assert snapshots[0].volume == pytest.approx(2400)
+    assert not failures
+    owner.close()
+
+
+def test_model_recovery(tmp_path, monkeypatch):
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from src.desktop import window, modelling
+    from src.cad.project import Project
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(window, "FILES", tmp_path)
+    copy = tmp_path / "autosave.rcad"
+    Project.open(Path("docs/examples/plate.rcad")).save(copy)
+    owner = window.Window()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    owner.modeller()
+    w = owner.findChild(modelling.Modeller)
+    assert w.path is None and w.saved is None and w.preview.parts
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    assert not w.close() and copy.exists()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Discard)
+    assert w.close() and not copy.exists()
+    owner.close()

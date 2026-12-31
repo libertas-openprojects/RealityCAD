@@ -29,7 +29,7 @@ def preferences_path():
 
 
 class Bindings:
-    def __init__(self, actions, menus):
+    def __init__(self, actions, menus, groups=GROUPS):
         self.path = preferences_path()
         self.reserved = {
             QKeySequence.mnemonic(a.text()).toString() for a in menus.actions()
@@ -42,7 +42,7 @@ class Bindings:
                 action.text().replace("&&", "&"),
                 action.property("section"),
             )
-        for group, _, letter, tools in GROUPS:
+        for group, _, letter, tools in groups:
             self.defaults[f"tile.{group}"] = "Alt+" + letter
             self.labels[f"tile.{group}"] = (group, "Finder tiles")
             for key, hint in tools:

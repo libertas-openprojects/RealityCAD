@@ -124,6 +124,14 @@ class Window(QMainWindow):
             return action
 
         menu = self.menus.addMenu("&File")
+        add(
+            "modelNew",
+            "New parametric model…",
+            "Box",
+            lambda: self.modeller(),
+            "Ctrl+N",
+        )
+        add("modelOpen", "Open RealityCAD project…", "FolderOpen", self.open_project)
         self.open_file = add(
             "open", "Open STEP…", "FolderOpen", self.browse, "Ctrl+O", "gold"
         )
@@ -520,6 +528,41 @@ class Window(QMainWindow):
         pair = self.output["record"]["findings"][int(url.path())]["parts"]
         self.show_only([i for i, p in enumerate(self.view.parts) if p["id"] in pair])
 
+    def open_project(self):
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Open project", "", "RealityCAD (*.rcad)"
+        )
+        if name:
+            self.modeller(Path(name))
+
+    def modeller(self, path=None):
+        from .modelling import Modeller
+
+        recovery = FILES / "autosave.rcad"
+        try:
+            if recovery.exists():
+                choice = QMessageBox.question(
+                    self,
+                    "Recover model",
+                    "Open the autosaved model? No discards the recovery copy.",
+                    QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+                    QMessageBox.Yes,
+                )
+                if choice == QMessageBox.Cancel:
+                    return
+                if choice == QMessageBox.Yes:
+                    path = recovery
+                else:
+                    recovery.unlink()
+            editor = Modeller(self, FILES, path)
+            if path == recovery:
+                editor.path = None
+                editor.saved = None
+                editor.refresh()
+            editor.show()
+        except Exception as exc:
+            QMessageBox.warning(self, "Open project failed", str(exc))
+
     def browse(self):
         name, _ = QFileDialog.getOpenFileName(
             self, "Open STEP", "", "STEP files (*.step *.stp *.STEP *.STP)"
@@ -528,6 +571,8 @@ class Window(QMainWindow):
             self.load(Path(name))
 
     def load(self, source):
+        if isinstance(source, Path) and source.suffix.lower() == ".rcad":
+            return self.modeller(source)
         if isinstance(source, Path):
             dest = FILES / (uuid4().hex + ".step")
             try:
@@ -573,6 +618,8 @@ class Window(QMainWindow):
         for action in self.examples.actions():
             action.setEnabled(idle)
         self.open_file.setEnabled(idle)
+        for key in ("modelNew", "modelOpen"):
+            self.actions_by_id[key].setEnabled(idle)
         self.run.setEnabled(idle and self.compatible)
         self.profile.setEnabled(idle and self.compatible)
         self.save.setEnabled(bool(self.output))

@@ -28,14 +28,15 @@ def shadow(widget):
 
 
 class Finder(QWidget):
-    def __init__(self, owner, actions):
+    def __init__(self, owner, actions, groups=GROUPS):
         super().__init__(owner, objectName="overlay")
         self.hide()
         self.actions = actions
         self.tiles = []
-        self.group = next(i for i, g in enumerate(GROUPS) if g[0] == "Measure")
+        self.catalogue = groups
+        self.group = next((i for i, g in enumerate(groups) if g[0] == "Measure"), 0)
         self.setFocusPolicy(Qt.StrongFocus)
-        for i, (name, symbol, key, _) in enumerate(GROUPS):
+        for i, (name, symbol, key, _) in enumerate(self.catalogue):
             tile = QToolButton(self, objectName="tile")
             tile.setAccessibleName(name)
             tile.setIcon(icon(symbol))
@@ -69,7 +70,7 @@ class Finder(QWidget):
 
     def set_shortcuts(self, keys):
         self.groups = []
-        for tile, (name, symbol, _, tools) in zip(self.tiles, GROUPS):
+        for tile, (name, symbol, _, tools) in zip(self.tiles, self.catalogue):
             shortcut = keys[f"tile.{name}"]
             letter = shortcut.removeprefix("Alt+")
             label = tile.findChild(QLabel, "key")
@@ -149,7 +150,7 @@ class Finder(QWidget):
             for key, action in self.actions.items():
                 categories = [
                     group
-                    for group, _, _, entries in GROUPS
+                    for group, _, _, entries in self.catalogue
                     if any(command == key for command, _ in entries)
                 ]
                 keywords = " ".join([action.text(), *categories]).casefold()
@@ -218,13 +219,17 @@ class Finder(QWidget):
                 if hint and hint == letter:
                     self.choose(i)
         elif key in (Qt.Key_Tab, Qt.Key_Backtab):
-            self.choose((self.group + (1 if key == Qt.Key_Tab else -1)) % len(GROUPS))
+            self.choose(
+                (self.group + (1 if key == Qt.Key_Tab else -1)) % len(self.catalogue)
+            )
         elif key == Qt.Key_Slash and obj is not self.search:
             self.search.setFocus()
         elif obj is self.search:
             return False
         elif key in (Qt.Key_Left, Qt.Key_Right):
-            self.choose((self.group + (1 if key == Qt.Key_Right else -1)) % len(GROUPS))
+            self.choose(
+                (self.group + (1 if key == Qt.Key_Right else -1)) % len(self.catalogue)
+            )
         elif letter and letter.isprintable():
             for n, (_, hint) in enumerate(self.groups[self.group][3]):
                 if hint == letter and not self.search.text():

@@ -2,7 +2,18 @@
 
 # Clockwise from the top. Keys in the last column are local to the submenu.
 GROUPS = (
-    ("Model", "Box", "B", (("open", "O"), ("baseline", "B"), ("image", "P"))),
+    (
+        "Model",
+        "Box",
+        "B",
+        (
+            ("modelNew", "N"),
+            ("modelOpen", "R"),
+            ("open", "O"),
+            ("baseline", "B"),
+            ("image", "P"),
+        ),
+    ),
     ("Navigate", "Move", "N", (("pan", "P"), ("fit", "F"), ("reset", "R"))),
     (
         "Measure",
@@ -44,7 +55,7 @@ GROUPS = (
 )
 
 TOOLBAR = (
-    ("baseline", "open", "image", "export"),
+    ("modelNew", "baseline", "open", "image", "export"),
     ("select", "pan", "reset", "zoomIn", "zoomOut", "fit"),
     ("top", "front", "right", "iso", "quad"),
     ("grid", "edges", "isolate", "all"),
