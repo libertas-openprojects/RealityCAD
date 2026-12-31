@@ -114,6 +114,20 @@ class Model:
             except Exception as exc:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
 
+    def reference(self, name):
+        """Project the world origin onto a unique face to make a repeatable frame."""
+        if ":" not in name:
+            return self.planes[name]
+        key, orientation = name.split(":")
+        face = side(self.solids[key], orientation)
+        normal = face.normal_at()
+        origin = normal * face.center().dot(normal)
+        return b.Plane(
+            origin=origin,
+            x_dir=(0, 1, 0) if orientation[0] == "X" else (1, 0, 0),
+            z_dir=normal,
+        )
+
     def build(self, key, f):
         num = self.number
 
@@ -130,13 +144,13 @@ class Model:
 
         match f["kind"]:
             case "plane":
-                plane = self.planes[f["base"]]
+                plane = self.reference(f["base"])
                 self.planes[key] = plane.offset(num(f["offset"])).rotated(
                     tuple(num(v) for v in f.get("rotation", [0, 0, 0]))
                 )
                 return
             case "sketch":
-                self.sketches[key] = profile(f, self.planes[f["plane"]], num)
+                self.sketches[key] = profile(f, self.reference(f["plane"]), num)
                 return
             case "extrude":
                 sk = self.sketches[f["sketch"]]

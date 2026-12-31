@@ -145,3 +145,18 @@ def test_arc_and_construction():
     )
     p.add("extrude", "half", sketch="s", depth=2)
     assert p.model.shape().volume == pytest.approx(math.pi)
+
+
+def test_face_attached_features_follow_parameters():
+    p = block()
+    draw(p, "profile", "circle", [5, 10], [6, 10], "pad:Z+")
+    p.add("extrude", "boss", sketch="profile", depth=2)
+    p.add("union", "joined", body="pad", tool="boss")
+    data = p.data
+    data["features"][1]["depth"] = 12
+    p.apply(data)
+    assert p.model.solids["boss"].bounding_box().min.Z == pytest.approx(12)
+    assert p.model.shape().volume == pytest.approx(2400 + math.pi * 2)
+    with pytest.raises(ValueError, match="matches"):
+        p.add("plane", "ambiguous", base="joined:Z+", offset=0)
+    assert p.data == data

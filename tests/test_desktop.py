@@ -1364,7 +1364,6 @@ def test_volume_and_switching_examples(tmp_path, name):
 
 
 def test_modelling_workflow(tmp_path, monkeypatch):
-    from pathlib import Path
     from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
@@ -1400,6 +1399,11 @@ def test_modelling_workflow(tmp_path, monkeypatch):
         QTest.mouseClick(w.canvas, Qt.LeftButton, pos=w.canvas.screen(xy).toPoint())
     app.processEvents()
     assert len(w.canvas.points) == 2, failures
+    w.command("select")
+    QTest.mousePress(w.canvas, Qt.LeftButton, pos=w.canvas.screen((20, 10)).toPoint())
+    QTest.mouseRelease(w.canvas, Qt.LeftButton, pos=w.canvas.screen((30, 15)).toPoint())
+    assert w.canvas.points["p2"] == (30, 15)
+    w.command("undo")
     assert Project.open(w.recovery).data == w.project.data
     w.command("parameter")
     w.command("extrude")

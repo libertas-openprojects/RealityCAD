@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 from src.cad.project import Project
-from src.cad.features import SIDES
+from src.cad.features import SIDES, side
 from src.cad.sketch import RULES
 from .drafting import Canvas
 from .view import View
@@ -168,11 +168,20 @@ def feature_form(owner, kind, old=None):
     keys = list(m.solids)
     bodies = list(reversed(m.outputs)) + [k for k in keys if k not in m.outputs]
     sketches = list(m.sketches)
+    planes = list(m.planes)
+    if kind in ("plane", "sketch"):
+        for key in bodies:
+            for name in SIDES:
+                try:
+                    side(m.solids[key], name)
+                except ValueError:
+                    continue
+                planes.append(key + ":" + name)
     sk = (sketches, owner.active or "")
     body = (bodies, "")
     fields = {
-        "sketch": dict(plane=(m.planes, "XY")),
-        "plane": dict(base=(m.planes, "XY"), offset="10", rotation="0 0 0"),
+        "sketch": dict(plane=(planes, "XY")),
+        "plane": dict(base=(planes, "XY"), offset="10", rotation="0 0 0"),
         "extrude": dict(sketch=sk, depth="10"),
         "revolve": dict(sketch=sk, axis=("XYZ", "Z"), angle="360"),
         "sweep": dict(sketch=sk, path=(sketches, "")),
@@ -249,6 +258,7 @@ class Modeller(QMainWindow):
         self.canvas = Canvas()
         self.canvas.drawn.connect(self.draw)
         self.canvas.selected.connect(self.select_point)
+        self.canvas.moved.connect(self.move_point)
         self.preview = View()
         self.tabs = QTabWidget()
         self.tabs.addTab(self.canvas, "Sketch")
@@ -351,7 +361,6 @@ class Modeller(QMainWindow):
         group.setExpanded(True)
         if self.active not in m.sketches:
             self.active = next(reversed(m.sketches), None)
-        self.point_items = {}
         for f in data["features"]:
             key = f["id"]
             node = self.row(self.tree, key, f["kind"], "feature", key)
@@ -360,11 +369,7 @@ class Modeller(QMainWindow):
             profile = m.sketches[key]
             node.setText(1, f"{f['plane']} · {profile.dof} free DOF")
             for pt, xy in profile.points.items():
-                item = self.row(
-                    node, pt, ", ".join(f"{n:.5g}" for n in xy), "point", key, pt
-                )
-                if key == self.active:
-                    self.point_items[pt] = item
+                self.row(node, pt, ", ".join(f"{n:.5g}" for n in xy), "point", key, pt)
             for section in ("entities", "constraints"):
                 for i, e in enumerate(f.get(section, [])):
                     self.row(
@@ -385,7 +390,9 @@ class Modeller(QMainWindow):
             )
         self.preview.load(meshes)
         self.statusBar().showMessage(
-            "Double-click history to edit   ·   Right-click for tools   ·   Middle-drag to pan"
+            f"{self.canvas.tool.capitalize()} active   ·   Esc to select or drag points"
+            if self.canvas.tool
+            else "Double-click history to edit   ·   Right-click for tools   ·   Middle-drag to pan"
             if self.active
             else "Choose New sketch to start drawing"
         )
@@ -420,6 +427,24 @@ class Modeller(QMainWindow):
         )
         self.canvas.load(spec, self.project.model.sketches.get(self.active))
         self.tabs.setTabText(0, "Sketch   ·   " + (self.active or "New"))
+
+    def move_point(self, key, xy):
+        data = self.project.data
+        sketch = next(f for f in data["features"] if f["id"] == self.active)
+        try:
+            for value in sketch["points"][key]:
+                float(value)
+        except (ValueError, TypeError):
+            self.statusBar().showMessage(
+                "This point follows an expression. Edit its coordinates in History."
+            )
+            return
+        sketch["points"][key] = list(xy)
+        try:
+            self.project.apply(data)
+            self.refresh()
+        except Exception as exc:
+            self.statusBar().showMessage(f"Point unchanged · {exc}")
 
     def draw(self, kind, points):
         try:

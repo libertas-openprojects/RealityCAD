@@ -10,6 +10,7 @@ from .theme import COLORS
 class Canvas(QWidget):
     drawn = Signal(str, list)
     selected = Signal(str)
+    moved = Signal(str, object)
     finder = Signal(object)
     position = Signal(str)
 
@@ -21,6 +22,7 @@ class Canvas(QWidget):
         self.pan = QPointF()
         self.snap = True
         self.drag = None
+        self.moving = None
         self.tool = ""
         self.pending = []
         self.cursor_xy = None
@@ -30,6 +32,7 @@ class Canvas(QWidget):
     def load(self, sketch, profile):
         self.pending = []
         self.points = profile.points if profile else {}
+        self.moving = None
         self.lines = []
         if profile:
             for e, curve in zip(sketch["entities"], profile.curves, strict=True):
@@ -51,6 +54,7 @@ class Canvas(QWidget):
         self.update()
 
     def choose(self, tool):
+        self.moving = None
         self.tool = tool
         self.pending = []
         self.setCursor(Qt.CrossCursor if tool else Qt.ArrowCursor)
@@ -111,6 +115,12 @@ class Canvas(QWidget):
 
     def mouseReleaseEvent(self, event):
         self.drag = None
+        if self.moving and event.button() == Qt.LeftButton:
+            key, self.moving = self.moving, None
+            _, xy = self.locate(event.position())
+            if xy != self.points[key]:
+                self.moved.emit(key, xy)
+            self.update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.RightButton:
@@ -122,6 +132,7 @@ class Canvas(QWidget):
         point = self.locate(event.position())
         if not self.tool:
             if point[0]:
+                self.moving = point[0]
                 self.selected.emit(point[0])
             return
         if (
@@ -169,6 +180,11 @@ class Canvas(QWidget):
             pos = self.screen(point)
             p.drawEllipse(pos, 3, 3)
             p.drawText(pos + QPointF(5, -6), key)
+        if self.moving and self.cursor_xy:
+            p.drawLine(
+                self.screen(self.points[self.moving]), self.screen(self.cursor_xy)
+            )
+            p.drawEllipse(self.screen(self.cursor_xy), 5, 5)
         if self.pending and self.cursor_xy:
             coords = [self.screen(x) for _, x in self.pending] + [
                 self.screen(self.cursor_xy)
