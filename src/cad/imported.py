@@ -24,83 +24,187 @@ def read(data, index):
         return solids[index - 1]
 
 
+def frames(solid):
+    """Try local stock frames from perpendicular planar walls."""
+    yield b.Plane.XY
+    normals = []
+    for f in solid.faces():
+        if f.geom_type == b.GeomType.PLANE:
+            n = f.normal_at()
+            if not any(n.cross(other).length < 1e-8 for other in normals):
+                normals.append(n)
+    for z in normals:
+        for x in normals:
+            if abs(z.dot(x)) < 1e-8 and not (
+                z.cross(b.Vector(0, 0, 1)).length < 1e-8
+                and x.cross(b.Vector(1, 0, 0)).length < 1e-8
+            ):
+                yield b.Plane(origin=(0, 0, 0), x_dir=x, z_dir=z)
+
+
 def recognize(solid):
-    """Recognize axis-aligned stock with complete cylindrical cuts parallel to Z."""
+    """Find complete bores, counterbores and rectangular floors in a local frame."""
     bounds = solid.bounding_box()
-    holes = []
+    cuts = []
+
+    def same(a, c):
+        return math.isclose(a, c, abs_tol=1e-7, rel_tol=0)
+
     for face in solid.faces():
+        box = face.bounding_box()
         if face.geom_type == b.GeomType.PLANE:
+            if (
+                abs(face.normal_at().Z) < 1 - 1e-10
+                or same(box.min.Z, bounds.min.Z)
+                or same(box.max.Z, bounds.max.Z)
+            ):
+                continue
+            edges = face.outer_wire().edges()
+            if len(edges) != 4 or not all(
+                e.geom_type == b.GeomType.LINE for e in edges
+            ):
+                continue
+            top = face.normal_at().Z > 0
+            sign = 1 if top else -1
+            cuts.append(
+                dict(
+                    top=top,
+                    kind="pocket",
+                    depth=bounds.max.Z - box.max.Z if top else box.min.Z - bounds.min.Z,
+                    points={
+                        "a": [box.min.X, sign * box.min.Y],
+                        "b": [box.max.X, sign * box.max.Y],
+                    },
+                )
+            )
             continue
         if (
             face.geom_type != b.GeomType.CYLINDER
             or abs(face.axis_of_rotation.direction.Z) < 1 - 1e-10
+            or not math.isclose(
+                face.area, math.tau * face.radius * box.size.Z, rel_tol=1e-8
+            )
         ):
-            raise ValueError("Expected rectangular stock and vertical bores")
-        box = face.bounding_box()
-        if not math.isclose(
-            face.area, math.tau * face.radius * box.size.Z, rel_tol=1e-8
-        ):
-            raise ValueError("Partial cylinder cannot be reconstructed")
-        name = (
-            "Z+"
-            if math.isclose(box.max.Z, bounds.max.Z, abs_tol=1e-7, rel_tol=0)
-            else "Z-"
-        )
-        plane = b.Plane(
-            origin=(0, 0, bounds.max.Z if name == "Z+" else bounds.min.Z),
-            x_dir=(1, 0, 0),
-            z_dir=(0, 0, 1 if name == "Z+" else -1),
-        )
-        center = plane.to_local_coords(box.center())
-        holes.append(
+            raise ValueError("Expected complete parallel cylindrical walls")
+        # A stepped wall can begin inside a larger coaxial bore.
+        cuts.append(
             dict(
-                side=name,
-                x=center.X,
-                y=center.Y,
+                kind="hole",
+                x=box.center().X,
+                y=box.center().Y,
                 diameter=face.radius * 2,
-                depth=box.size.Z,
+                low=box.min.Z,
+                high=box.max.Z,
             )
         )
-    return dict(origin=list(bounds.min), size=list(bounds.size)), holes
+    for cut in cuts:
+        if cut["kind"] != "hole":
+            continue
+        low, high = cut["low"], cut["high"]
+        top = same(high, bounds.max.Z)
+        if not top and not same(low, bounds.min.Z):
+            above = any(
+                other["kind"] == "hole"
+                and same(other["low"], high)
+                and same(other["x"], cut["x"])
+                and same(other["y"], cut["y"])
+                and other["diameter"] > cut["diameter"]
+                for other in cuts
+            )
+            top = above
+        cut.update(top=top, depth=bounds.max.Z - low if top else high - bounds.min.Z)
+    for cut in cuts:
+        if cut["kind"] == "hole":
+            del cut["low"], cut["high"]
+            if not cut["top"]:
+                cut["y"] = -cut["y"]
+    return dict(origin=list(bounds.min), size=list(bounds.size)), sorted(
+        cuts, key=lambda c: c["depth"], reverse=True
+    )
+
+
+def replacement_rows(original, key, frame):
+    stock, cuts = recognize(frame.to_local_coords(original))
+    rows = []
+    base = "XY"
+    if frame != b.Plane.XY:
+        base = key + "_frame"
+        for suffix, point in (
+            ("_o", frame.origin),
+            ("_x", frame.x_dir),
+            ("_z", frame.z_dir),
+        ):
+            rows.append(dict(kind="point", id=base + suffix, xyz=list(point)))
+        rows.append(
+            dict(kind="axis", id=base + "_axis", start=base + "_o", end=base + "_z")
+        )
+        rows.append(
+            dict(
+                kind="frame",
+                id=base,
+                origin=base + "_o",
+                axis=base + "_axis",
+                xpoint=base + "_x",
+            )
+        )
+        stock["plane"] = base
+    body = key + "_stock" if cuts else key
+    rows.append(dict(kind="stock", id=body, **stock))
+    for j, cut in enumerate(cuts, 1):
+        name = key if j == len(cuts) else f"{key}_cut{j}"
+        plane = f"{key}_plane{j}"
+        top = cut.pop("top")
+        rows.append(
+            dict(
+                id=plane,
+                kind="plane",
+                base=base,
+                offset=stock["origin"][2] + (stock["size"][2] if top else 0),
+                rotation=[0 if top else 180, 0, 0],
+            )
+        )
+        if cut["kind"] == "pocket":
+            sketch = f"{key}_profile{j}"
+            rows.append(
+                dict(
+                    id=sketch,
+                    kind="sketch",
+                    plane=plane,
+                    points=cut.pop("points"),
+                    entities=[dict(kind="rectangle", points=["a", "b"])],
+                )
+            )
+            cut["sketch"] = sketch
+        else:
+            cut["plane"] = plane
+        rows.append(dict(id=name, body=body, **cut))
+        body = name
+    return rows
 
 
 def reconstruct(project, key):
     from .features import Model
 
     data = project.data
-    original = project.model.solids[key]
-    stock, holes = recognize(original)
-    i = next(i for i, f in enumerate(data["features"]) if f["id"] == key)
-    if data["features"][i]["kind"] != "imported":
+    rows = data["features"]
+    i = next(i for i, f in enumerate(rows) if f["id"] == key)
+    if rows[i]["kind"] != "imported":
         raise ValueError("Select an imported solid")
-    replacements = [dict(kind="stock", id=key + "_stock" if holes else key, **stock)]
-    for j, hole in enumerate(holes):
-        name = key if j + 1 == len(holes) else f"{key}_bore{j + 1}"
-        orientation = hole.pop("side")
-        # Use fixed world planes for bores so earlier blind floors cannot
-        # make the next reference ambiguous.
-        plane = f"{key}_plane{j + 1}"
-        z = stock["origin"][2]
-        top = orientation == "Z+"
-        replacements.append(
-            dict(
-                id=plane,
-                kind="plane",
-                base="XY",
-                offset=z + stock["size"][2] if top else z,
-                rotation=[0 if top else 180, 0, 0],
-            )
-        )
-        replacements.append(
-            dict(id=name, kind="hole", body=replacements[-2]["id"], plane=plane, **hole)
-        )
-    data["features"][i : i + 1] = replacements
-    replacement = Model(data, project.model).solids[key]
-    if original.cut(replacement).solids() or replacement.cut(original).solids():
-        raise ValueError(
-            "Reconstruction leaves residual material. Keep the STEP solid."
-        )
-    project.apply(data)
+    original = project.model.solids[key]
+    for frame in frames(original):
+        try:
+            proposal = replacement_rows(original, key, frame)
+            candidate = dict(data, features=rows[:i] + proposal + rows[i + 1 :])
+            replacement = Model(candidate, project.model).solids[key]
+            if original.cut(replacement).solids() or replacement.cut(original).solids():
+                continue
+        except ValueError:
+            continue
+        project.apply(candidate)
+        return
+    raise ValueError(
+        "No exact stock and cut reconstruction found. Keep the STEP solid."
+    )
 
 
 def replace_end(body, face, target):

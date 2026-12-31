@@ -555,3 +555,46 @@ def test_branch_replay_matches_clean_rebuild(tmp_path):
                 features=[*p.data["features"][:-1], dict(p.data["features"][-1], x=0)],
             )
         )
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_recognize_pocket_counterbore(tmp_path, rotate):
+    import build123d as b
+    from src.cad.imported import embed, reconstruct
+    from src.cad.kernel import save_step
+
+    stock = b.Solid.make_box(40, 20, 10)
+    part = (
+        stock.cut(b.Solid.make_box(8, 6, 6).translate((22, 3, 6)))
+        .cut(b.Solid.make_cylinder(2, 8).translate((7, 8, 3)))
+        .cut(b.Solid.make_cylinder(4, 4).translate((7, 8, 7)))
+    )
+    if rotate:
+        part = part.rotate(b.Axis.Y, 27).rotate(b.Axis.Z, 31)
+    path = tmp_path / "test.step"
+    save_step(part, path)
+    p = Project()
+    p.add("imported", "Part", content=embed(path), index=1)
+    original = p.model.solids["Part"]
+    reconstruct(p, "Part")
+    kinds = [f["kind"] for f in p.data["features"]]
+    assert kinds.count("hole") == 2 and "pocket" in kinds
+    rebuilt = Project(p.data).model.solids["Part"]
+    assert not original.cut(rebuilt).solids() and not rebuilt.cut(original).solids()
+    p.undo()
+    assert p.data["features"][0]["kind"] == "imported"
+
+
+def test_reject_unsupported_import(tmp_path):
+    import build123d as b
+    from src.cad.imported import embed, reconstruct
+    from src.cad.kernel import save_step
+
+    path = tmp_path / "ball.step"
+    save_step(b.Solid.make_sphere(2), path)
+    p = Project()
+    p.add("imported", "Ball", content=embed(path), index=1)
+    data = p.data
+    with pytest.raises(ValueError, match="Keep"):
+        reconstruct(p, "Ball")
+    assert p.data == data

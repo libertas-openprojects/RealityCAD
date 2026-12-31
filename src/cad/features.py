@@ -112,7 +112,7 @@ def profile(spec, plane, num):
 
 FIELDS = {
     "imported": "content index",
-    "stock": "origin size",
+    "stock": "origin size plane",
     "offsetFace": "body face distance",
     "removeCylinder": "body face",
     "rotateFace": "body face axis angle",
@@ -364,9 +364,16 @@ class Model:
 
                 result = read(f["content"], f["index"])
             case "stock":
+                frame = self.reference(f.get("plane", "XY"))
                 result = b.Solid.make_box(
                     *map(positive, f["size"]),
-                    plane=b.Plane(origin=tuple(map(num, f["origin"]))),
+                    plane=b.Plane(
+                        origin=frame.from_local_coords(
+                            b.Vector(*map(num, f["origin"]))
+                        ),
+                        x_dir=frame.x_dir,
+                        z_dir=frame.z_dir,
+                    ),
                 )
             case "removeCylinder" | "rotateFace" | "replaceFace":
                 from .imported import remove_cylinder, replace_end

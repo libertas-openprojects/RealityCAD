@@ -164,8 +164,9 @@ The imported body remains available if you move the original file.
 - Pick a complete cylindrical wall and use **Remove bore / boss** to fill
   a bore or trim a boss. Partial cylinders and compound features may fail.
 - Select the imported feature and choose **Finish → Recognize stock and bores**.
-  This reconstructs axis-aligned rectangular stock and complete Z-axis
-  through or blind bores. It rejects a replacement if either solid has
+  This tries local frames for rotated rectangular stock, parallel through
+  or blind bores, counterbores and rectangular blind pockets. Unsupported
+  shapes stay embedded. Undo restores the original STEP after recognition. It rejects a replacement if either solid has
   residual material when subtracted from the other. The reconstructed
   history is one possible model. It cannot recover the designer's intent.
 
