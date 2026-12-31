@@ -97,6 +97,8 @@ def solve(sketch, number):
     for rule in sketch.get("constraints", []):
         kind = rule["kind"]
         n, unit = RULES[kind]
+        if rule.keys() != ({"kind", "points", "value"} if unit else {"kind", "points"}):
+            raise ValueError(f"Invalid settings for {kind}")
         ids = rule["points"]
         if len(ids) != n:
             raise ValueError(f"{kind} requires {n} points")

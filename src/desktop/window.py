@@ -536,10 +536,18 @@ class Window(QMainWindow):
             self.modeller(Path(name))
 
     def modeller(self, path=None):
-        from .modelling import Modeller
+        from PySide6.QtCore import QLockFile
 
         recovery = FILES / "autosave.rcad"
         try:
+            lock = QLockFile(str(FILES / "modeller.lock"))
+            lock.setStaleLockTime(0)
+            if not lock.tryLock(0):
+                raise RuntimeError(
+                    "The recovery folder is locked. Close the other modelling window first."
+                )
+            from .modelling import Modeller
+
             if recovery.exists():
                 choice = QMessageBox.question(
                     self,
@@ -555,6 +563,7 @@ class Window(QMainWindow):
                 else:
                     recovery.unlink()
             editor = Modeller(self, FILES, path)
+            editor.recovery_lock = lock
             if path == recovery:
                 editor.path = None
                 editor.saved = None

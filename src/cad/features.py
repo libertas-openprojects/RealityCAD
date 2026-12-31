@@ -61,6 +61,11 @@ def profile(spec, plane, num):
     curves = []
     section = []
     for entity in spec["entities"]:
+        if (
+            entity.keys() - {"kind", "points", "construction"}
+            or type(entity.get("construction", False)) is not bool
+        ):
+            raise ValueError("Invalid sketch entity settings")
         coords = [points[k] for k in entity["points"]]
         match entity["kind"]:
             case "line":
@@ -94,6 +99,22 @@ def profile(spec, plane, num):
     )
 
 
+FIELDS = {
+    "plane": "base offset rotation",
+    "sketch": "plane points entities free constraints",
+    "extrude": "sketch depth",
+    "revolve": "sketch axis angle",
+    "loft": "sections",
+    "sweep": "sketch path",
+    "shell": "body opening thickness",
+    "chamfer": "body edges size",
+    "fillet": "body edges size",
+    "cut": "body tool",
+    "union": "body tool",
+    "intersect": "body tool",
+}
+
+
 class Model:
     def __init__(self, data):
         if data.keys() != {"version", "parameters", "features"} or data["version"] != 1:
@@ -110,6 +131,9 @@ class Model:
                 raise ValueError(f"Invalid or duplicate ID {key}")
             seen.add(key)
             try:
+                unexpected = f.keys() - {"id", "kind", *FIELDS[f["kind"]].split()}
+                if unexpected:
+                    raise ValueError(f"Unknown settings {sorted(unexpected)}")
                 self.build(key, f)
             except Exception as exc:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
@@ -154,9 +178,10 @@ class Model:
                 return
             case "extrude":
                 sk = self.sketches[f["sketch"]]
-                result = b.extrude(
-                    sk.face(), amount=num(f["depth"]), dir=sk.plane.z_dir
-                )
+                depth = num(f["depth"])
+                if depth == 0:
+                    raise ValueError("Extrusion depth cannot be zero")
+                result = b.extrude(sk.face(), amount=depth, dir=sk.plane.z_dir)
             case "revolve":
                 angle = positive(f["angle"])
                 if angle > 360:

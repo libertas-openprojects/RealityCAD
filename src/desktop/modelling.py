@@ -527,6 +527,10 @@ class Modeller(QMainWindow):
                 self, "Open project", "", "RealityCAD (*.rcad)"
             )
             if name:
+                if Path(name).resolve() == self.recovery.resolve():
+                    raise ValueError(
+                        "This is the live recovery file. Open a saved project instead."
+                    )
                 other = Project.open(name, self.recovery)
                 if self.leave():
                     self.path = Path(name)
@@ -715,6 +719,8 @@ class Modeller(QMainWindow):
     def closeEvent(self, event):
         try:
             if self.leave():
+                if hasattr(self, "recovery_lock"):
+                    self.recovery_lock.unlock()
                 event.accept()
                 return
         except Exception as exc:

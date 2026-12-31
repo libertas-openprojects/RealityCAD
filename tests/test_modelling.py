@@ -160,3 +160,19 @@ def test_face_attached_features_follow_parameters():
     with pytest.raises(ValueError, match="matches"):
         p.add("plane", "ambiguous", base="joined:Z+", offset=0)
     assert p.data == data
+
+
+def test_invalid_edits_preserve_recovery(tmp_path):
+    recovery = tmp_path / "recovery.rcad"
+    p = block(recovery)
+    before = recovery.read_bytes()
+    for settings in (dict(depth=0), dict(draft=10), dict(sketch="absent")):
+        data = p.data
+        data["features"][-1].update(settings)
+        with pytest.raises(ValueError):
+            p.apply(data)
+        assert recovery.read_bytes() == before
+    p.recovery = tmp_path / "missing" / "autosave.rcad"
+    with pytest.raises(OSError):
+        p.parameter("width", "12")
+    assert p.model.shape().volume == pytest.approx(1000)
