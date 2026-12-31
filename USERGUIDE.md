@@ -28,7 +28,12 @@ Choose **1 · Modelling** on the left rail or press **Alt+1**. Choose
 to save the editable `.rcad` project.
 
 **Send to inspection** opens a STEP snapshot in **5 · Inspect**. Return
-with **Alt+1** to keep editing. Send again to update the snapshot.
+with **Alt+1** to keep editing. Click **Outdated** in the status bar to refresh the snapshot.
+
+To replace a profile without deleting the solids that use it, select the
+sketch and choose **Sketch → Edit sketch in draft**. Choose **Apply draft**
+to rebuild, or **Cancel draft** to leave the model unchanged. Use **File →
+Name current revision** to keep a version you can restore later.
 **Ctrl+N** starts a new project. See [sketch controls, constraints and solid tools](docs/modelling.md).
 
 Open [plate.rcad](docs/examples/plate.rcad) with **File → Open RealityCAD

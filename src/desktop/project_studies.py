@@ -1,4 +1,4 @@
-"""Session-local results and explicit opt-in reruns of project-bound studies."""
+"""Revision-linked results and explicit opt-in reruns of project-bound studies."""
 
 import json
 import sys
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.cad.project import write
 from src.cad.studies import attach, matches, revision
 from src.provenance.manifest import validate
 
@@ -64,11 +65,47 @@ class Studies(QDockWidget):
         self.project = None
         self.hide()
 
+    def index(self):
+        if self.owner.path:
+            key = revision(str(Path(self.owner.path).resolve()))
+            return self.owner.folder / "studies" / (key + ".index.json")
+
+    def remember(self):
+        index = self.index()
+        if index and self.records:
+            index.parent.mkdir(parents=True, exist_ok=True)
+            write(
+                index,
+                {
+                    name: [[tag, path.name] for tag, path, _ in rows]
+                    for name, rows in self.records.items()
+                },
+            )
+
+    def recall(self):
+        index = self.index()
+        if not index or not index.is_file():
+            return
+        try:
+            for name, rows in json.loads(index.read_text()).items():
+                for tag, filename in rows[-2:]:
+                    path = index.parent / Path(filename).name
+                    if not path.is_file():
+                        continue
+                    record = json.loads(path.read_text())
+                    validate(record)
+                    prefix = f"Project study {name}, revision {tag},"
+                    if any(line.startswith(prefix) for line in record["assumptions"]):
+                        self.records.setdefault(name, []).append((tag, path, record))
+        except Exception as exc:
+            self.comparison.setPlaceholderText(f"Could not read study history · {exc}")
+
     def refresh(self):
         project = self.owner.project
         if self.project is not project:
             self.project = project
             self.records = {}
+            self.recall()
             self.auto.setChecked(False)
         names = project.data.get("studies", {})
         self.mapping.setText(
@@ -235,6 +272,7 @@ class Studies(QDockWidget):
             history = self.records.setdefault(self.running, [])
             history.append((self.tag, path, record))
             del history[:-2]
+            self.remember()
             self.snapshot.unlink(missing_ok=True)
             self.job.deleteLater()
             self.job = None

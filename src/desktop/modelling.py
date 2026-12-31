@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
 from src.cad import history, imported, topology
 from src.cad.features import SIDES, Model, side
 from src.cad.project import Project
+from src.cad.revisions import Archive, export_snapshot
 from src.cad.sketch import RULES
 
 from . import cad_tools
@@ -152,12 +154,16 @@ GROUPS = (
             ("imported", "M"),
             ("save", "S"),
             ("saveAs", "A"),
+            ("checkpoint", "C"),
+            ("restoreRevision", "R"),
             ("export", "E"),
             ("inspect", "I"),
         ),
     ),
 )
 NAMES = {
+    "checkpoint": "Name current revision…",
+    "restoreRevision": "Restore revision…",
     "insert": "Insert after selected",
     "earlier": "Move earlier",
     "later": "Move later",
@@ -572,6 +578,8 @@ class Modeller(QMainWindow):
 
     blocked_in_draft = {
         "draft",
+        "checkpoint",
+        "restoreRevision",
         "insert",
         "save",
         "saveAs",
@@ -1122,9 +1130,33 @@ class Modeller(QMainWindow):
                     name if name.lower().endswith((".step", ".stp")) else name + ".step"
                 )
             return
+        if key in ("checkpoint", "restoreRevision"):
+            if not self.path and not self.save():
+                return
+            archive = Archive(self.path)
+            if key == "checkpoint":
+                name, ok = QInputDialog.getText(self, "Name revision", "Revision name")
+                if ok:
+                    archive.capture(name, p.data)
+                    self.statusBar().showMessage("Revision saved · " + name)
+            else:
+                labels = list(archive.labels())
+                if not labels:
+                    raise ValueError("No named revisions for this file")
+                name, ok = QInputDialog.getItem(
+                    self,
+                    "Restore revision",
+                    "Replace current model (undoable)",
+                    labels,
+                    len(labels) - 1,
+                    False,
+                )
+                if ok:
+                    archive.restore(name, p)
+                    self.refresh()
+            return
         if key == "inspect":
-            dest = self.folder / (uuid4().hex + ".step")
-            p.export(dest)
+            dest = export_snapshot(p, self.folder)
             self.inspectRequested.emit(dest)
             return
         data = p.data
@@ -1299,6 +1331,7 @@ class Modeller(QMainWindow):
             raise ValueError("Choose a permanent project location")
         self.project.save(path)
         self.path = path
+        self.studies.remember()
         self.saved = self.project.data
         self.recovery.unlink(missing_ok=True)
         self.refresh()

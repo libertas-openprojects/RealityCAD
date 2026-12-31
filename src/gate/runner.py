@@ -263,6 +263,7 @@ def run(
     scenario=None,
     on_frame=None,
     native_project=None,
+    inspection_snapshot=False,
 ):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
@@ -279,6 +280,10 @@ def run(
             "PASS applies only to checks listed as run.",
         ]
         try:
+            if inspection_snapshot:
+                from src.cad.revisions import record_source
+
+                record_source(job, path)
             if native_project is not None:
                 from src.cad.studies import prepare
 

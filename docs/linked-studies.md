@@ -68,7 +68,9 @@ Every project edit invalidates the displayed result until the project
 matches the last run again. A new run rebuilds the model, exports STEP,
 checks that the exported solids correspond to the bound bodies, resolves
 the scenario and runs the existing gate. Studies regenerate their meshes.
-The panel keeps the last two reports for each study in the current session.
+The panel remembers the latest two completed reports per study for a saved
+project at the same path. Moving the project or removing the local report
+files breaks that history. Unsaved projects keep their results in this session.
 Hover over the comparison to see the report paths. The desktop stores
 manifests and run inputs under `build/gui/studies/`.
 

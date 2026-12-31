@@ -598,3 +598,31 @@ def test_reject_unsupported_import(tmp_path):
     with pytest.raises(ValueError, match="Keep"):
         reconstruct(p, "Ball")
     assert p.data == data
+
+
+def test_named_revision_and_inspection_source(tmp_path):
+    import json
+    from src.cad.revisions import Archive, export_snapshot
+    from src.cad.studies import revision
+    from src.gate.runner import run
+    from src.provenance.manifest import validate
+
+    p = block()
+    archive = Archive(tmp_path / "block.rcad")
+    original = p.data
+    archive.capture("baseline", p.data)
+    with pytest.raises(ValueError):
+        archive.capture("baseline", p.data)
+    p.parameter("width", 40)
+    archive.restore("baseline", p)
+    assert p.data == original
+    path = export_snapshot(p, tmp_path)
+    manifest, _ = run(path, tmp_path, contract="generic", inspection_snapshot=True)
+    record = json.loads(manifest.read_text())
+    validate(record)
+    assert revision(original) in " ".join(record["assumptions"])
+    p.undo()
+    assert p.data["parameters"]["width"] == 40
+    p.export(path)
+    _, gate = run(path, tmp_path, contract="generic", inspection_snapshot=True)
+    assert gate["verdict"] == "ERROR" and "snapshot changed" in str(gate["failures"])

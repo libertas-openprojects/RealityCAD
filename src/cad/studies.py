@@ -122,7 +122,7 @@ def prepare(job, path, source, name):
         for key in ("fixed", "loaded"):
             part[key] = boundary(project.model, mapping[part["part"]], part[key])
     job.record["assumptions"].append(
-        f"Project study {name}, STEP assignments {mapping}. Regenerated for this run."
+        f"Project study {name}, revision {revision(project.data)}, STEP assignments {mapping}. Regenerated for this run."
     )
     target = path.with_suffix(".json")
     write(target, doc)

@@ -15,6 +15,7 @@ from PySide6.QtGui import QAction, QCursor, QTextDocument
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
+    QPushButton,
     QMainWindow,
     QStackedWidget,
     QMessageBox,
@@ -112,6 +113,11 @@ class Window(QMainWindow):
         self.space.hit.connect(self.measure_hit)
         self.space.finder.connect(self.open_finder)
         self.finder = Finder(self, self.actions_by_id)
+        self.source_revision = None
+        self.snapshot_status = QPushButton()
+        self.snapshot_status.hide()
+        self.snapshot_status.clicked.connect(self.refresh_snapshot)
+        self.statusBar().addPermanentWidget(self.snapshot_status)
         self.count = QLabel()
         self.statusBar().addPermanentWidget(self.count)
         self.hints = QLabel()
@@ -611,6 +617,7 @@ class Window(QMainWindow):
             icon("ChevronUp" if self.inspection_toolbar else "ChevronDown")
         )
         self.statusBar().show()
+        self.update_snapshot()
         self.apply_shortcuts()
         self.setWindowTitle(self.inspection_title)
 
@@ -620,6 +627,35 @@ class Window(QMainWindow):
         self.editor.menus.deleteLater()
         self.pages.removeWidget(self.editor)
         self.editor = None
+        self.update_snapshot()
+
+    def update_snapshot(self):
+        if not self.source_revision:
+            self.snapshot_status.hide()
+            return
+        from src.cad.studies import revision
+
+        available = self.editor is not None
+        current = available and self.source_revision == revision(
+            self.editor.project.data
+        )
+        state = (
+            "Current"
+            if current
+            else "Outdated · Refresh from open project"
+            if available
+            else "Source closed"
+        )
+        self.snapshot_status.setText(f"{state} · {self.source_revision[:10]}")
+        self.snapshot_status.setToolTip(
+            "Inspection source revision " + self.source_revision
+        )
+        self.snapshot_status.setEnabled(available and not current and not self.job)
+        self.snapshot_status.show()
+
+    def refresh_snapshot(self):
+        if self.editor and not self.job:
+            self.editor.run("inspect")
 
     def inspect_snapshot(self, path):
         if self.job or not self.motion.isHidden():
@@ -705,6 +741,12 @@ class Window(QMainWindow):
     def load(self, source):
         if isinstance(source, Path) and source.suffix.lower() == ".rcad":
             return self.modeller(source)
+        if (
+            isinstance(source, Path)
+            and source.parent == FILES
+            and source.with_suffix(".source.json").exists()
+        ):
+            return self.start("open", str(source), source.name)
         if isinstance(source, Path):
             dest = FILES / (uuid4().hex + ".step")
             try:
@@ -738,6 +780,7 @@ class Window(QMainWindow):
         self.start("gate", self.model, self.label)
 
     def controls(self):
+        self.update_snapshot()
         editing = self.motion.isHidden()
         idle = self.job is None and editing
         self.actions_by_id["scenario"].setEnabled(idle and bool(self.items))
@@ -885,6 +928,8 @@ class Window(QMainWindow):
             self.inspection_title = f"{label}   —   RealityCAD"
             if not self.in_modelling:
                 self.setWindowTitle(self.inspection_title)
+            self.source_revision = result.get("source_revision")
+            self.update_snapshot()
             self.digest = result["sha256"]
             self.compatible = result["compatible"]
             self.profile.setCurrentIndex(0)

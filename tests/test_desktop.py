@@ -1578,6 +1578,10 @@ def test_project_study_worker(tmp_path):
     w.path = tmp_path / "bound.rcad"
     w.save()
     w.close()
+    reopened = Modeller(None, tmp_path, tmp_path / "bound.rcad")
+    assert len(reopened.studies.records["mass"]) == 2
+    assert reopened.studies.state.text().startswith("Current")
+    reopened.close()
 
 
 def test_embedded_modelling_phase(tmp_path, monkeypatch):
@@ -1708,6 +1712,13 @@ def test_modelling_snapshot_roundtrip(request, monkeypatch):
     editor.command("undo")
     owner.phase("checks")
     assert owner.digest == digest and not prompts
+    assert "Outdated" in owner.snapshot_status.text()
+    owner.snapshot_status.click()
+    for _ in range(600):
+        if not owner.job:
+            break
+        QTest.qWait(50)
+    assert "Current" in owner.snapshot_status.text() and owner.digest != digest
     owner.close()
 
 

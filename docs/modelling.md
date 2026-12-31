@@ -270,3 +270,15 @@ or closing the dialog discards the old result. A running kernel operation
 can finish before cancellation takes effect. Apply and draft validation
 still rebuild synchronously. An unchanged branch can reuse geometry only
 when its authored settings, evaluated inputs and referenced objects match.
+
+## Keep and compare revisions
+
+**File → Name current revision** stores the committed model in a
+`.rcad.history` folder next to the saved project. Copy that folder with
+the file to keep its history. **Restore revision** loads a snapshot as an
+undoable change. Save the project to make it the version that opens next time.
+
+When inspecting an exported snapshot, the status bar shows its revision.
+After changing the source, click **Outdated** to refresh from the open
+project. This replaces the inspection model. Review the scenario assignments
+and rerun checks. Older reports still describe the earlier geometry.

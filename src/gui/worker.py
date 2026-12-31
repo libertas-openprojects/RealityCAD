@@ -42,6 +42,11 @@ def preview(path, output=RUNS):
             "Preview only. Run the separate gate on the original STEP."
         )
         job.record["design_version"] = path.stem
+        source_revision = None
+        if path.with_suffix(".source.json").exists():
+            from src.cad.revisions import record_source
+
+            source_revision = record_source(job, path)
         digest = job.fingerprint(path)
         with job.stage("STEP preview"):
             parts, compatible = read_parts(path)
@@ -67,7 +72,11 @@ def preview(path, output=RUNS):
         )
         job.gate.update(verdict="PASS", failures=[])
     return dict(
-        parts=meshes, compatible=compatible, sha256=digest, preview=job.record["run_id"]
+        source_revision=source_revision,
+        parts=meshes,
+        compatible=compatible,
+        sha256=digest,
+        preview=job.record["run_id"],
     )
 
 
@@ -77,6 +86,8 @@ def inspect(path, profile, output=RUNS):
     if profile not in PROFILES:
         raise ValueError("Unknown gate profile")
     options = {}
+    if path.with_suffix(".source.json").exists():
+        options["inspection_snapshot"] = True
     if profile == "systems":
         options["systems"] = Path("tests/fixtures/systems.json")
     if profile == "structural":

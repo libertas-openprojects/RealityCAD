@@ -16,7 +16,13 @@ if __name__ == "__main__":
     def emit(frame):
         print("SCENARIO_FRAME " + json.dumps(frame, allow_nan=False), flush=True)
 
-    manifest, _ = run(path, contract=contract, scenario=spec, on_frame=emit)
+    manifest, _ = run(
+        path,
+        contract=contract,
+        scenario=spec,
+        on_frame=emit,
+        inspection_snapshot=path.with_suffix(".source.json").exists(),
+    )
     output = dict(
         record=json.loads(manifest.read_text()),
         note=None,
