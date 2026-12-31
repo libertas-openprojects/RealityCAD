@@ -175,6 +175,7 @@ class Model:
                     "id",
                     "kind",
                     "suppressed",
+                    "binding_id",
                     *FIELDS[f["kind"]].split(),
                 }
                 if unexpected or type(f.get("suppressed", False)) is not bool:

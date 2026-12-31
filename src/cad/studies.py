@@ -18,6 +18,20 @@ def revision(data):
     ).hexdigest()
 
 
+def identities(data, names):
+    return {
+        f["id"]: f.get("binding_id")
+        for f in data["features"]
+        if f["id"] in names and not f.get("suppressed")
+    }
+
+
+def matches(project, spec):
+    return spec["bodies"] == list(project.model.outputs) and spec[
+        "bindings"
+    ] == identities(project.data, spec["bindings"])
+
+
 def attach(project, name, scenario):
     if not name.strip() or not project.model.outputs:
         raise ValueError("Choose a study name and build a solid")
@@ -26,8 +40,20 @@ def attach(project, name, scenario):
     doc.pop("model_sha256", None)
     if "program" in doc:
         doc["program"].pop("model_sha256", None)
+    bound = set(project.model.outputs)
+    for field in ("fixed", "loaded"):
+        selector = doc.get("part", {}).get(field, "")
+        if isinstance(selector, str) and selector.startswith("@"):
+            if selector[1:] not in project.model.anchors:
+                raise ValueError(f"Unknown face reference {selector}")
+            bound.add(selector[1:])
+    for feature in data["features"]:
+        if feature["id"] in bound:
+            feature.setdefault("binding_id", uuid4().hex)
     data.setdefault("studies", {})[name] = dict(
-        bodies=list(project.model.outputs), scenario=doc
+        bodies=list(project.model.outputs),
+        bindings=identities(data, bound),
+        scenario=doc,
     )
     project.apply(data)
 
@@ -57,11 +83,20 @@ def boundary(model, body, selector):
 
 def prepare(job, path, source, name):
     """Refuse reordered or replaced bodies before passing positional IDs to any solver."""
-    job.fingerprint(source)
-    project = Project.open(source)
+    snapshot = path.parent / "project.rcad"
+    if snapshot.exists():
+        raise ValueError("Choose a fresh project run directory")
+    if isinstance(source, Project):
+        source.save(snapshot)
+    else:
+        snapshot.write_bytes(Path(source).read_bytes())
+    job.fingerprint(snapshot)
+    project = Project.open(snapshot)
+    if name not in project.data.get("studies", {}):
+        raise ValueError(f"Unknown study {name}")
     spec = project.data["studies"][name]
     bodies = spec["bodies"]
-    if bodies != list(project.model.outputs):
+    if not matches(project, spec):
         raise ValueError(
             "Body identities changed. Review material and load assignments and rebind the study."
         )
@@ -100,13 +135,11 @@ def execute(project, name, output):
     root = Path(output)
     directory = root / "projects" / uuid4().hex
     directory.mkdir(parents=True)
-    source = directory / "project.rcad"
-    project.save(source)
     return run(
         directory / "model.step",
         root,
         contract="generic",
-        native_project=(source, name),
+        native_project=(project, name),
     )
 
 
@@ -116,7 +149,7 @@ def main():
     parser.add_argument("name")
     parser.add_argument("--output", type=Path, default=Path("manifests/runs"))
     args = parser.parse_args()
-    report, gate = execute(Project.open(args.project), args.name, args.output)
+    report, gate = execute(args.project, args.name, args.output)
     print(report)
     return 0 if gate["verdict"] == "PASS" else 1
 

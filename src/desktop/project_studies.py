@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.cad.studies import attach, revision
+from src.cad.studies import attach, matches, revision
 from src.provenance.manifest import validate
 
 from .scenario import ScenarioEditor, ScenarioResults, highlights
@@ -137,7 +137,7 @@ class Studies(QDockWidget):
         if not bodies:
             return
         old = self.project.data.get("studies", {}).get(name, {})
-        if old and old["bodies"] != bodies:
+        if old and not matches(self.project, old):
             self.auto.setChecked(False)
             if (
                 QMessageBox.question(

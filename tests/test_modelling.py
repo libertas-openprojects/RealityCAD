@@ -413,3 +413,23 @@ def test_projected_edge_and_datum_pattern():
     assert p.model.shape().volume == pytest.approx(1000 - 5 * math.pi)
     p.parameter("width", 15)
     assert p.model.sketches["guides"].curves[0].length == pytest.approx(15)
+
+
+def test_study_rejects_recycled_names_and_broken_documents(tmp_path):
+    import json
+
+    from src.cad.studies import attach, execute
+    from src.provenance.manifest import validate
+
+    p = block()
+    attach(p, "check", dict(version=1, static=True))
+    data = p.data
+    data["features"].pop()
+    p.apply(data)
+    p.add("extrude", "pad", sketch="base", depth=5)
+    broken = tmp_path / "broken.rcad"
+    broken.write_text("{")
+    for source in (p, broken):
+        report, gate = execute(source, "check", tmp_path)
+        validate(json.loads(report.read_text()))
+        assert gate["verdict"] == "ERROR" and "interference" not in gate["checks_run"]
