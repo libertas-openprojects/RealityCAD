@@ -32,6 +32,12 @@ Open [plate.rcad](docs/examples/plate.rcad) with **File → Open RealityCAD
 project…** to try an existing model. Double-click **width** in History
 to resize the plate and its dependent features.
 
+For studies that follow design edits, open [linked-bar.rcad](docs/examples/linked-bar.rcad).
+Choose **Project studies**, run **Mass**, change **length** and rerun to
+[compare the results](docs/linked-studies.md). To modify an existing STEP
+solid, use [Import STEP solid](docs/modelling.md#edit-imported-step-geometry)
+in the modeller.
+
 ### Open a model
 
 Press **Ctrl+O** to replace the example machine with your STEP file, or

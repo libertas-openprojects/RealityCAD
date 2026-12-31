@@ -6,6 +6,10 @@ project…** and select an `.rcad` file. Try the [sample plate](examples/plate.r
 
 ![The sample plate in the modeller. History shows four parameters, a sketch, the extrusion and a fillet.](modeller.png)
 
+To compare simulations after changing a dimension, open
+[linked-bar.rcad](examples/linked-bar.rcad) and follow
+[Test a part as you edit it](linked-studies.md).
+
 ## Make a plate with a hole
 
 1. Choose **New sketch**. Keep the XY plane. Click **Rectangle**, then click
@@ -70,6 +74,46 @@ The free DOF count estimates how many independent coordinates can still change.
 The last two rows ignore **Value**. A partially constrained sketch can have
 multiple solutions. Check the rebuilt shape before using it.
 
+## Pick geometry and create references
+
+Choose **Pick face**, **Pick edge** or **Pick vertex** and click the
+geometry in the 3D view. For an edge or vertex, click just inside the
+solid. A blue outline marks the selection. Its History name, such as
+`Face1`, is available to later features. Use a picked planar face to
+sketch at an angle or a picked edge to round just that edge.
+
+- **Reference → Datum point** takes three space-separated coordinates.
+  **Datum axis** connects two points. A picked straight edge also defines
+  an axis.
+- **Coordinate frame** uses a point for the origin, an axis for the local
+  Z direction and a second point toward local X. Select its name as a
+  sketch plane.
+- Create references before the sketch that uses them. In the sketch,
+  choose **Reference → Project point**. Pick a datum, vertex or edge
+  endpoint. Choosing a straight edge projects both ends and adds a
+  construction line. Edit the source to move the projection.
+
+The modeller matches a pick on its source feature using geometric type,
+relative centre and, where available, face normal or adjacent surface types.
+It follows surviving and modified geometry through operations with kernel
+history. A missing or ambiguous match can require manual repair.
+Double-click a pick to select its replacement. Check the highlighted
+geometry after a major topology change. A geometric match alone cannot
+guarantee the original design intent.
+
+## Change feature history
+
+A solid feature dialog previews the proposed result while you edit its
+fields. Cancel to leave the model unchanged. A failed rebuild keeps the
+last accepted design. For conflicting constraints, check the numbered
+rules in the error message and the highlighted entries in History.
+
+Select a feature and choose **Edit → Suppress / resume** to toggle it.
+Suppression fails if another active feature still needs that input.
+**Edit → View history here** displays the output at an earlier step.
+Choose **Edit → Show final model** to resume editing. A rebuild reuses
+the unchanged prefix of History while its driving values remain unchanged.
+
 ## Solid tools and references
 
 - **Plane** offsets a base plane along its normal and optionally rotates
@@ -90,9 +134,35 @@ multiple solutions. Check the rebuilt shape before using it.
 
 Each operation must produce one connected solid. Separate branches can
 produce several output solids. Earlier inputs remain editable in History.
-Faces are identified by their source feature and unique outward axial
-direction. Missing or ambiguous matches stop the edit. Arbitrary curved
-faces and persistent imported STEP topology are unsupported.
+
+### Holes, pockets and patterns
+
+Choose **Solid → Hole** to specify the body, plane, centre coordinates,
+diameter and depth. **Pocket** uses a closed sketch. Both cut opposite
+the plane normal. Preview the direction before confirming.
+
+In **Boolean**, choose **Linear pattern**, **Circular pattern** or
+**Mirror**. The seed can be a hole, pocket, union or cut. A Boolean seed
+repeats the tool operand. Count includes the original. Linear pitch is
+the distance between copies and circular angle is the step between copies.
+All instances must change the solid.
+
+### Edit imported STEP geometry
+
+**File → Import STEP solid…** embeds the chosen solid from a STEP file.
+The imported body remains available if you move the original file.
+
+- Pick a planar face and use **Finish → Offset planar face** for a
+  signed extrusion or cut. This does not extend neighbouring angled walls.
+- On a straight extrusion, pick an end face and choose **Rotate end face**
+  about a datum or global axis, or **Replace end face** with another plane.
+- Pick a complete cylindrical wall and use **Remove bore / boss** to fill
+  a bore or trim a boss. Partial cylinders and compound features may fail.
+- Select the imported feature and choose **Finish → Recognize stock and bores**.
+  This reconstructs axis-aligned rectangular stock and complete Z-axis
+  through or blind bores. It rejects a replacement if either solid has
+  residual material when subtracted from the other. The reconstructed
+  history is one possible model. It cannot recover the designer's intent.
 
 ## Files and recovery
 

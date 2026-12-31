@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "parameters": {
+    "length": 20,
+    "thickness": 4,
+    "diameter": 2
+  },
+  "features": [
+    {
+      "id": "Bar",
+      "kind": "stock",
+      "origin": [
+        0,
+        -5,
+        0
+      ],
+      "size": [
+        "length",
+        10,
+        "thickness"
+      ]
+    },
+    {
+      "id": "Root",
+      "kind": "anchor",
+      "body": "Bar",
+      "reference": {
+        "kind": "face",
+        "center": [
+          0.0,
+          0.5,
+          0.5
+        ],
+        "geometry": "PLANE",
+        "normal": [
+          -1.0,
+          -0.0,
+          0.0
+        ]
+      },
+      "binding_id": "746ade5b40024f5a93a6bd0c605dabe9"
+    },
+    {
+      "id": "Tip",
+      "kind": "anchor",
+      "body": "Bar",
+      "reference": {
+        "kind": "face",
+        "center": [
+          1.0,
+          0.5,
+          0.5
+        ],
+        "geometry": "PLANE",
+        "normal": [
+          1.0,
+          0.0,
+          -0.0
+        ]
+      },
+      "binding_id": "22e03dec0c3b40fab58c8262f1eed70c"
+    },
+    {
+      "id": "Drill",
+      "kind": "hole",
+      "body": "Bar",
+      "plane": "Bar:Z+",
+      "x": "length/4",
+      "y": 0,
+      "diameter": "diameter",
+      "depth": "thickness"
+    },
+    {
+      "id": "Row",
+      "kind": "linear",
+      "seed": "Drill",
+      "axis": "X",
+      "count": 3,
+      "pitch": "length/4",
+      "binding_id": "cfab18c89bc646298f6fbe89e68aae01"
+    }
+  ],
+  "studies": {
+    "Mass": {
+      "bodies": [
+        "Row"
+      ],
+      "bindings": {
+        "Row": "cfab18c89bc646298f6fbe89e68aae01"
+      },
+      "scenario": {
+        "version": 1,
+        "materials": {
+          "solid_1": {
+            "name": "synthetic",
+            "source": "Synthetic teaching example only",
+            "density_kg_m3": 1000,
+            "E_MPa": 1000,
+            "nu": 0.25,
+            "allowable_MPa": 10
+          }
+        }
+      }
+    },
+    "Compression": {
+      "bodies": [
+        "Row"
+      ],
+      "bindings": {
+        "Root": "746ade5b40024f5a93a6bd0c605dabe9",
+        "Tip": "22e03dec0c3b40fab58c8262f1eed70c",
+        "Row": "cfab18c89bc646298f6fbe89e68aae01"
+      },
+      "scenario": {
+        "version": 1,
+        "materials": {
+          "solid_1": {
+            "name": "synthetic",
+            "source": "Synthetic teaching example only",
+            "density_kg_m3": 1000,
+            "E_MPa": 1000,
+            "nu": 0.25,
+            "allowable_MPa": 10
+          }
+        },
+        "part": {
+          "part": "solid_1",
+          "fixed": "@Root",
+          "loaded": "@Tip",
+          "mesh_mm": 0.6,
+          "pressure_MPa": 0.1
+        }
+      }
+    }
+  }
+}

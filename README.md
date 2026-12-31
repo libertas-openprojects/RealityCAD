@@ -31,7 +31,8 @@ and troubleshooting.
 Press **Ctrl+N** to [sketch and build a solid](docs/modelling.md). To try
 a finished example, open [plate.rcad](docs/examples/plate.rcad) with
 **File → Open RealityCAD project…** and double-click **width** to resize it.
-Use **Send to inspection** to measure or simulate the result.
+Use **Send to inspection** to measure a STEP snapshot. To keep simulation
+inputs with your design, try [Project studies](docs/linked-studies.md).
 
 ## Try a collision
 
