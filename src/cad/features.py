@@ -132,6 +132,7 @@ FIELDS = {
 
 class Model:
     registries = (
+        "tracked",
         "tools",
         "planes",
         "axes",
@@ -151,6 +152,7 @@ class Model:
         self.number = Parameters(data["parameters"])
         self.planes = PLANES.copy()
         self.axes = AXES.copy()
+        self.tracked = {}
         self.tools = {}
         self.points = {}
         self.anchors = {}
@@ -198,11 +200,13 @@ class Model:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
 
     def anchor(self, name, body, kind):
-        owner, item = self.anchors[name]
-        if owner != body or not isinstance(
+        item = self.tracked.get(body, {}).get(name)
+        if not isinstance(
             item, {"face": b.Face, "edge": b.Edge, "vertex": b.Vertex}[kind]
         ):
-            raise ValueError(f"Select a {kind} on {body}")
+            raise ValueError(
+                f"Select a {kind} on {body}. The reference may have split or disappeared."
+            )
         return item
 
     def reference(self, name):
@@ -230,7 +234,15 @@ class Model:
                 raise ValueError("Expected a positive dimension")
             return v
 
+        carried = {}
+
         def consume(name):
+            for ref, item in self.tracked.get(f[name], {}).items():
+                if ref in carried:
+                    raise ValueError(
+                        "Both inputs inherit the same reference. Pick the intended result instead."
+                    )
+                carried[ref] = item
             body = self.solids[f[name]]
             self.outputs.pop(f[name], None)
             return body
@@ -239,6 +251,7 @@ class Model:
             case "anchor":
                 item = topology.resolve(self.solids[f["body"]], f["reference"])
                 self.anchors[key] = (f["body"], item)
+                self.tracked[f["body"]] = {**self.tracked.get(f["body"], {}), key: item}
                 if isinstance(item, b.Vertex):
                     self.points[key] = item.center()
                 if isinstance(item, b.Edge) and item.geom_type == b.GeomType.LINE:
@@ -339,6 +352,7 @@ class Model:
                 for copy in copies:
                     before = result.volume
                     result = result.cut(copy)
+                    carried = topology.follow(result, carried)
                     if result.volume >= before:
                         raise ValueError("A pattern instance removes no material")
             case "extrude":
@@ -405,6 +419,11 @@ class Model:
             raise ValueError("Invalid solid")
         solid.label = key
         self.solids[key] = self.outputs[key] = solid
+        self.tracked[key] = (
+            carried
+            if f["kind"] in ("linear", "circular", "mirror")
+            else topology.follow(result, carried)
+        )
 
     def shape(self):
         if not self.outputs:

@@ -77,3 +77,30 @@ def plane(face):
     n = face.normal_at()
     x = b.Vector(0, 1, 0) if abs(n.X) > 0.99 else b.Vector(1, 0, 0)
     return b.Plane(origin=n * face.center().dot(n), x_dir=x - n * x.dot(n), z_dir=n)
+
+
+def follow(result, references):
+    """Propagate only surviving or modified shapes. Generated faces are different identities."""
+    history = b.ShapeHistory.of(result)
+    carried = {}
+    for name, old in references.items():
+        kind = (
+            "face"
+            if isinstance(old, b.Face)
+            else "edge"
+            if isinstance(old, b.Edge)
+            else "vertex"
+        )
+        if history and history.is_removed(old.wrapped):
+            continue
+        targets = history.modified(old.wrapped) if history else []
+        if not targets:
+            targets = [old.wrapped]
+        matches = [
+            new
+            for new in items(result, kind)
+            if any(new.wrapped.IsSame(t) for t in targets)
+        ]
+        if len(matches) == 1:
+            carried[name] = matches[0]
+    return carried

@@ -348,3 +348,20 @@ def test_bound_faces_regenerate(tmp_path):
         assert report["scenario"]["studies"]["part"][
             "max_displacement_mm"
         ] == pytest.approx(length * 0.001)
+
+
+def test_kernel_history_tracks_modified_but_not_split_faces():
+    from src.cad.topology import pick
+
+    p = block()
+    ref = pick(p.model.outputs["pad"], "face", [[5, 10, 20], [0, 0, -1]], 0.01)
+    p.add("anchor", "top", body="pad", reference=ref)
+    p.add("hole", "drill", body="pad", plane="top", x=5, y=4, diameter=2, depth=5)
+    assert p.model.anchor("top", "drill", "face").area == pytest.approx(200 - math.pi)
+    p.add("fillet", "round", body="drill", edges="Z+ X+", size=1)
+    assert p.model.anchor("top", "round", "face").area == pytest.approx(180 - math.pi)
+    p.add("stock", "groove", origin=[-1, 8, 4], size=[12, 2, 2])
+    p.add("cut", "split", body="round", tool="groove")
+    with pytest.raises(ValueError, match="split"):
+        p.model.anchor("top", "split", "face")
+    assert p.rollback("pad").tracked["pad"] == {}
