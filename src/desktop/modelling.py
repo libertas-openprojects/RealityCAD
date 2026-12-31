@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
+import build123d as b
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCursor, QColor
+from PySide6.QtGui import QAction, QColor, QCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -23,17 +24,16 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 
-from src.cad.features import SIDES, side, Model
-from src.cad import topology, imported
-from . import cad_tools
+from src.cad import imported, topology
+from src.cad.features import SIDES, Model, side
 from src.cad.project import Project
 from src.cad.sketch import RULES
 
+from . import cad_tools
 from .drafting import Canvas
 from .finder import Finder
 from .shortcuts import Bindings, ShortcutDialog
-from .theme import icon, stylesheet, COLORS
-from .view import View
+from .theme import COLORS, icon, stylesheet
 
 GROUPS = (
     (
@@ -258,7 +258,7 @@ def feature_form(owner, kind, old=None):
     faces = [
         k
         for k, (_, a) in m.anchors.items()
-        if isinstance(a, topology.b.Face) and a.geom_type == topology.b.GeomType.PLANE
+        if isinstance(a, b.Face) and a.geom_type == b.GeomType.PLANE
     ]
     planes.extend(faces)
     if kind in ("plane", "sketch", "hole", "mirror"):
@@ -297,8 +297,7 @@ def feature_form(owner, kind, old=None):
                 [
                     k
                     for k, (_, a) in m.anchors.items()
-                    if isinstance(a, topology.b.Face)
-                    and a.geom_type == topology.b.GeomType.CYLINDER
+                    if isinstance(a, b.Face) and a.geom_type == b.GeomType.CYLINDER
                 ],
                 "",
             ),
@@ -318,7 +317,7 @@ def feature_form(owner, kind, old=None):
             [
                 k
                 for k, (owner_id, a) in m.anchors.items()
-                if owner_id == bodies[0] and isinstance(a, topology.b.Edge)
+                if owner_id == bodies[0] and isinstance(a, b.Edge)
             ]
             if bodies
             else []
@@ -355,7 +354,7 @@ def feature_form(owner, kind, old=None):
     if kind == "loft":
         hint = "Enter sketch IDs separated by spaces, in loft order."
     if kind == "revolve":
-        hint = "Choose a global axis and angle in degrees."
+        hint = "Choose a global or datum axis and an angle in degrees."
     if kind in ("hole", "pocket"):
         hint += " Depth goes opposite the plane normal."
     if kind == "circular":
@@ -419,7 +418,7 @@ class Modeller(QMainWindow):
         self.canvas.drawn.connect(self.draw)
         self.canvas.selected.connect(self.select_point)
         self.canvas.moved.connect(self.move_point)
-        self.preview = View()
+        self.preview = cad_tools.PickView()
         self.pick_kind = None
         self.preview.hit.connect(self.capture)
         self.tabs = QTabWidget()
@@ -583,6 +582,22 @@ class Modeller(QMainWindow):
             self.active = ids[1]
             self.load_sketch()
             self.tabs.setCurrentIndex(0)
+        elif ids[1] in self.project.model.anchors and not self.rolled:
+            model = self.project.model
+            candidates = [
+                model.tracked[key][ids[1]]
+                for key in model.outputs
+                if ids[1] in model.tracked[key]
+            ]
+            self.preview.outlines = ()
+            if len(candidates) == 1:
+                self.preview.mark(candidates[0])
+            else:
+                self.statusBar().showMessage(
+                    "No unique surviving pick on the current outputs"
+                )
+            self.preview.update()
+            self.tabs.setCurrentIndex(1)
         elif ids[1] in self.project.model.solids:
             self.tabs.setCurrentIndex(1)
 
@@ -610,8 +625,11 @@ class Modeller(QMainWindow):
                 [f["id"] for f in self.project.data["features"]],
                 self.pick_kind.capitalize(),
             )
+            pose = self.preview.angle, self.preview.zoom, self.preview.pan.copy()
             self.project.add("anchor", name, body=body, reference=ref)
             self.refresh()
+            self.preview.angle, self.preview.zoom, self.preview.pan = pose
+            self.preview.mark(self.project.model.anchors[name][1])
             self.statusBar().showMessage(f"Saved {name} on {body} · {ref['geometry']}")
         except Exception as exc:
             self.statusBar().showMessage(str(exc))
@@ -774,13 +792,29 @@ class Modeller(QMainWindow):
                 raise ValueError(
                     "Choose a sketch and create a datum point or vertex pick first"
                 )
-            values = ask(self, "Project point", dict(source=(p.model.points, "")))
+            segments = [
+                name for name in p.model.anchors if name + ".start" in p.model.points
+            ]
+            values = ask(
+                self,
+                "Project point or line",
+                dict(source=([*p.model.points, *segments], "")),
+                "Choose a picked straight edge to project both endpoints as a construction line.",
+            )
             if values:
                 data = p.data
                 sketch = next(f for f in data["features"] if f["id"] == self.active)
-                sketch.setdefault("projections", {})[
-                    unique(p.model.sketches[self.active].points, "ref")
-                ] = values["source"]
+                source = values["source"]
+                projected = sketch.setdefault("projections", {})
+                names = []
+                for suffix in (".start", ".end") if source in segments else ("",):
+                    name = unique(set(sketch["points"]) | set(projected), "ref")
+                    names.append(name)
+                    projected[name] = source + suffix
+                if len(names) == 2:
+                    sketch["entities"].append(
+                        dict(kind="line", points=names, construction=True)
+                    )
                 p.apply(data)
                 self.refresh()
                 self.tabs.setCurrentIndex(0)

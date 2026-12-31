@@ -258,6 +258,8 @@ class Model:
                 if isinstance(item, b.Vertex):
                     self.points[key] = item.center()
                 if isinstance(item, b.Edge) and item.geom_type == b.GeomType.LINE:
+                    self.points[key + ".start"] = item.start_point()
+                    self.points[key + ".end"] = item.end_point()
                     self.axes[key] = b.Axis(
                         item.start_point(), item.end_point() - item.start_point()
                     )

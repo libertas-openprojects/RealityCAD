@@ -1,9 +1,56 @@
 """Interactive tools shared by the feature preview and reference repair dialogs."""
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox, QLabel
-from src.cad.topology import pick
+import build123d as b
+import numpy as np
+from PySide6.QtCore import QPointF, QTimer
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+
+from src.cad.topology import pick, resolve
+
+from .theme import COLORS
 from .view import View
+
+
+class PickView(View):
+    """Outline the exact picked subshape, including its hidden edges."""
+
+    outlines = ()
+
+    def load(self, parts):
+        self.outlines = ()
+        super().load(parts)
+
+    def mark(self, item):
+        if isinstance(item, b.Vertex):
+            self.outlines = [np.array([tuple(item.center())])]
+        else:
+            self.outlines = [
+                np.array(
+                    [tuple(x) for x in edge.positions(np.linspace(0, 1, 65).tolist())]
+                )
+                for edge in item.edges()
+            ]
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.outlines or not self.visible:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor(COLORS["accent"]), 3))
+        for xyz in self.outlines:
+            pts = (
+                (xyz - self.center) @ self.basis()[:2].T * self.scale()
+                + self.pan
+                + [self.width() / 2, self.height() / 2]
+            )
+            if len(pts) == 1:
+                painter.drawEllipse(QPointF(*pts[0]), 6, 6)
+            else:
+                painter.drawPolyline(QPolygonF([QPointF(*pt) for pt in pts]))
+        painter.end()
 
 
 def meshes(bodies):
@@ -51,7 +98,7 @@ def repick(owner, body, solid, kind):
     dialog.resize(780, 600)
     dialog.setWindowTitle(f"Repair reference · {body}")
     layout = QVBoxLayout(dialog)
-    view = View()
+    view = PickView()
     view.load(meshes({body: solid}))
     layout.addWidget(view)
     status = QLabel(f"Rotate the model and click a replacement {kind}.")
@@ -68,6 +115,7 @@ def repick(owner, body, solid, kind):
         nonlocal result
         try:
             result = pick(solid, kind, ray, 12 / view.scale())
+            view.mark(resolve(solid, result))
             status.setText(
                 f"{kind} · {result['geometry']} · relative centre "
                 + ", ".join(f"{n:.4g}" for n in result["center"])

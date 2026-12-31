@@ -264,6 +264,7 @@ def test_mirror_pocket_and_offset():
 
 def test_study_binding_and_invalidation(tmp_path):
     import json
+
     from src.cad.studies import attach, execute, revision
     from src.provenance.manifest import validate
 
@@ -306,6 +307,7 @@ def test_study_binding_and_invalidation(tmp_path):
 )
 def test_bound_faces_regenerate(tmp_path):
     import json
+
     from src.cad.studies import attach, execute
     from src.cad.topology import pick
     from src.provenance.manifest import validate
@@ -385,3 +387,29 @@ def test_direct_end_and_bore():
     p.add("anchor", "bore", body="drill", reference=ref)
     p.add("removeCylinder", "filled", body="drill", face="bore")
     assert p.model.shape().volume == pytest.approx(1000)
+
+
+def test_projected_edge_and_datum_pattern():
+    from src.cad.topology import pick
+
+    p = block()
+    edge = pick(p.model.solids["pad"], "edge", [[4, 19.99, 10], [0, 0, -1]], 0.03)
+    p.add("anchor", "rim", body="pad", reference=edge)
+    p.add("point", "basePoint", xyz=[5, 10, 5])
+    p.add("point", "axisEnd", xyz=[5, 10, 10])
+    p.add("point", "right", xyz=[6, 10, 5])
+    p.add("axis", "spin", start="basePoint", end="axisEnd")
+    p.add("frame", "centre", origin="basePoint", axis="spin", xpoint="right")
+    p.add(
+        "sketch",
+        "guides",
+        plane="centre",
+        points={},
+        projections={"a": "rim.start", "b": "rim.end"},
+        entities=[dict(kind="line", points=["a", "b"], construction=True)],
+    )
+    p.add("hole", "feature", body="pad", plane="centre", diameter=1, x=2, y=0, depth=5)
+    p.add("circular", "array", seed="feature", axis="spin", angle=90, count=4)
+    assert p.model.shape().volume == pytest.approx(1000 - 5 * math.pi)
+    p.parameter("width", 15)
+    assert p.model.sketches["guides"].curves[0].length == pytest.approx(15)

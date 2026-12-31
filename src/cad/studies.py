@@ -3,12 +3,13 @@
 import argparse
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
-from copy import deepcopy
-from .project import Project, write
-from .features import SIDES, side
+
 from .assembly import read_parts
+from .features import SIDES, side
+from .project import Project, write
 
 
 def revision(data):
