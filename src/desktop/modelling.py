@@ -411,7 +411,8 @@ class Modeller(QMainWindow):
         self.saved = self.project.data
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["History", "Value / type"])
-        self.tree.setColumnWidth(0, 156)
+        self.tree.setColumnWidth(0, 126)
+        self.tree.setMinimumWidth(255)
         self.tree.itemDoubleClicked.connect(lambda *_: self.run("edit"))
         self.tree.itemClicked.connect(self.focus_item)
         self.canvas = Canvas()
@@ -563,11 +564,11 @@ class Modeller(QMainWindow):
             f"{self.canvas.tool.capitalize()} active   ·   Esc to select or drag points"
             if self.canvas.tool
             else "Double-click history to edit   ·   Right-click for tools   ·   Middle-drag to pan"
-            if self.active
+            if self.active or meshes
             else "Choose New sketch to start drawing"
         )
         self.coords.setText(
-            f"{len(meshes)} solids   ·   {sum(s.volume for s in m.outputs.values()):.6g} mm³"
+            f"{len(meshes)} {'solid' if len(meshes) == 1 else 'solids'}   ·   {sum(s.volume for s in m.outputs.values()):.6g} mm³"
         )
 
     def current(self):

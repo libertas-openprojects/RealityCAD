@@ -91,18 +91,18 @@ class Studies(QDockWidget):
         rows = self.records.get(name, [])
         current = revision(self.project.data)
         self.comparison.clear()
-        for tag, path, record in reversed(rows):
+        self.comparison.setToolTip(
+            "\n".join(str(path) for _, path, _ in reversed(rows))
+        )
+        for index, (tag, path, record) in enumerate(reversed(rows)):
             gate = record["gate"]
-            self.comparison.appendPlainText(f"{tag[:10]} · {gate['verdict']}\n{path}")
+            title = "Previous" if index else "Latest"
+            self.comparison.appendPlainText(f"{title} · {tag[:10]} · {gate['verdict']}")
             if "scenario" in record and gate["verdict"] != "ERROR":
                 self.comparison.appendPlainText("\n".join(highlights(record)))
-                for body, material in (
-                    record["scenario"]["studies"].get("materials", {}).items()
-                ):
-                    self.comparison.appendPlainText(
-                        f"{body} mass {material['mass_kg']:.6g} kg"
-                    )
-            self.comparison.appendPlainText("\n".join(gate["failures"]) + "\n")
+            else:
+                self.comparison.appendPlainText("\n".join(gate["failures"]))
+        self.comparison.verticalScrollBar().setValue(0)
         if self.job:
             self.state.setText("Running saved snapshot…")
         elif not name:
@@ -199,10 +199,11 @@ class Studies(QDockWidget):
                 [
                     "-m",
                     "src.cad.studies",
-                    str(self.snapshot),
-                    name,
                     "--output",
                     str(self.owner.folder / "studies"),
+                    "--",
+                    str(self.snapshot),
+                    name,
                 ],
             )
         except Exception as exc:

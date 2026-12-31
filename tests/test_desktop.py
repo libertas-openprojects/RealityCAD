@@ -1572,7 +1572,7 @@ def test_project_study_worker(tmp_path):
     wait()
     assert (
         len(panel.records["mass"]) == 2
-        and panel.comparison.toPlainText().count("solid_1 mass") == 2
+        and panel.comparison.toPlainText().count("solid_1 · example") == 2
     )
     w.path = tmp_path / "bound.rcad"
     w.save()
