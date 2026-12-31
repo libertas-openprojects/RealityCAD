@@ -262,6 +262,7 @@ def run(
     live_catalogue=False,
     scenario=None,
     on_frame=None,
+    native_project=None,
 ):
     path = Path(design_path)
     if path.suffix.lower() in (".step", ".stp"):
@@ -278,6 +279,16 @@ def run(
             "PASS applies only to checks listed as run.",
         ]
         try:
+            if native_project is not None:
+                from src.cad.studies import prepare
+
+                if scenario is not None or contract != "generic" or path.exists():
+                    raise ValueError(
+                        "Native studies require a fresh generic STEP destination"
+                    )
+                job.gate["skipped"]["scenario"] = "Project binding incomplete"
+                with job.stage("project binding"):
+                    scenario = prepare(job, path, *native_project)
             if scenario is not None:
                 job.gate["skipped"]["scenario"] = (
                     "Requires check zero and valid geometry"

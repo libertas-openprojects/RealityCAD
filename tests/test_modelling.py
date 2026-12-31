@@ -260,3 +260,91 @@ def test_mirror_pocket_and_offset():
     p.add("plane", "middle", base="YZ", offset=5)
     p.add("mirror", "pair", seed="recess", plane="middle")
     assert p.model.shape().volume == pytest.approx(1384)
+
+
+def test_study_binding_and_invalidation(tmp_path):
+    import json
+    from src.cad.studies import attach, execute, revision
+    from src.provenance.manifest import validate
+
+    p = block()
+    attach(
+        p,
+        "mass",
+        dict(
+            version=1,
+            materials={
+                "solid_1": dict(name="example", source="synthetic", density_kg_m3=1000)
+            },
+        ),
+    )
+
+    def run():
+        path, gate = execute(p, "mass", tmp_path)
+        r = json.loads(path.read_text())
+        validate(r)
+        assert any(k.endswith(".rcad") for k in r["inputs"]["sha256"])
+        return gate, r
+
+    before = revision(p.data)
+    gate, r = run()
+    assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+    mass = r["scenario"]["studies"]["materials"]["solid_1"]["mass_kg"]
+    p.parameter("width", 20)
+    assert revision(p.data) != before
+    assert run()[1]["scenario"]["studies"]["materials"]["solid_1"][
+        "mass_kg"
+    ] == pytest.approx(2 * mass)
+    p.add("fillet", "round", body="pad", edges="Z+", size=0.2)
+    gate, _ = run()
+    assert gate["verdict"] == "ERROR" and "identities changed" in str(gate["failures"])
+
+
+@pytest.mark.skipif(
+    not __import__("pathlib").Path("m2-assets/ccx/bin/CalculiX").exists(),
+    reason="Optional CalculiX",
+)
+def test_bound_faces_regenerate(tmp_path):
+    import json
+    from src.cad.studies import attach, execute
+    from src.cad.topology import pick
+    from src.provenance.manifest import validate
+
+    p = Project()
+    p.parameter("length", 2)
+    p.add("stock", "bar", origin=[0, 0, 0], size=["length", 2, 2])
+    for name, x, direction in [("root", -1, 1), ("tip", 10, -1)]:
+        ref = pick(p.model.solids["bar"], "face", [[x, 1, 1], [direction, 0, 0]], 0.01)
+        p.add("anchor", name, body="bar", reference=ref)
+    mat = dict(
+        name="synthetic",
+        source="unit test",
+        density_kg_m3=1000,
+        E_MPa=1000,
+        nu=0,
+        allowable_MPa=2,
+    )
+    attach(
+        p,
+        "load",
+        dict(
+            version=1,
+            materials={"solid_1": mat},
+            part=dict(
+                part="solid_1",
+                fixed="@root",
+                loaded="@tip",
+                mesh_mm=0.8,
+                pressure_MPa=1,
+            ),
+        ),
+    )
+    for length in (2, 4):
+        p.parameter("length", length)
+        path, gate = execute(p, "load", tmp_path)
+        report = json.loads(path.read_text())
+        validate(report)
+        assert gate["verdict"] == "REVIEW_REQUIRED", gate["failures"]
+        assert report["scenario"]["studies"]["part"][
+            "max_displacement_mm"
+        ] == pytest.approx(length * 0.001)
