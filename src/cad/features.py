@@ -103,12 +103,20 @@ def profile(spec, plane, num):
 
 
 FIELDS = {
+    "imported": "content index",
+    "stock": "origin size",
+    "offsetFace": "body face distance",
+    "hole": "body plane x y diameter depth",
+    "pocket": "body sketch depth",
+    "linear": "seed axis count pitch",
+    "circular": "seed axis count angle",
+    "mirror": "seed plane",
     "anchor": "body reference",
     "point": "xyz",
     "axis": "start end",
     "frame": "origin axis xpoint",
     "plane": "base offset rotation",
-    "sketch": "plane points entities free constraints",
+    "sketch": "plane points entities free constraints projections",
     "extrude": "sketch depth",
     "revolve": "sketch axis angle",
     "loft": "sections",
@@ -124,6 +132,7 @@ FIELDS = {
 
 class Model:
     registries = (
+        "tools",
         "planes",
         "axes",
         "points",
@@ -142,6 +151,7 @@ class Model:
         self.number = Parameters(data["parameters"])
         self.planes = PLANES.copy()
         self.axes = AXES.copy()
+        self.tools = {}
         self.points = {}
         self.anchors = {}
         self.sketches = {}
@@ -259,8 +269,78 @@ class Model:
                 )
                 return
             case "sketch":
-                self.sketches[key] = profile(f, self.reference(f["plane"]), num)
+                plane = self.reference(f["plane"])
+                resolved = dict(f, points=f["points"].copy())
+                for name, source in f.get("projections", {}).items():
+                    if name in resolved["points"] or name in f.get("free", []):
+                        raise ValueError("Projected points must remain linked")
+                    pt = plane.to_local_coords(self.points[source])
+                    resolved["points"][name] = [pt.X, pt.Y]
+                self.sketches[key] = profile(resolved, plane, num)
                 return
+            case "imported":
+                from .imported import read
+
+                result = read(f["content"], f["index"])
+            case "stock":
+                result = b.Solid.make_box(
+                    *map(positive, f["size"]),
+                    plane=b.Plane(origin=tuple(map(num, f["origin"]))),
+                )
+            case "offsetFace":
+                body = consume("body")
+                face = self.anchor(f["face"], f["body"], "face")
+                frame = topology.plane(face)
+                d = num(f["distance"])
+                if not d:
+                    raise ValueError("Enter a nonzero offset")
+                prism = b.extrude(face, amount=d, dir=frame.z_dir)
+                result = body.fuse(prism) if d > 0 else body.cut(prism)
+            case "hole" | "pocket":
+                body = consume("body")
+                depth = positive(f["depth"])
+                if f["kind"] == "hole":
+                    frame = self.reference(f["plane"])
+                    origin = frame.from_local_coords(
+                        b.Vector(num(f["x"]), num(f["y"]), 0)
+                    )
+                    tool = b.Solid.make_cylinder(
+                        positive(f["diameter"]) / 2,
+                        depth,
+                        b.Plane(origin=origin, z_dir=-frame.z_dir),
+                    )
+                else:
+                    sk = self.sketches[f["sketch"]]
+                    tool = b.extrude(sk.face(), amount=depth, dir=-sk.plane.z_dir)
+                self.tools[key] = tool
+                result = body.cut(tool)
+                if result.volume >= body.volume:
+                    raise ValueError("Cut does not remove material")
+            case "linear" | "circular" | "mirror":
+                seed = f["seed"]
+                body = consume("seed")
+                tool = self.tools[seed]
+                if f["kind"] == "mirror":
+                    copies = [tool.mirror(self.reference(f["plane"]))]
+                else:
+                    n = num(f["count"])
+                    if n < 2 or not n.is_integer():
+                        raise ValueError(
+                            "Count includes the seed and must be an integer above one"
+                        )
+                    axis = self.axes[f["axis"]]
+                    copies = [
+                        tool.translate(axis.direction * (i * num(f["pitch"])))
+                        if f["kind"] == "linear"
+                        else tool.rotate(axis, i * num(f["angle"]))
+                        for i in range(1, int(n))
+                    ]
+                result = body
+                for copy in copies:
+                    before = result.volume
+                    result = result.cut(copy)
+                    if result.volume >= before:
+                        raise ValueError("A pattern instance removes no material")
             case "extrude":
                 sk = self.sketches[f["sketch"]]
                 depth = num(f["depth"])

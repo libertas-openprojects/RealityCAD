@@ -227,3 +227,36 @@ def test_persistent_picks_and_cache():
     data["features"][2]["reference"]["center"] = [1, 1, 1]
     with pytest.raises(ValueError, match="Repair"):
         p.apply(data)
+
+
+def test_step_reconstruction_and_pattern(tmp_path):
+    from src.cad.imported import embed, reconstruct
+
+    p = block()
+    p.add("hole", "drill", body="pad", plane="pad:Z+", x=5, y=3, diameter=2, depth=5)
+    p.add("linear", "row", seed="drill", count=3, axis="Y", pitch=6)
+    assert p.model.shape().volume == pytest.approx(1000 - 15 * math.pi)
+    path = tmp_path / "holes.step"
+    p.export(path)
+    q = Project()
+    q.add("imported", "Part", content=embed(path), index=1)
+    reconstruct(q, "Part")
+    assert len(q.model.tools) == 3
+    assert q.model.shape().volume == pytest.approx(p.model.shape().volume)
+    q.undo()
+    assert q.data["features"][0]["kind"] == "imported"
+
+
+def test_mirror_pocket_and_offset():
+    from src.cad.topology import pick
+
+    p = block()
+    ref = pick(p.model.outputs["pad"], "face", [[5, 5, 20], [0, 0, -1]], 0.01)
+    p.add("anchor", "top", body="pad", reference=ref)
+    p.add("offsetFace", "lift", body="pad", face="top", distance=2)
+    assert p.model.shape().volume == pytest.approx(1400)
+    draw(p, "section", "rectangle", [1, 1], [3, 3], "lift:Z+")
+    p.add("pocket", "recess", sketch="section", body="lift", depth=2)
+    p.add("plane", "middle", base="YZ", offset=5)
+    p.add("mirror", "pair", seed="recess", plane="middle")
+    assert p.model.shape().volume == pytest.approx(1384)
