@@ -143,7 +143,7 @@ def test_finder_and_toolbar():
     assert window.space.single and window.space.active.name == "Top"
     window.actions_by_id["quad"].trigger()
     assert all(v.isVisible() for v in window.space.views.values())
-    window.rail.buttons[4].click()
+    window.rail.buttons[5].click()
     assert window.tabs.currentWidget() == window.details
     window.open_finder(group="Display")
     QTest.keyClick(finder, Qt.Key_G)
@@ -210,7 +210,8 @@ def test_reordering_phases_preserves_command_targets(monkeypatch):
     assert desktop.tabs.currentWidget() == desktop.details
     index = next(i for i, phase in enumerate(order) if phase[2] == "checks")
     assert desktop.rail.buttons[index].isChecked()
-    desktop.rail.buttons[-1].click()
+    index = next(i for i, phase in enumerate(order) if phase[2] == "properties")
+    desktop.rail.buttons[index].click()
     assert desktop.tabs.currentWidget() == desktop.props
     desktop.close()
 
@@ -1592,14 +1593,29 @@ def test_embedded_modelling_phase(tmp_path, monkeypatch):
     owner.show()
     app.processEvents()
     owner.collapse.click()
-    owner.rail.buttons[6].click()
+    targets = (
+        "modelling",
+        "properties",
+        "find",
+        "profile",
+        "measure",
+        "checks",
+        "report",
+    )
+    assert tuple(phase[2] for phase in window.PHASES) == targets
+    for number, target in enumerate(targets, 1):
+        assert (
+            owner.actions_by_id["phase." + target].shortcut().toString()
+            == f"Alt+{number}"
+        )
+    owner.rail.buttons[0].click()
     app.processEvents()
     editor = owner.editor
     assert editor.window() is owner and not editor.isWindow()
     assert (
         owner.in_modelling and editor.menus.isVisible() and not owner.menus.isVisible()
     )
-    assert owner.rail.buttons[6].isChecked() and owner.rail.isVisible()
+    assert owner.rail.buttons[0].isChecked() and owner.rail.isVisible()
     assert not owner.dock.isVisible() and not owner.space.isVisible()
     owner.load(Path("docs/examples/plate.rcad"))
     assert editor is owner.editor
@@ -1610,14 +1626,14 @@ def test_embedded_modelling_phase(tmp_path, monkeypatch):
     editor.preview.zoom = 1.5
     owner.collapse.click()
     assert all(bar.isHidden() for bar in editor.bars)
-    QTest.keyClick(owner, Qt.Key_4, Qt.AltModifier)
+    QTest.keyClick(owner, Qt.Key_5, Qt.AltModifier)
     app.processEvents()
     assert not owner.in_modelling and owner.strip.isHidden()
     assert owner.dock.isVisible() and owner.menus.isVisible()
     assert not editor.menus.isVisible() and not editor.studies.isVisible()
     owner.collapse.click()
     assert owner.strip.isVisible()
-    QTest.keyClick(owner, Qt.Key_7, Qt.AltModifier)
+    QTest.keyClick(owner, Qt.Key_1, Qt.AltModifier)
     app.processEvents()
     assert editor is owner.editor and editor.isVisible() and editor.studies.isVisible()
     assert editor.preview.zoom == 1.5
