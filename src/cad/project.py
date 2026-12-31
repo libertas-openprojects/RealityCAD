@@ -49,7 +49,7 @@ class Project:
         save_step(self.model.shape(), path)
 
     def _swap(self, data, stack):
-        model = Model(data)
+        model = Model(data, self.model)
         if self.recovery:
             write(self.recovery, data)
         stack.append(self._data)
@@ -74,6 +74,18 @@ class Project:
         data["features"].append(dict(id=id, kind=kind, **settings))
         self.apply(data)
         return id
+
+    def rollback(self, key):
+        data = self.data
+        index = next(i for i, f in enumerate(data["features"]) if f["id"] == key)
+        data["features"] = data["features"][: index + 1]
+        return Model(data, self.model)
+
+    def toggle(self, key):
+        data = self.data
+        f = next(f for f in data["features"] if f["id"] == key)
+        f["suppressed"] = not f.get("suppressed", False)
+        self.apply(data)
 
     def parameter(self, name, formula):
         data = self.data

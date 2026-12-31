@@ -29,12 +29,14 @@ class Parameters:
         self.formulas = formulas
         self.values = {"pi": math.pi}
         self.pending = set()
+        self.used = set()
         for name in formulas:
             if not name.isidentifier() or name in FUNCTIONS or name == "pi":
                 raise ValueError(f"Invalid parameter name {name}")
             self.resolve(name)
 
     def resolve(self, name):
+        self.used.add(name)
         if name in self.pending:
             raise ValueError(f"Circular parameter {name}")
         if name not in self.values:
@@ -154,8 +156,17 @@ def solve(sketch, number):
         x = fit.x
         dof -= np.linalg.matrix_rank(fit.jac)
     if not np.all(np.abs(residual(x)) <= 1e-8):
+        errors = residual(x)
+        bad = []
+        offset = 0
+        for i, (kind, ids, _) in enumerate(rules):
+            count = 2 if kind == "coincident" else 1
+            if not np.all(np.abs(errors[offset : offset + count]) <= 1e-8):
+                bad.append(f"#{i + 1} {kind} {' '.join(ids)}")
+            offset += count
         raise ValueError(
-            "Unsatisfied sketch constraints. Check dimensions or release a point."
+            "Unsatisfied sketch constraints. Check dimensions or release a point. "
+            + ", ".join(bad)
         )
     for kind, ids, _ in rules:
         if kind in ("angle", "parallel", "perpendicular"):

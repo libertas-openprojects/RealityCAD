@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import build123d as b
 
+from . import topology
 from .sketch import Parameters, solve
 
 PLANES = {"XY": b.Plane.XY, "XZ": b.Plane.XZ, "YZ": b.Plane.YZ}
@@ -102,6 +103,10 @@ def profile(spec, plane, num):
 
 
 FIELDS = {
+    "anchor": "body reference",
+    "point": "xyz",
+    "axis": "start end",
+    "frame": "origin axis xpoint",
     "plane": "base offset rotation",
     "sketch": "plane points entities free constraints",
     "extrude": "sketch depth",
@@ -118,30 +123,82 @@ FIELDS = {
 
 
 class Model:
-    def __init__(self, data):
-        if data.keys() != {"version", "parameters", "features"} or data["version"] != 1:
+    registries = (
+        "planes",
+        "axes",
+        "points",
+        "anchors",
+        "sketches",
+        "solids",
+        "outputs",
+    )
+
+    def __init__(self, data, previous=None):
+        if (
+            data.keys() - {"version", "features", "parameters", "studies"}
+            or data.get("version") != 1
+        ):
             raise ValueError("Expected a version 1 RealityCAD project")
         self.number = Parameters(data["parameters"])
         self.planes = PLANES.copy()
+        self.axes = AXES.copy()
+        self.points = {}
+        self.anchors = {}
         self.sketches = {}
         self.solids = {}
         self.outputs = {}
-        seen = set(PLANES)
-        for f in data["features"]:
+        seen = set(PLANES) | set(AXES)
+        self.history = []
+        self.reused = 0
+        for i, f in enumerate(data["features"]):
             key = f["id"]
             if not key.isidentifier() or key in seen:
                 raise ValueError(f"Invalid or duplicate ID {key}")
             seen.add(key)
             try:
-                unexpected = f.keys() - {"id", "kind", *FIELDS[f["kind"]].split()}
-                if unexpected:
-                    raise ValueError(f"Unknown settings {sorted(unexpected)}")
-                self.build(key, f)
+                unexpected = f.keys() - {
+                    "id",
+                    "kind",
+                    "suppressed",
+                    *FIELDS[f["kind"]].split(),
+                }
+                if unexpected or type(f.get("suppressed", False)) is not bool:
+                    raise ValueError(f"Invalid settings {sorted(unexpected)}")
+                # Only a byte-equivalent authored prefix with unchanged evaluated
+                # dependencies can reuse kernel objects. Rebuild the entire suffix.
+                if previous and i < len(previous.history):
+                    old, deps, state = previous.history[i]
+                    if old == f and all(
+                        self.number.values.get(k) == v for k, v in deps.items()
+                    ):
+                        for name, registry in state.items():
+                            setattr(self, name, registry.copy())
+                        self.history.append(previous.history[i])
+                        self.reused += 1
+                        continue
+                previous = None
+                self.number.used.clear()
+                if not f.get("suppressed"):
+                    self.build(key, f)
+                deps = {k: self.number.values[k] for k in self.number.used}
+                self.history.append(
+                    (f, deps, {n: getattr(self, n).copy() for n in self.registries})
+                )
             except Exception as exc:
                 raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
 
+    def anchor(self, name, body, kind):
+        owner, item = self.anchors[name]
+        if owner != body or not isinstance(
+            item, {"face": b.Face, "edge": b.Edge, "vertex": b.Vertex}[kind]
+        ):
+            raise ValueError(f"Select a {kind} on {body}")
+        return item
+
     def reference(self, name):
         """Project the world origin onto a unique face to make a repeatable frame."""
+        if name in self.anchors:
+            return topology.plane(self.anchors[name][1])
         if ":" not in name:
             return self.planes[name]
         key, orientation = name.split(":")
@@ -169,6 +226,32 @@ class Model:
             return body
 
         match f["kind"]:
+            case "anchor":
+                item = topology.resolve(self.solids[f["body"]], f["reference"])
+                self.anchors[key] = (f["body"], item)
+                if isinstance(item, b.Vertex):
+                    self.points[key] = item.center()
+                if isinstance(item, b.Edge) and item.geom_type == b.GeomType.LINE:
+                    self.axes[key] = b.Axis(
+                        item.start_point(), item.end_point() - item.start_point()
+                    )
+                return
+            case "point":
+                x, y, z = map(num, f["xyz"])
+                self.points[key] = b.Vector(x, y, z)
+                return
+            case "axis":
+                a = self.points[f["start"]]
+                self.axes[key] = b.Axis(a, self.points[f["end"]] - a)
+                return
+            case "frame":
+                o = self.points[f["origin"]]
+                self.planes[key] = b.Plane(
+                    origin=o,
+                    x_dir=self.points[f["xpoint"]] - o,
+                    z_dir=self.axes[f["axis"]].direction,
+                )
+                return
             case "plane":
                 plane = self.reference(f["base"])
                 self.planes[key] = plane.offset(num(f["offset"])).rotated(
@@ -190,7 +273,7 @@ class Model:
                     raise ValueError("Revolution exceeds one turn")
                 result = b.revolve(
                     self.sketches[f["sketch"]].face(),
-                    axis=AXES[f["axis"]],
+                    axis=self.axes[f["axis"]],
                     revolution_arc=angle,
                 )
             case "sweep":
@@ -203,7 +286,11 @@ class Model:
                 result = b.loft(faces)
             case "fillet" | "chamfer":
                 body = consume("body")
-                group = edges(body, f["edges"])
+                group = (
+                    [self.anchor(f["edges"], f["body"], "edge")]
+                    if f["edges"] in self.anchors
+                    else edges(body, f["edges"])
+                )
                 size = positive(f["size"])
                 result = (
                     body.fillet(size, group)
@@ -213,7 +300,12 @@ class Model:
             case "shell":
                 body = consume("body")
                 result = body.hollow(
-                    [side(body, f["opening"])], -positive(f["thickness"])
+                    [
+                        self.anchor(f["opening"], f["body"], "face")
+                        if f["opening"] in self.anchors
+                        else side(body, f["opening"])
+                    ],
+                    -positive(f["thickness"]),
                 )
             case "union" | "cut" | "intersect":
                 body, tool = consume("body"), consume("tool")

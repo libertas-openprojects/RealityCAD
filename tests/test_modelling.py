@@ -202,3 +202,28 @@ def test_snapshot_interference_and_manifest(tmp_path):
         assert gate["verdict"] == expected
         if expected == "FAIL":
             assert any(f["check"] == "interference" for f in record["findings"])
+
+
+def test_persistent_picks_and_cache():
+    from src.cad.topology import pick
+
+    p = block()
+    for kind in ("face", "edge", "vertex"):
+        ref = pick(p.model.solids["pad"], kind, [[9.99, 19.98, 12], [0, 0, -1]], 0.1)
+        p.add("anchor", kind, body="pad", reference=ref)
+    p.add("fillet", "rim", body="pad", edges="edge", size=1)
+    p.parameter("width", 25)
+    assert p.model.points["vertex"].X == pytest.approx(25)
+    assert p.model.reference("face").origin.Z == pytest.approx(5)
+    assert p.model.reused == 0
+    p.parameter("unused", 1)
+    assert p.model.reused == 6
+    assert p.rollback("pad").shape().volume == pytest.approx(2500)
+    p.toggle("rim")
+    assert list(p.model.outputs) == ["pad"]
+    p.toggle("rim")
+    assert p.model.shape().volume < 2500
+    data = p.data
+    data["features"][2]["reference"]["center"] = [1, 1, 1]
+    with pytest.raises(ValueError, match="Repair"):
+        p.apply(data)
