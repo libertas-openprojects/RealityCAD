@@ -27,6 +27,7 @@ def inputs(f):
     if f["kind"] == "frame":
         names.add(f["origin"])
     names.update(f.get("edges", "").split())
+    names.update(f.get("group", []))
     names.update(f.get("sections", []))
     names.update(f.get("projections", {}).values())
     return {s.split(":")[0].split(".")[0] for s in names}

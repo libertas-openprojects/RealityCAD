@@ -294,3 +294,14 @@ and rerun checks. Older reports still describe the earlier geometry.
   ID in **Region** on Extrude or Pocket. Use a construction line endpoint
   inside the desired region. Touching or intersecting contours are rejected.
 - Enter multiple picked edge names separated by spaces in Fillet or Chamfer.
+
+## Repeat a group of tools
+
+For a counterbore, make a pilot hole, then a wider shallow cut on the
+drilled body. Choose the shallow cut as **Seed** and enter the pilot hole
+ID in **Group**. For more tools, list earlier IDs in order, separated by
+spaces. Each must operate on the previous result. Linear, circular and
+mirror patterns replay those tools at every instance.
+
+For an array choose **Linear pattern**. Set **Count2** above one and choose
+a second axis and pitch. Both counts include the original location.

@@ -306,7 +306,15 @@ def feature_form(owner, kind, old=None):
             through_all=False,
         ),
         "pocket": dict(body=body, sketch=sk, depth="1", through_all=False, region=""),
-        "linear": dict(seed=(m.tools, ""), axis=(m.axes, "X"), count="2", pitch="10"),
+        "linear": dict(
+            seed=(m.tools, ""),
+            axis=(m.axes, "X"),
+            count="2",
+            pitch="10",
+            axis2=(m.axes, "Y"),
+            count2="1",
+            pitch2="10",
+        ),
         "circular": dict(seed=(m.tools, ""), axis=(m.axes, "Z"), count="4", angle="90"),
         "mirror": dict(seed=(m.tools, ""), plane=(planes, "YZ")),
         "offsetFace": dict(body=body, face=(faces, ""), distance="1"),
@@ -339,6 +347,8 @@ def feature_form(owner, kind, old=None):
         "fillet": dict(body=body, edges="Z+", size="1"),
         "chamfer": dict(body=body, edges="Z+", size="1"),
     }.get(kind, dict(body=body, tool=(bodies, bodies[1] if len(bodies) > 1 else "")))
+    if kind in ("linear", "circular", "mirror"):
+        fields["group"] = ""
     if kind in ("fillet", "chamfer"):
         picked = (
             [
@@ -391,8 +401,13 @@ def feature_form(owner, kind, old=None):
     if kind == "circular":
         hint = "Count includes the seed. Angle is the step between copies."
 
+    if kind in ("linear", "circular", "mirror"):
+        hint += " Optional group lists earlier tool IDs in body order, ending just before the seed."
+    if kind == "linear":
+        hint += " Count2 of 1 disables the second direction."
+
     def make(values):
-        for key in ("sections", "rotation", "xyz", "size", "origin"):
+        for key in ("sections", "rotation", "xyz", "size", "origin", "group"):
             if key in values and (key not in ("size", "origin") or kind == "stock"):
                 values[key] = values[key].split()
         if kind == "plane" and len(values["rotation"]) != 3:

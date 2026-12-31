@@ -667,3 +667,34 @@ def test_solid_extents_regions_and_edges():
     draw(q, "section", "rectangle", [0, 0], [4, 2])
     q.add("extrude", "bar", sketch="section", extent="Symmetric", depth=8)
     assert q.model.shape().bounding_box().min.Z == pytest.approx(-4)
+
+
+def test_grouped_array():
+    p = Project()
+    p.add("stock", "plate", size=[32, 32, 5], origin=[0, 0, 0])
+    p.add(
+        "hole", "pilot", body="plate", plane="plate:Z+", x=5, y=5, diameter=2, depth=5
+    )
+    p.add("hole", "seat", body="pilot", plane="plate:Z+", x=5, y=5, diameter=4, depth=1)
+    p.parameter("rows", 2)
+    p.add(
+        "linear",
+        "array",
+        seed="seat",
+        group=["pilot"],
+        axis="X",
+        count=3,
+        pitch=10,
+        axis2="Y",
+        count2="rows",
+        pitch2=10,
+    )
+    for count in (2, 3):
+        p.parameter("rows", count)
+        assert p.model.shape().volume == pytest.approx(
+            32 * 32 * 5 - 3 * count * 8 * math.pi
+        )
+    data = p.data
+    data["features"][-1]["axis2"] = "X"
+    with pytest.raises(ValueError, match="independent"):
+        p.apply(data)

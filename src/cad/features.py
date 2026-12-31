@@ -143,9 +143,9 @@ FIELDS = {
     "replaceFace": "body face plane",
     "hole": "body plane x y diameter depth through_all",
     "pocket": "body sketch depth through_all region",
-    "linear": "seed axis count pitch",
-    "circular": "seed axis count angle",
-    "mirror": "seed plane",
+    "linear": "seed axis count pitch axis2 count2 pitch2 group",
+    "circular": "seed axis count angle group",
+    "mirror": "seed plane group",
     "anchor": "body reference",
     "point": "xyz",
     "axis": "start end",
@@ -466,9 +466,17 @@ class Model:
             case "linear" | "circular" | "mirror":
                 seed = f["seed"]
                 body = consume("seed")
-                operation, tool = self.tools[seed]
+                names = [*f.get("group", []), seed]
+                sources = {row["id"]: row for row, _, _ in self.history}
+                for first, second in zip(names, names[1:]):
+                    if sources[second].get("body") != first:
+                        raise ValueError(
+                            "Group features in body order ending with the seed"
+                        )
+                tools = [self.tools[name] for name in names]
                 if f["kind"] == "mirror":
-                    copies = [tool.mirror(self.reference(f["plane"]))]
+                    plane = self.reference(f["plane"])
+                    copies = [(op, tool.mirror(plane)) for op, tool in tools]
                 else:
                     n = num(f["count"])
                     if n < 2 or not n.is_integer():
@@ -476,14 +484,34 @@ class Model:
                             "Count includes the seed and must be an integer above one"
                         )
                     axis = self.axes[f["axis"]]
-                    copies = [
-                        tool.translate(axis.direction * (i * num(f["pitch"])))
-                        if f["kind"] == "linear"
-                        else tool.rotate(axis, i * num(f["angle"]))
-                        for i in range(1, int(n))
-                    ]
+                    if f["kind"] == "linear":
+                        step = axis.direction * num(f["pitch"])
+                        m = num(f.get("count2", 1))
+                        if m < 1 or not m.is_integer():
+                            raise ValueError("Second count must be a positive integer")
+                        step2 = b.Vector(0, 0, 0)
+                        if m > 1:
+                            step2 = self.axes[f["axis2"]].direction * num(f["pitch2"])
+                            if step.cross(step2).length == 0:
+                                raise ValueError(
+                                    "Choose independent directions with nonzero pitches"
+                                )
+                        copies = (
+                            (op, tool.translate(step * i + step2 * j))
+                            for j in range(int(m))
+                            for i in range(int(n))
+                            if i or j
+                            for op, tool in tools
+                        )
+                    else:
+                        angle = num(f["angle"])
+                        copies = (
+                            (op, tool.rotate(axis, i * angle))
+                            for i in range(1, int(n))
+                            for op, tool in tools
+                        )
                 result = body
-                for copy in copies:
+                for operation, copy in copies:
                     before = result.volume
                     result = (
                         result.fuse(copy) if operation == "union" else result.cut(copy)
