@@ -626,3 +626,44 @@ def test_named_revision_and_inspection_source(tmp_path):
     p.export(path)
     _, gate = run(path, tmp_path, contract="generic", inspection_snapshot=True)
     assert gate["verdict"] == "ERROR" and "snapshot changed" in str(gate["failures"])
+
+
+def test_solid_extents_regions_and_edges():
+    from src.cad.topology import signature
+
+    p = Project()
+    p.parameter("height", 8)
+    p.add("plane", "top", base="XY", offset="height")
+    p.add(
+        "sketch",
+        "sk",
+        plane="XY",
+        points=dict(a=[0, 0], b=[10, 10], c=[15, 0], d=[18, 8], inside=[4, 3]),
+        entities=[dict(kind="rectangle", points=list(pair)) for pair in ("ab", "cd")],
+    )
+    p.add(
+        "extrude",
+        "pad",
+        sketch="sk",
+        region="inside",
+        extent="Up to plane",
+        target="top",
+    )
+    p.parameter("height", 12)
+    assert p.model.shape().volume == pytest.approx(1200)
+    p.add(
+        "hole", "bore", body="pad", plane="top", x=5, y=5, diameter=2, through_all=True
+    )
+    p.parameter("height", 15)
+    assert p.model.shape().volume == pytest.approx(1500 - 15 * math.pi)
+    body = p.model.outputs["bore"]
+    for i, edge in enumerate(
+        [e for e in body.edges() if e.geom_type.name == "LINE" and e.length == 10][:2]
+    ):
+        p.add("anchor", f"e{i}", body="bore", reference=signature(body, "edge", edge))
+    p.add("fillet", "round", body="bore", edges="e0 e1", size=0.3)
+    assert p.model.shape().volume < body.volume
+    q = Project()
+    draw(q, "section", "rectangle", [0, 0], [4, 2])
+    q.add("extrude", "bar", sketch="section", extent="Symmetric", depth=8)
+    assert q.model.shape().bounding_box().min.Z == pytest.approx(-4)

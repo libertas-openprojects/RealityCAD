@@ -282,3 +282,15 @@ When inspecting an exported snapshot, the status bar shows its revision.
 After changing the source, click **Outdated** to refresh from the open
 project. This replaces the inspection model. Review the scenario assignments
 and rerun checks. Older reports still describe the earlier geometry.
+
+## Choose extrusion limits and edges
+
+- **Symmetric** splits the total extrusion depth across the sketch plane.
+  **Up to plane** follows a parallel datum or the plane of a planar face.
+  The face boundary does not clip the extrusion.
+- **Through all** cuts a hole or pocket from its plane through the far side
+  of the current body. Place the plane outside or on the entry face.
+- For separate or nested closed contours, enter an interior sketch point
+  ID in **Region** on Extrude or Pocket. Use a construction line endpoint
+  inside the desired region. Touching or intersecting contours are rejected.
+- Enter multiple picked edge names separated by spaces in Fillet or Chamfer.

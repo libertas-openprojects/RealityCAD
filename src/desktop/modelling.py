@@ -281,7 +281,7 @@ def feature_form(owner, kind, old=None):
         if isinstance(a, b.Face) and a.geom_type == b.GeomType.PLANE
     ]
     planes.extend(faces)
-    if kind in ("plane", "sketch", "hole", "mirror"):
+    if kind in ("plane", "sketch", "hole", "mirror", "extrude"):
         for key in bodies:
             for name in SIDES:
                 try:
@@ -303,8 +303,9 @@ def feature_form(owner, kind, old=None):
             y="0",
             diameter="5",
             depth="10",
+            through_all=False,
         ),
-        "pocket": dict(body=body, sketch=sk, depth="1"),
+        "pocket": dict(body=body, sketch=sk, depth="1", through_all=False, region=""),
         "linear": dict(seed=(m.tools, ""), axis=(m.axes, "X"), count="2", pitch="10"),
         "circular": dict(seed=(m.tools, ""), axis=(m.axes, "Z"), count="4", angle="90"),
         "mirror": dict(seed=(m.tools, ""), plane=(planes, "YZ")),
@@ -324,7 +325,13 @@ def feature_form(owner, kind, old=None):
         ),
         "sketch": dict(plane=(planes, "XY")),
         "plane": dict(base=(planes, "XY"), offset="10", rotation="0 0 0"),
-        "extrude": dict(sketch=sk, depth="10"),
+        "extrude": dict(
+            sketch=sk,
+            depth="10",
+            extent=(["Distance", "Symmetric", "Up to plane"], "Distance"),
+            target=(planes, "XY"),
+            region="",
+        ),
         "revolve": dict(sketch=sk, axis=(m.axes, "Z"), angle="360"),
         "sweep": dict(sketch=sk, path=(sketches, "")),
         "loft": dict(sections=" ".join(sketches)),
@@ -346,7 +353,7 @@ def feature_form(owner, kind, old=None):
             fields["edges"] = picked[-1]
     if old:
         for key, v in fields.items():
-            value = old.get(key, v)
+            value = old.get(key, v[1] if isinstance(v, tuple) else v)
             fields[key] = (
                 (v[0], value)
                 if isinstance(v, tuple)
@@ -366,7 +373,11 @@ def feature_form(owner, kind, old=None):
             raise ValueError("Create the required sketch or solid first")
     hint = "Lengths in mm. Enter a number, parameter or expression."
     if "edges" in fields:
-        hint += " Enter a face such as Z+ for its perimeter or two faces such as Z+ X+ for their shared edge."
+        hint += " Enter space-separated edge pick IDs, a face such as Z+ for its perimeter or two faces such as Z+ X+ for their shared edge."
+    if kind == "extrude":
+        hint += " Symmetric uses total depth. Up to plane uses a parallel datum or face. Optional region is an interior sketch point ID."
+    if kind == "pocket":
+        hint += " Optional region is an interior sketch point ID."
     if kind == "plane":
         hint += (
             " Rotation uses three space-separated angles in degrees about local X Y Z."
@@ -388,7 +399,10 @@ def feature_form(owner, kind, old=None):
             raise ValueError("Enter three rotation angles")
         if kind == "sketch" and not old:
             values.update(points={}, entities=[], constraints=[], free=[])
-        return dict(old or {"kind": kind}, **values)
+        spec = dict(old or {"kind": kind}, **values)
+        if kind == "extrude" and spec.get("extent") != "Up to plane":
+            spec.pop("target", None)
+        return spec
 
     snapshot = owner.working.data
 

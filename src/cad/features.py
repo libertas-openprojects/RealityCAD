@@ -51,10 +51,34 @@ class Profile:
     wires: list
     diagnostics: dict
 
-    def face(self):
+    def face(self, region=""):
         if not self.wires or any(not w.is_closed for w in self.wires):
             raise ValueError("Close the sketch profile first")
         outer, *holes = sorted(self.wires, key=lambda w: b.Face(w).area, reverse=True)
+        if region:
+            point = self.plane.from_local_coords(b.Vector(*self.points[region]))
+            faces = [b.Face(w) for w in self.wires]
+            for i, w in enumerate(self.wires):
+                if w.distance_to(point) <= 1e-8 or any(
+                    w.distance_to(other) <= 1e-8 for other in self.wires[:i]
+                ):
+                    raise ValueError(
+                        "Choose an interior point and separate closed contours"
+                    )
+            hits = [face for face in faces if face.is_inside(point)]
+            if not hits:
+                raise ValueError("Region point is outside every contour")
+            chosen = min(hits, key=lambda face: face.area)
+            outer = chosen.outer_wire()
+            holes = []
+            for face in sorted(faces, key=lambda item: item.area, reverse=True):
+                marker = face.outer_wire().position_at(0)
+                if (
+                    face is not chosen
+                    and chosen.is_inside(marker)
+                    and not any(b.Face(h).is_inside(marker) for h in holes)
+                ):
+                    holes.append(face.outer_wire())
         face = b.Face(outer, holes)
         if not face.is_valid or face.area <= 0:
             raise ValueError("Invalid contour or nested holes")
@@ -117,8 +141,8 @@ FIELDS = {
     "removeCylinder": "body face",
     "rotateFace": "body face axis angle",
     "replaceFace": "body face plane",
-    "hole": "body plane x y diameter depth",
-    "pocket": "body sketch depth",
+    "hole": "body plane x y diameter depth through_all",
+    "pocket": "body sketch depth through_all region",
     "linear": "seed axis count pitch",
     "circular": "seed axis count angle",
     "mirror": "seed plane",
@@ -128,7 +152,7 @@ FIELDS = {
     "frame": "origin axis xpoint",
     "plane": "base offset rotation",
     "sketch": "plane points entities free constraints projections",
-    "extrude": "sketch depth",
+    "extrude": "sketch depth region extent target",
     "revolve": "sketch axis angle",
     "loft": "sections",
     "sweep": "sketch path",
@@ -407,9 +431,21 @@ class Model:
                 result = body.fuse(prism) if d > 0 else body.cut(prism)
             case "hole" | "pocket":
                 body = consume("body")
-                depth = positive(f["depth"])
+                frame = (
+                    self.reference(f["plane"])
+                    if f["kind"] == "hole"
+                    else self.sketches[f["sketch"]].plane
+                )
+                if type(f.get("through_all", False)) is not bool:
+                    raise ValueError("Expected a through-all checkbox")
+                depth = (
+                    -frame.to_local_coords(body).bounding_box().min.Z
+                    if f.get("through_all")
+                    else positive(f["depth"])
+                )
+                if depth <= 0:
+                    raise ValueError("No body behind cutting plane")
                 if f["kind"] == "hole":
-                    frame = self.reference(f["plane"])
                     origin = frame.from_local_coords(
                         b.Vector(num(f["x"]), num(f["y"]), 0)
                     )
@@ -420,7 +456,9 @@ class Model:
                     )
                 else:
                     sk = self.sketches[f["sketch"]]
-                    tool = b.extrude(sk.face(), amount=depth, dir=-sk.plane.z_dir)
+                    tool = b.extrude(
+                        sk.face(f.get("region")), amount=depth, dir=-sk.plane.z_dir
+                    )
                 self.tools[key] = ("cut", tool)
                 result = body.cut(tool)
                 if result.volume >= body.volume:
@@ -459,10 +497,23 @@ class Model:
                         raise ValueError("A pattern instance has no effect")
             case "extrude":
                 sk = self.sketches[f["sketch"]]
-                depth = num(f["depth"])
+                extent = f.get("extent", "Distance")
+                face = sk.face(f.get("region"))
+                if extent == "Up to plane":
+                    target = self.reference(f["target"])
+                    if target.z_dir.cross(sk.plane.z_dir).length > 1e-8:
+                        raise ValueError("Choose a parallel target plane or face")
+                    depth = (target.origin - sk.plane.origin).dot(sk.plane.z_dir)
+                elif extent == "Symmetric":
+                    depth = positive(f["depth"])
+                    face = face.translate(sk.plane.z_dir * (-depth / 2))
+                elif extent == "Distance":
+                    depth = num(f["depth"])
+                else:
+                    raise ValueError("Unknown extrusion extent")
                 if depth == 0:
                     raise ValueError("Extrusion depth cannot be zero")
-                result = b.extrude(sk.face(), amount=depth, dir=sk.plane.z_dir)
+                result = b.extrude(face, amount=depth, dir=sk.plane.z_dir)
             case "revolve":
                 angle = positive(f["angle"])
                 if angle > 360:
@@ -482,11 +533,17 @@ class Model:
                 result = b.loft(faces)
             case "fillet" | "chamfer":
                 body = consume("body")
-                group = (
-                    [self.anchor(f["edges"], f["body"], "edge")]
-                    if f["edges"] in self.anchors
-                    else edges(body, f["edges"])
-                )
+                names = f["edges"].split()
+                if names and all(name in self.anchors for name in names):
+                    group = [self.anchor(name, f["body"], "edge") for name in names]
+                    if any(
+                        e.is_same(other)
+                        for i, e in enumerate(group)
+                        for other in group[:i]
+                    ):
+                        raise ValueError("Select distinct edges")
+                else:
+                    group = edges(body, f["edges"])
                 size = positive(f["size"])
                 result = (
                     body.fillet(size, group)
