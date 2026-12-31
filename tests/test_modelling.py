@@ -34,3 +34,114 @@ def test_constraint_network():
     s["constraints"].append(dict(kind="vertical", points=["a", "b"]))
     with pytest.raises(ValueError):
         solve(s, Parameters({"span": 10}))
+
+
+from src.cad.project import Project
+from src.cad.features import side
+from src.cad.kernel import load_step
+
+
+def draw(p, name, kind, a, b, plane="XY"):
+    p.add(
+        "sketch",
+        name,
+        plane=plane,
+        points={"a": a, "b": b},
+        entities=[dict(kind=kind, points=["a", "b"])],
+    )
+
+
+def block(recovery=None):
+    p = Project(recovery=recovery)
+    p.parameter("width", "10")
+    draw(p, "base", "rectangle", [0, 0], ["width", 20])
+    p.add("extrude", "pad", sketch="base", depth=5)
+    return p
+
+
+def test_transaction_and_export(tmp_path):
+    recovery = tmp_path / "recovery.rcad"
+    p = block(recovery)
+    p.add("fillet", "round", body="pad", edges="Z+ X+", size=1)
+    p.parameter("width", "30")
+    assert side(p.model.solids["pad"], "X+").center().X == pytest.approx(30)
+    assert Project.open(recovery).data == p.data
+    original = p.data
+    with pytest.raises(ValueError):
+        p.parameter("width", 0)
+    assert p.data == original
+    p.undo()
+    assert p.model.solids["pad"].volume == pytest.approx(1000)
+    p.redo()
+    assert p.data == original
+    p.save(tmp_path / "part.rcad")
+    q = Project.open(tmp_path / "part.rcad")
+    q.export(tmp_path / "part.step")
+    assert load_step(tmp_path / "part.step").volume == pytest.approx(
+        p.model.shape().volume
+    )
+    q.undo()
+    q.apply(dict(q.data, features=q.data["features"][:-1]))
+    assert list(q.model.outputs) == ["pad"]
+
+
+@pytest.mark.parametrize("kind", ["cut", "union", "intersect"])
+def test_boolean(kind):
+    p = block()
+    draw(p, "circle", "circle", [5, 10], [7, 10])
+    p.add("extrude", "pin", sketch="circle", depth=8)
+    p.add(kind, "result", body="pad", tool="pin")
+    assert p.model.shape().volume == pytest.approx(
+        {
+            "cut": 1000 - 20 * math.pi,
+            "union": 1000 + 12 * math.pi,
+            "intersect": 20 * math.pi,
+        }[kind]
+    )
+    if kind == "union":
+        with pytest.raises(ValueError, match="matches"):
+            side(p.model.outputs["result"], "Z+")
+
+
+def test_shell_chamfer():
+    p = block()
+    p.add("shell", "tray", body="pad", opening="Z+", thickness=1)
+    assert p.model.shape().volume == pytest.approx(1000 - 8 * 18 * 4)
+    p.undo()
+    p.add("chamfer", "bevel", body="pad", edges="Z+", size=1)
+    assert p.model.shape().volume < 1000
+    assert not p.future
+
+
+def test_revolve_loft_sweep():
+    p = Project()
+    draw(p, "section", "rectangle", [2, 0], [4, 5], "XZ")
+    p.add("revolve", "tube", sketch="section", axis="Z", angle=360)
+    assert p.model.shape().volume == pytest.approx(60 * math.pi)
+    p = Project()
+    draw(p, "start", "circle", [0, 0], [2, 0])
+    draw(p, "path", "line", [0, 0], [0, 10], "XZ")
+    p.add("sweep", "pipe", sketch="start", path="path")
+    assert p.model.shape().volume == pytest.approx(40 * math.pi)
+    p.undo()
+    p.add("plane", "top", base="XY", offset=10)
+    draw(p, "end", "circle", [0, 0], [3, 0], "top")
+    p.add("loft", "cone", sections=["start", "end"])
+    assert p.model.shape().volume == pytest.approx(190 * math.pi / 3)
+
+
+def test_arc_and_construction():
+    p = Project()
+    p.add(
+        "sketch",
+        "s",
+        plane="XY",
+        points={"a": [0, 0], "b": [1, 1], "c": [2, 0]},
+        entities=[
+            dict(kind="arc", points=["a", "b", "c"]),
+            dict(kind="line", points=["c", "a"]),
+            dict(kind="line", points=["a", "b"], construction=True),
+        ],
+    )
+    p.add("extrude", "half", sketch="s", depth=2)
+    assert p.model.shape().volume == pytest.approx(math.pi)

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "parameters": {
+    "width": 60,
+    "height": "width / 2",
+    "bore": 14,
+    "thickness": 8
+  },
+  "features": [
+    {
+      "id": "Plate",
+      "kind": "sketch",
+      "plane": "XY",
+      "points": {
+        "p1": [
+          "-width/2",
+          "-height/2"
+        ],
+        "p2": [
+          "width/2",
+          "height/2"
+        ],
+        "p3": [
+          0,
+          0
+        ],
+        "p4": [
+          "bore/2",
+          0
+        ]
+      },
+      "entities": [
+        {
+          "kind": "rectangle",
+          "points": [
+            "p1",
+            "p2"
+          ]
+        },
+        {
+          "kind": "circle",
+          "points": [
+            "p3",
+            "p4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Pad",
+      "kind": "extrude",
+      "sketch": "Plate",
+      "depth": "thickness"
+    },
+    {
+      "id": "Rim",
+      "kind": "fillet",
+      "body": "Pad",
+      "edges": "Z+",
+      "size": "thickness/8"
+    }
+  ]
+}

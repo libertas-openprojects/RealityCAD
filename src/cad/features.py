@@ -1,0 +1,199 @@
+"""Rebuild ordered features from authored IDs. Never persist OCCT face indices."""
+
+import math
+from dataclasses import dataclass
+import build123d as b
+from .sketch import Parameters, solve
+
+PLANES = {"XY": b.Plane.XY, "XZ": b.Plane.XZ, "YZ": b.Plane.YZ}
+AXES = {"X": b.Axis.X, "Y": b.Axis.Y, "Z": b.Axis.Z}
+SIDES = tuple(a + s for a in AXES for s in "+-")
+
+
+def side(solid, name):
+    """A semantic reference identifies the unique planar face with this outward normal."""
+    if name not in SIDES:
+        raise ValueError(f"Unknown face {name}")
+    direction = AXES[name[0]].direction * (1 if name[1] == "+" else -1)
+    matches = [
+        f
+        for f in solid.faces()
+        if f.geom_type == b.GeomType.PLANE and (f.normal_at() - direction).length < 1e-8
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"Face {name} has {len(matches)} matches")
+    return matches[0]
+
+
+def edges(solid, selection):
+    names = selection.split()
+    if not 1 <= len(names) <= 2:
+        raise ValueError("Choose one face or two adjacent faces")
+    found = side(solid, names[0]).edges()
+    if len(names) == 2:
+        other = side(solid, names[1]).edges()
+        found = [edge for edge in found if any(edge.is_same(e) for e in other)]
+        if len(found) != 1 or names[0] == names[1]:
+            raise ValueError("Expected one shared edge")
+    return found
+
+
+@dataclass
+class Profile:
+    plane: b.Plane
+    points: dict
+    dof: int
+    curves: list
+    wires: list
+
+    def face(self):
+        if not self.wires or any(not w.is_closed for w in self.wires):
+            raise ValueError("Close the sketch profile first")
+        outer, *holes = sorted(self.wires, key=lambda w: b.Face(w).area, reverse=True)
+        face = b.Face(outer, holes)
+        if not face.is_valid or face.area <= 0:
+            raise ValueError("Invalid contour or nested holes")
+        return face
+
+
+def profile(spec, plane, num):
+    points, dof = solve(spec, num)
+    curves = []
+    section = []
+    for entity in spec["entities"]:
+        coords = [points[k] for k in entity["points"]]
+        match entity["kind"]:
+            case "line":
+                curve = b.Edge.make_line(*coords)
+            case "arc":
+                curve = b.Edge.make_three_point_arc(*coords)
+            case "circle":
+                center, rim = coords
+                curve = b.Edge.make_circle(
+                    math.dist(center, rim), b.Plane(origin=center)
+                )
+            case "rectangle":
+                (x, y), (u, v) = coords
+                curve = b.Wire.make_polygon(
+                    [(x, y), (u, y), (u, v), (x, v)], close=True
+                )
+            case "polygon":
+                if len(coords) < 3:
+                    raise ValueError("A polygon needs three vertices")
+                curve = b.Wire.make_polygon(coords, close=True)
+            case _:
+                raise ValueError("Unknown sketch tool")
+        curve = plane.from_local_coords(curve)
+        if not curve.is_valid or curve.length <= 0:
+            raise ValueError("Invalid sketch geometry")
+        curves.append(curve)
+        if not entity.get("construction", False):
+            section.extend(curve.edges())
+    return Profile(
+        plane, points, dof, curves, b.Wire.combine(section, tol=1e-8) if section else []
+    )
+
+
+class Model:
+    def __init__(self, data):
+        if data.keys() != {"version", "parameters", "features"} or data["version"] != 1:
+            raise ValueError("Expected a version 1 RealityCAD project")
+        self.number = Parameters(data["parameters"])
+        self.planes = PLANES.copy()
+        self.sketches = {}
+        self.solids = {}
+        self.outputs = {}
+        seen = set(PLANES)
+        for f in data["features"]:
+            key = f["id"]
+            if not key.isidentifier() or key in seen:
+                raise ValueError(f"Invalid or duplicate ID {key}")
+            seen.add(key)
+            try:
+                self.build(key, f)
+            except Exception as exc:
+                raise ValueError(f"{key} ({f['kind']}): {exc}") from exc
+
+    def build(self, key, f):
+        num = self.number
+
+        def positive(value):
+            v = num(value)
+            if v <= 0:
+                raise ValueError("Expected a positive dimension")
+            return v
+
+        def consume(name):
+            body = self.solids[f[name]]
+            self.outputs.pop(f[name], None)
+            return body
+
+        match f["kind"]:
+            case "plane":
+                plane = self.planes[f["base"]]
+                self.planes[key] = plane.offset(num(f["offset"])).rotated(
+                    tuple(num(v) for v in f.get("rotation", [0, 0, 0]))
+                )
+                return
+            case "sketch":
+                self.sketches[key] = profile(f, self.planes[f["plane"]], num)
+                return
+            case "extrude":
+                sk = self.sketches[f["sketch"]]
+                result = b.extrude(
+                    sk.face(), amount=num(f["depth"]), dir=sk.plane.z_dir
+                )
+            case "revolve":
+                angle = positive(f["angle"])
+                if angle > 360:
+                    raise ValueError("Revolution exceeds one turn")
+                result = b.revolve(
+                    self.sketches[f["sketch"]].face(),
+                    axis=AXES[f["axis"]],
+                    revolution_arc=angle,
+                )
+            case "sweep":
+                (path,) = self.sketches[f["path"]].wires
+                result = b.sweep(self.sketches[f["sketch"]].face(), path=path)
+            case "loft":
+                faces = [self.sketches[i].face() for i in f["sections"]]
+                if len(faces) < 2:
+                    raise ValueError("Loft needs multiple sections")
+                result = b.loft(faces)
+            case "fillet" | "chamfer":
+                body = consume("body")
+                group = edges(body, f["edges"])
+                size = positive(f["size"])
+                result = (
+                    body.fillet(size, group)
+                    if f["kind"] == "fillet"
+                    else body.chamfer(size, None, group)
+                )
+            case "shell":
+                body = consume("body")
+                result = body.hollow(
+                    [side(body, f["opening"])], -positive(f["thickness"])
+                )
+            case "union" | "cut" | "intersect":
+                body, tool = consume("body"), consume("tool")
+                if f["body"] == f["tool"]:
+                    raise ValueError("Choose two different solids")
+                result = {
+                    "union": body.fuse,
+                    "cut": body.cut,
+                    "intersect": body.intersect,
+                }[f["kind"]](tool)
+            case _:
+                raise ValueError("Unknown feature")
+        if result is None or len(result.solids()) != 1:
+            raise ValueError("Operation must produce one connected solid")
+        solid = result.solids()[0]
+        if not solid.is_valid or not solid.volume > 0:
+            raise ValueError("Invalid solid")
+        solid.label = key
+        self.solids[key] = self.outputs[key] = solid
+
+    def shape(self):
+        if not self.outputs:
+            raise ValueError("Create a solid first")
+        return b.Compound(children=[s for s in self.outputs.values()])
