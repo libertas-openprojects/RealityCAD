@@ -2,8 +2,9 @@
 
 > Simulate everything... Or that was the idea anyway. Unfortunately, laws of physics had to ruin all the fun. So you can only simulate almost everything.
 
-RealityCAD is a Linux desktop app for testing mechanical assemblies. Open a
-STEP model, move its parts, and see where they collide. You can also simulate
+RealityCAD is a Linux desktop app for designing parts and testing mechanical
+assemblies. Build a parametric model or open a STEP file, move its parts,
+and see where they collide. You can also simulate
 a drive under load, watch a motor overheat, or check how a component deforms
 on impact.
 
@@ -25,6 +26,13 @@ unavailable**, you can still inspect models and test motion. See
 [installation help](docs/installation.md) for the optional chamber analysis
 and troubleshooting.
 
+## Design a part
+
+Press **Ctrl+N** to [sketch and build a solid](docs/modelling.md). To try
+a finished example, open [plate.rcad](docs/examples/plate.rcad) with
+**File → Open RealityCAD project…** and double-click **width** to resize it.
+Use **Send to inspection** to measure or simulate the result.
+
 ## Try a collision
 
 1. Choose **File → Reference assembly** and wait for the checks to finish.
@@ -42,7 +50,7 @@ sampled positions.
 
 You can also [open your own STEP file](docs/README.md#open-your-own-model),
 measure features, and program several parts to move together. RealityCAD
-leaves the original model unchanged. Make geometry edits in your CAD software.
+leaves the original STEP file unchanged.
 
 ## Run a physics simulation
 

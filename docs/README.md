@@ -85,8 +85,9 @@ Choose **File → Open STEP…** or press **Ctrl+O** and select a trusted
 from a terminal with `./realitycad-desktop path/to/model.step`.
 
 The app keeps a working copy in `build/gui/`. It leaves your original file
-unchanged. To change the shape of a part, edit it in your CAD software,
-export it again, and open the new file.
+unchanged. To design a part, press **Ctrl+N** and follow the
+[parametric modelling guide](modelling.md). Save the editable project as
+an `.rcad` file and choose **Send to inspection** to test a STEP snapshot.
 
 **Why does the report say “View only”?** The automatic assembly checks
 expect the parts and mounting layout of the included machine. You can still

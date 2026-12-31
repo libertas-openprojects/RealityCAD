@@ -1,7 +1,7 @@
 # RealityCAD user guide
 
-RealityCAD measures STEP models and checks for collisions. To reshape a
-part, edit it in your CAD app and export a new STEP file.
+Use RealityCAD to [design a parametric part](docs/modelling.md), inspect a
+STEP model, test motion or run a simulation.
 
 [Setup](#setup) · [Controls](#desktop-controls) · [Measurements](#measurements) ·
 [Motion](#motion) · [Results](#results) · [Assembly checks](#assembly-checks) ·
@@ -20,6 +20,17 @@ commands from the RealityCAD folder.
 
 For a desktop icon, run `./realitycad-desktop --shortcut` and open
 `build/gui/RealityCAD.desktop`. Recreate it if you move the folder.
+
+### Create a part
+
+Press **Ctrl+N** to open the modeller. Choose **New sketch**, draw a
+rectangle and choose **Extrude**. Save the editable model as an `.rcad`
+project. **Send to inspection** opens a STEP snapshot for measurement
+and simulation. See [sketch controls, constraints and solid tools](docs/modelling.md).
+
+Open [plate.rcad](docs/examples/plate.rcad) with **File → Open RealityCAD
+project…** to try an existing model. Double-click **width** in History
+to resize the plate and its dependent features.
 
 ### Open a model
 
