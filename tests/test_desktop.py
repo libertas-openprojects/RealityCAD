@@ -1577,3 +1577,119 @@ def test_project_study_worker(tmp_path):
     w.path = tmp_path / "bound.rcad"
     w.save()
     w.close()
+
+
+def test_embedded_modelling_phase(tmp_path, monkeypatch):
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from src.desktop import window
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(window, "FILES", tmp_path)
+    owner = window.Window()
+    owner.show()
+    app.processEvents()
+    owner.collapse.click()
+    owner.rail.buttons[6].click()
+    app.processEvents()
+    editor = owner.editor
+    assert editor.window() is owner and not editor.isWindow()
+    assert (
+        owner.in_modelling and editor.menus.isVisible() and not owner.menus.isVisible()
+    )
+    assert owner.rail.buttons[6].isChecked() and owner.rail.isVisible()
+    assert not owner.dock.isVisible() and not owner.space.isVisible()
+    owner.load(Path("docs/examples/plate.rcad"))
+    assert editor is owner.editor
+    editor.command("studies")
+    editor.project.parameter("width", 80)
+    editor.refresh()
+    assert "*" in owner.windowTitle()
+    editor.preview.zoom = 1.5
+    owner.collapse.click()
+    assert all(bar.isHidden() for bar in editor.bars)
+    QTest.keyClick(owner, Qt.Key_4, Qt.AltModifier)
+    app.processEvents()
+    assert not owner.in_modelling and owner.strip.isHidden()
+    assert owner.dock.isVisible() and owner.menus.isVisible()
+    assert not editor.menus.isVisible() and not editor.studies.isVisible()
+    owner.collapse.click()
+    assert owner.strip.isVisible()
+    QTest.keyClick(owner, Qt.Key_7, Qt.AltModifier)
+    app.processEvents()
+    assert editor is owner.editor and editor.isVisible() and editor.studies.isVisible()
+    assert editor.preview.zoom == 1.5
+    assert editor.project.model.number("width") == 80
+    assert all(bar.isHidden() for bar in editor.bars)
+    owner.collapse.click()
+    assert all(bar.isVisible() for bar in editor.bars)
+    QTest.keyClick(owner, Qt.Key_Z, Qt.ControlModifier)
+    assert editor.project.model.number("width") == 60
+    QTest.keyClick(owner, Qt.Key_L)
+    assert editor.canvas.tool == "line"
+    QTest.keyClick(owner, Qt.Key_Escape)
+    assert not editor.canvas.tool
+    editor.project.parameter("width", 72)
+    editor.refresh()
+    owner.phase("properties")
+    assert owner.strip.isVisible()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    assert not owner.close() and editor.recovery.exists()
+    owner.actions_by_id["modelNew"].trigger()
+    assert editor.project.model.number("width") == 72
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Discard)
+    assert owner.close() and not editor.recovery.exists()
+
+
+def test_modelling_snapshot_roundtrip(request, monkeypatch):
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtTest import QTest
+    from src.desktop import window
+
+    app = QApplication.instance() or QApplication([])
+    # The inspection worker accepts project snapshots only under build/gui.
+    window.FILES.mkdir(parents=True, exist_ok=True)
+    folder = TemporaryDirectory(dir=window.FILES)
+    request.addfinalizer(folder.cleanup)
+    monkeypatch.setattr(
+        window,
+        "FILES",
+        Path(folder.name).relative_to(Path.cwd())
+        if Path(folder.name).is_absolute()
+        else Path(folder.name),
+    )
+    prompts = []
+
+    def discard(*args):
+        prompts.append(args[1])
+        return QMessageBox.Discard
+
+    monkeypatch.setattr(QMessageBox, "question", discard)
+    owner = window.Window()
+    owner.show()
+    owner.load(Path("docs/examples/plate.rcad"))
+    editor = owner.editor
+    editor.project.parameter("width", 70)
+    editor.refresh()
+    editor.command("inspect")
+    assert not owner.in_modelling and owner.rail.target == "measure"
+    assert not prompts and editor.recovery.exists()
+    for _ in range(600):
+        if not owner.job:
+            break
+        QTest.qWait(50)
+    assert not owner.job and len(owner.view.parts) == 1, owner.report.toPlainText()
+    assert owner.view.parts[0]["volume"] == pytest.approx(
+        editor.project.model.shape().volume
+    )
+    digest = owner.digest
+    owner.phase("modelling")
+    assert owner.editor is editor and editor.project.past
+    editor.command("undo")
+    owner.phase("checks")
+    assert owner.digest == digest and not prompts
+    owner.close()

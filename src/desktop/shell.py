@@ -55,6 +55,7 @@ def header(w):
     w.menus = QMenuBar()
     w.menus.setNativeMenuBar(False)
     line.addWidget(w.menus, 1)
+    w.title_line = line
     w.collapse = tool("ChevronUp", "Collapse or expand toolbar", w.toggle_toolbar)
     line.addWidget(w.collapse)
     layout.addWidget(title)
@@ -116,6 +117,7 @@ class Rail(QFrame):
         self.mark("measure")
 
     def mark(self, target):
+        self.target = target
         for (_, _, key), button in zip(PHASES, self.buttons):
             button.setChecked(key == target)
         self.update()

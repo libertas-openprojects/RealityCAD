@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMainWindow,
+    QStackedWidget,
     QMessageBox,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -75,6 +76,9 @@ class Window(QMainWindow):
         self.items = []
         self.scenarios = {}
         self.actions_by_id = {}
+        self.editor = None
+        self.inspection_title = "RealityCAD"
+        self.cad_toolbar = True
         shell.header(self)
         self.space = Workspace()
         self.view = self.space.iso
@@ -82,14 +86,25 @@ class Window(QMainWindow):
         layout = shell.row(body, 3, SIZE["gutter"])
         self.rail = shell.Rail(self)
         layout.addWidget(self.rail)
-        center = QVBoxLayout()
+        self.pages = QStackedWidget()
+        layout.addWidget(self.pages, 1)
+        self.inspection = QWidget()
+        self.pages.addWidget(self.inspection)
+        center = QVBoxLayout(self.inspection)
+        center.setContentsMargins(0, 0, 0, 0)
         center.setSpacing(SIZE["gutter"])
         center.addWidget(self.space, 1)
         self.motion = MotionPanel(self)
         center.addWidget(self.motion)
-        layout.addLayout(center, 1)
         self.setCentralWidget(body)
         self.bind_actions()
+        self.shared_commands = {
+            "modelNew",
+            "quit",
+            *("phase." + target for _, _, target in PHASES),
+        }
+        for key in self.shared_commands:
+            self.addAction(self.actions_by_id[key])
         shell.toolbar(self)
         shell.inspector(self)
         self.dock.visibilityChanged.connect(self.actions_by_id["inspector"].setChecked)
@@ -335,13 +350,30 @@ class Window(QMainWindow):
             "on the original geometry. Use the Checks tab for skipped checks and limits.",
         )
 
+    @property
+    def in_modelling(self):
+        return self.editor is not None and self.pages.currentWidget() is self.editor
+
     def toggle_toolbar(self):
+        if self.in_modelling:
+            self.cad_toolbar = not self.cad_toolbar
+            for bar in self.editor.bars:
+                bar.setVisible(self.cad_toolbar)
+            self.collapse.setIcon(
+                icon("ChevronUp" if self.cad_toolbar else "ChevronDown")
+            )
+            return
         expand = self.strip.isHidden()
         self.strip.setVisible(expand)
         self.collapse.setIcon(icon("ChevronUp" if expand else "ChevronDown"))
         self.actions_by_id["toolbar"].setChecked(expand)
 
     def open_finder(self, point=None, group=None):
+        if self.in_modelling:
+            self.editor.finder.popup(
+                self.editor.mapToGlobal(self.editor.rect().center())
+            )
+            return
         if not point or isinstance(point, bool):
             point = QCursor.pos()
             if not self.space.rect().contains(self.space.mapFromGlobal(point)):
@@ -365,6 +397,16 @@ class Window(QMainWindow):
             view.orient(view.name)
 
     def phase(self, target):
+        if target == "modelling":
+            if self.editor is None:
+                self.modeller()
+            else:
+                self.show_editor()
+            if not self.in_modelling:
+                self.rail.mark(self.rail.target)
+            return
+        if self.in_modelling:
+            self.show_inspection()
         self.rail.mark(target)
         self.dock.show()
         self.dock.raise_()
@@ -535,16 +577,75 @@ class Window(QMainWindow):
         if name:
             self.modeller(Path(name))
 
+    def show_editor(self):
+        self.rail.mark("modelling")
+        if self.in_modelling:
+            return
+        self.finder.dismiss()
+        self.inspection_toolbar = not self.strip.isHidden()
+        self.strip.hide()
+        self.dock.hide()
+        self.statusBar().hide()
+        self.menus.hide()
+        for key, action in self.actions_by_id.items():
+            if key not in self.shared_commands:
+                action.setShortcut("")
+        self.pages.setCurrentWidget(self.editor)
+        self.editor.menus.show()
+        self.editor.shortcuts()
+        for bar in self.editor.bars:
+            bar.setVisible(self.cad_toolbar)
+        self.collapse.setIcon(icon("ChevronUp" if self.cad_toolbar else "ChevronDown"))
+        self.setWindowTitle(self.editor.windowTitle())
+        self.editor.tabs.currentWidget().setFocus()
+
+    def show_inspection(self):
+        self.editor.finder.dismiss()
+        self.editor.menus.hide()
+        for action in self.editor.actions.values():
+            action.setShortcut("")
+        self.pages.setCurrentWidget(self.inspection)
+        self.menus.show()
+        self.strip.setVisible(self.inspection_toolbar)
+        self.collapse.setIcon(
+            icon("ChevronUp" if self.inspection_toolbar else "ChevronDown")
+        )
+        self.statusBar().show()
+        self.apply_shortcuts()
+        self.setWindowTitle(self.inspection_title)
+
+    def editor_closed(self):
+        if self.in_modelling:
+            self.phase("properties")
+        self.editor.menus.deleteLater()
+        self.pages.removeWidget(self.editor)
+        self.editor = None
+
+    def inspect_snapshot(self, path):
+        if self.job or not self.motion.isHidden():
+            QMessageBox.information(
+                self,
+                "Inspection busy",
+                "Finish the current operation or leave motion playback before sending a snapshot.",
+            )
+            return
+        self.phase("measure")
+        self.load(path)
+
     def modeller(self, path=None):
         from PySide6.QtCore import QLockFile
 
         recovery = FILES / "autosave.rcad"
         try:
+            if self.editor is not None:
+                if self.editor.replace_project(path):
+                    self.show_editor()
+                return
             lock = QLockFile(str(FILES / "modeller.lock"))
             lock.setStaleLockTime(0)
             if not lock.tryLock(0):
                 raise RuntimeError(
-                    "The recovery folder is locked. Close the other modelling window first."
+                    "The recovery folder is locked. Close the other RealityCAD instance first."
                 )
             from .modelling import Modeller
 
@@ -568,9 +669,31 @@ class Window(QMainWindow):
                 editor.path = None
                 editor.saved = None
                 editor.refresh()
-            editor.show()
+            self.editor = editor
+            self.pages.addWidget(editor)
+            self.title_line.insertWidget(
+                self.title_line.indexOf(self.collapse), editor.menus, 1
+            )
+            file_menu = editor.file_menu
+            file_menu.insertAction(
+                file_menu.actions()[0], self.actions_by_id["modelNew"]
+            )
+            file_menu.addSeparator()
+            file_menu.addAction("Close project", editor.close)
+            file_menu.addAction(self.actions_by_id["quit"])
+            phases = editor.menus.addMenu("Window")
+            for _, _, target in PHASES:
+                phases.addAction(self.actions_by_id["phase." + target])
+            editor.inspectRequested.connect(self.inspect_snapshot)
+            editor.closed.connect(self.editor_closed)
+            editor.windowTitleChanged.connect(self.editor_title)
+            self.show_editor()
         except Exception as exc:
             QMessageBox.warning(self, "Open project failed", str(exc))
+
+    def editor_title(self, title):
+        if self.in_modelling:
+            self.setWindowTitle(title)
 
     def browse(self):
         name, _ = QFileDialog.getOpenFileName(
@@ -759,7 +882,9 @@ class Window(QMainWindow):
             self.work.cleanup()
         if action == "open":
             self.model, self.label = model, label
-            self.setWindowTitle(f"{label}   —   RealityCAD")
+            self.inspection_title = f"{label}   —   RealityCAD"
+            if not self.in_modelling:
+                self.setWindowTitle(self.inspection_title)
             self.digest = result["sha256"]
             self.compatible = result["compatible"]
             self.profile.setCurrentIndex(0)
@@ -865,8 +990,11 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if self.job:
             event.ignore()
-            self.statusBar().showMessage(
+            status = self.editor.statusBar() if self.in_modelling else self.statusBar()
+            status.showMessage(
                 "Wait for the current operation to finish before closing."
             )
+        elif self.editor is not None and not self.editor.close():
+            event.ignore()
         else:
             super().closeEvent(event)

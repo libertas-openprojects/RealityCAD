@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import build123d as b
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenuBar,
     QMessageBox,
     QSplitter,
     QTabWidget,
@@ -180,7 +181,7 @@ NAMES = {
     "edit": "Edit selected",
     "snap": "Snap to 1 mm",
     "select": "Select / cancel",
-    "open": "Open project…",
+    "open": "Open RealityCAD project…",
 }
 SHORTCUTS = {
     "open": "Ctrl+O",
@@ -393,10 +394,17 @@ def feature_form(owner, kind, old=None):
 
 
 class Modeller(QMainWindow):
+    inspectRequested = Signal(object)
+    closed = Signal()
+
     def __init__(self, owner, folder, path=None):
         super().__init__(owner)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setWindowModality(Qt.WindowModal)
+        if owner is not None:
+            self.setWindowFlags(Qt.Widget)
+        self.menus = QMenuBar(self) if owner is not None else self.menuBar()
+        self.menus.setNativeMenuBar(False)
+        self.bars = []
         self.setStyleSheet(stylesheet())
         self.resize(1240, 820)
         self.folder = folder
@@ -435,7 +443,9 @@ class Modeller(QMainWindow):
         self.statusBar().addPermanentWidget(self.coords)
         self.actions = {}
         for name, symbol, _, commands in sorted(GROUPS, key=lambda g: g[0] != "File"):
-            menu = self.menuBar().addMenu(name)
+            menu = self.menus.addMenu(name)
+            if name == "File":
+                self.file_menu = menu
             for key, _ in commands:
                 action = QAction(icon(symbol), NAMES.get(key, key.capitalize()), self)
                 action.setProperty("section", name)
@@ -480,6 +490,7 @@ class Modeller(QMainWindow):
             ),
         ]:
             bar = self.addToolBar(title)
+            self.bars.append(bar)
             bar.setToolButtonStyle(Qt.ToolButtonTextOnly)
             for key in keys:
                 bar.addAction(self.actions[key])
@@ -487,7 +498,7 @@ class Modeller(QMainWindow):
         self.finder = Finder(self, self.actions, GROUPS)
         self.canvas.finder.connect(self.finder.popup)
         self.preview.finder.connect(self.finder.popup)
-        self.bindings = Bindings(self.actions, self.menuBar(), GROUPS)
+        self.bindings = Bindings(self.actions, self.menus, GROUPS)
         self.bindings.path = self.bindings.path.with_name("modelling-shortcuts.json")
         try:
             self.bindings.load()
@@ -500,6 +511,28 @@ class Modeller(QMainWindow):
         self.refresh()
         if self.project.model.outputs:
             self.tabs.setCurrentIndex(1)
+
+    def replace_project(self, path=None):
+        if path and Path(path).resolve() == self.recovery.resolve():
+            raise ValueError(
+                "This is the live recovery file. Open a saved project instead."
+            )
+        other = (
+            Project.open(path, self.recovery)
+            if path
+            else Project(recovery=self.recovery)
+        )
+        if not self.leave():
+            return False
+        self.path = Path(path) if path else None
+        self.project = other
+        self.saved = other.data
+        self.active = None
+        self.canvas.choose("")
+        self.refresh()
+        self.canvas.fit()
+        self.tabs.setCurrentIndex(int(bool(other.model.outputs)))
+        return True
 
     def shortcuts(self):
         for key, action in self.actions.items():
@@ -872,18 +905,7 @@ class Modeller(QMainWindow):
                 self, "Open project", "", "RealityCAD (*.rcad)"
             )
             if name:
-                if Path(name).resolve() == self.recovery.resolve():
-                    raise ValueError(
-                        "This is the live recovery file. Open a saved project instead."
-                    )
-                other = Project.open(name, self.recovery)
-                if self.leave():
-                    self.path = Path(name)
-                    self.project = other
-                    self.saved = other.data
-                    self.canvas.choose("")
-                    self.refresh()
-                    self.tabs.setCurrentIndex(int(bool(other.model.outputs)))
+                self.replace_project(name)
             return
         if key == "export":
             name, _ = QFileDialog.getSaveFileName(
@@ -897,9 +919,7 @@ class Modeller(QMainWindow):
         if key == "inspect":
             dest = self.folder / (uuid4().hex + ".step")
             p.export(dest)
-            owner = self.parent()
-            if self.close():
-                owner.load(dest)
+            self.inspectRequested.emit(dest)
             return
         data = p.data
         items = data["features"]
@@ -1071,14 +1091,14 @@ class Modeller(QMainWindow):
     def leave(self):
         if self.studies.job:
             QMessageBox.warning(
-                self,
+                self.window(),
                 "Study running",
                 "Wait for the running study to finish before closing the project.",
             )
             return False
         if self.project.data != self.saved:
             result = QMessageBox.question(
-                self,
+                self.window(),
                 "Unsaved project",
                 "Save changes before leaving?",
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
@@ -1096,6 +1116,7 @@ class Modeller(QMainWindow):
             if self.leave():
                 if hasattr(self, "recovery_lock"):
                     self.recovery_lock.unlock()
+                self.closed.emit()
                 event.accept()
                 return
         except Exception as exc:

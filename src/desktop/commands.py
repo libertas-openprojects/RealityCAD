@@ -63,10 +63,11 @@ TOOLBAR = (
 )
 
 PHASES = (
-    ("Model", "Box", "properties"),
+    ("Properties", "Box", "properties"),
     ("Assembly", "Network", "find"),
     ("Analysis", "ChartColumn", "profile"),
     ("Inspect", "Search", "measure"),
     ("Validate", "ShieldCheck", "checks"),
     ("Report", "Package", "report"),
+    ("Modelling", "DraftingCompass", "modelling"),
 )
