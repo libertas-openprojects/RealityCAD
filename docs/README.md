@@ -237,8 +237,8 @@ Use **Save as…** before closing the app to reopen them later.
 
 ## Find tools and change shortcuts
 
-Right-click a view or press **Space** to open **Finder**, the circular tool
-menu. Choose a category or type a name prefix such as `dist` for Distance.
+Tap **Right Alt** to open **Finder** at the cursor. Tap it again to close.
+Right-click and **Space** also open the menu. Choose a category or type a name prefix such as `dist` for Distance.
 Press **Enter** to run the highlighted tool or **Esc** to dismiss Finder.
 The arrow at the top right hides or restores the toolbar.
 

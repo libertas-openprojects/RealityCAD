@@ -321,12 +321,15 @@ A **manifest** records inputs, checks, and results in JSON. Copies stay in
 
 ## Tools and shortcuts
 
-Right-click a view or press **Space** for **Tool Finder**.
+Press **Right Alt** to open **Tool Finder** at the cursor. Release it to
+keep the menu open. Tap it again to close on release. You can also open
+Finder with a right-click or **Space**.
 
 - Type the beginning of any tool name. Matching tools replace the
   categories around the cursor. Clear the search to restore the categories.
 - Hover over a button to see its full name, then click to run the tool.
   Or hold **Right Alt** and press the highlighted letter on the button.
+  You can do this on the first press without releasing Right Alt.
   On keyboards marked **AltGr**, use that key. Other shortcuts use
   **Left Alt**. If shortcuts overlap, Finder shows temporary letters.
 - Use **Tab** or **Left Alt+Shift** and a tile letter to switch categories.

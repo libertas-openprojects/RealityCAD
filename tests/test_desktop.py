@@ -2101,9 +2101,9 @@ def test_rotary_click_and_menu_mnemonic_conflict():
     assert f.isVisible() and not tag.property("altHeld")
     right_alt(f.search, True, altgr=True)
     assert tag.property("altHeld")
+    QTest.keyClick(f.search, Qt.Key_F)
     right_alt(f.search, False, altgr=True)
     assert not tag.property("altHeld")
-    right_alt_click(f.search, Qt.Key_F)
     app.processEvents()
     assert not f.isVisible() and w.space.active.name == "Front"
     assert not app.activePopupWidget()
@@ -2125,9 +2125,10 @@ def test_right_alt_reserved_outside_finder():
     w.apply_shortcuts()
     grid = w.actions_by_id["grid"]
     initial = grid.isChecked()
-    right_alt_click(w, Qt.Key_1)
-    right_alt_click(w, Qt.Key_J)
-    right_alt_click(w, Qt.Key_F)
+    for key in (Qt.Key_1, Qt.Key_J, Qt.Key_F):
+        right_alt_click(w, key)
+        if w.finder.isVisible():
+            w.finder.dismiss()
     app.processEvents()
     assert not app.activePopupWidget() and not w.in_modelling
     assert grid.isChecked() == initial
@@ -2151,4 +2152,91 @@ def test_right_alt_reserved_outside_finder():
     app.processEvents()
     assert not f.isVisible() and grid.isChecked() == initial
     assert not f.right_alt.held
+    w.close()
+
+
+@pytest.mark.parametrize("modelling", [False, True])
+def test_right_alt_toggle_at_cursor(tmp_path, monkeypatch, modelling):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent, QCursor
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLineEdit
+    from src.desktop import window
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(window, "FILES", tmp_path)
+    w = window.Window()
+    w.show()
+    if modelling:
+        w.modeller()
+    app.processEvents()
+    owner = w.editor if modelling else w
+    f = owner.finder
+    pos = owner.mapToGlobal(owner.rect().center())
+    QCursor.setPos(pos)
+    app.processEvents()
+    right_alt(app.focusWidget() or owner, True)
+    assert f.isVisible() and f.search.hasFocus()
+    assert f.mapToGlobal(f.anchor) == pos
+    if modelling:
+        assert not w.finder.isVisible()
+    right_alt(f.search, False)
+    assert f.isVisible()
+    QTest.keyClicks(f.search, "re")
+    right_alt(f.search, True)
+    assert f.isVisible() and f.search.text() == "re"
+    for kind in (QEvent.KeyRelease, QEvent.KeyPress):
+        QApplication.sendEvent(
+            f.search,
+            QKeyEvent(kind, Qt.Key_Alt, Qt.NoModifier, 108, 0xFFEA, 0, "", True),
+        )
+        assert f.isVisible()
+    right_alt(f.search, False)
+    assert not f.isVisible()
+
+    right_alt(owner, True, altgr=True)
+    assert f.isVisible() and not f.search.text()
+    right_alt(f.search, False, altgr=True)
+    assert f.isVisible()
+    f.dismiss()
+
+    field = QLineEdit(owner)
+    field.show()
+    field.setFocus()
+    right_alt(field, True, altgr=True)
+    assert not f.isVisible()
+    right_alt(field, False, altgr=True)
+    w.close()
+
+
+def test_hold_right_alt_open_and_select(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from src.desktop import window
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(window, "FILES", tmp_path)
+    w = window.Window()
+    w.show()
+    app.processEvents()
+    f = w.finder
+    f.group = next(i for i, g in enumerate(f.groups) if g[0] == "Display")
+    grid = w.actions_by_id["grid"]
+    initial = grid.isChecked()
+    right_alt(w, True)
+    assert f.isVisible()
+    QTest.keyClick(f.search, Qt.Key_G)
+    right_alt(w, False)
+    app.processEvents()
+    assert not f.isVisible() and grid.isChecked() != initial
+
+    right_alt(w, True)
+    right_alt(f.search, False)
+    QTest.keyClicks(f.search, "gr")
+    right_alt(f.search, True)
+    QTest.mouseClick(f.tiles[0], Qt.LeftButton)
+    right_alt(w, False)
+    app.processEvents()
+    assert not f.isVisible() and grid.isChecked() == initial
     w.close()

@@ -13,7 +13,6 @@ from PySide6.QtCore import (
     QSignalBlocker,
     QStandardPaths,
     Qt,
-    Signal,
 )
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
@@ -28,6 +27,7 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from .commands import GROUPS
@@ -51,8 +51,6 @@ def is_right_alt(event):
 class RightAlt(QObject):
     """Reserve Right Alt before Qt resolves menu and window shortcuts."""
 
-    changed = Signal(bool)
-
     @classmethod
     def shared(cls):
         app = QApplication.instance()
@@ -64,25 +62,63 @@ class RightAlt(QObject):
     def __init__(self, parent):
         super().__init__(parent)
         self.held = False
+        self.finder = None
+        self.close_on_release = False
 
-    def set_held(self, value):
-        if self.held != value:
-            self.held = value
-            self.changed.emit(value)
+    def press(self, widget):
+        """Open immediately. Only an unused second press closes on release."""
+        self.held = True
+        if QApplication.activePopupWidget() or QApplication.activeModalWidget():
+            return
+        window = widget.window()
+        owner = window.editor if getattr(window, "in_modelling", False) else window
+        finder = getattr(owner, "finder", None)
+        if not isinstance(finder, QWidget) or not owner.isVisible():
+            return
+        # Leave AltGr available for entering text outside Finder.
+        if not finder.isVisible() and widget.testAttribute(Qt.WA_InputMethodEnabled):
+            return
+        self.finder = finder
+        self.close_on_release = finder.isVisible()
+        if self.close_on_release:
+            finder.highlight_keys(True)
+        else:
+            finder.open_at_cursor()
+
+    def release(self, *, cancel=False):
+        finder, self.finder = self.finder, None
+        self.held = False
+        if finder is not None and finder.isVisible():
+            finder.highlight_keys(False)
+            if self.close_on_release and not cancel:
+                finder.dismiss()
+        self.close_on_release = False
 
     def eventFilter(self, obj, event):
         kind = event.type()
         if kind == QEvent.ApplicationDeactivate:
-            self.set_held(False)
+            self.release(cancel=True)
+        elif kind == QEvent.Hide and obj is self.finder:
+            self.finder = None
+        elif kind == QEvent.MouseButtonPress:
+            self.close_on_release = False
         elif kind == QEvent.ShortcutOverride and (self.held or is_right_alt(event)):
             event.accept()
             return True
-        elif kind in (QEvent.KeyPress, QEvent.KeyRelease):
+        elif kind in (QEvent.KeyPress, QEvent.KeyRelease) and isinstance(obj, QWidget):
             if is_right_alt(event):
                 if not event.isAutoRepeat():
-                    self.set_held(kind == QEvent.KeyPress)
+                    if kind == QEvent.KeyPress and not self.held:
+                        self.press(obj)
+                    elif kind == QEvent.KeyRelease:
+                        self.release()
                 return True
             if self.held and isinstance(obj, QKeySequenceEdit):
+                return True
+            if self.finder is not None and kind == QEvent.KeyPress:
+                self.close_on_release = False
+                if not event.isAutoRepeat():
+                    self.finder.select_key(event.key())
                 return True
         return False
 
@@ -197,7 +233,7 @@ class ShortcutDialog(QDialog):
         layout.addWidget(self.search)
         layout.addWidget(
             QLabel(
-                "Right Alt (AltGr) is reserved for Tool Finder. Use Left Alt for other shortcuts."
+                "Tap Right Alt (AltGr) to toggle Finder. Hold it and press a tool letter. Other shortcuts use Left Alt."
             )
         )
         self.listing = QTreeWidget()

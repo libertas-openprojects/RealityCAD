@@ -327,7 +327,7 @@ class Window(QMainWindow):
         self.finder.set_shortcuts(keys)
         self.hints.setText(
             "  Click to select     ·     Drag to orbit     ·     Right-drag to pan"
-            "     ·     Right-click for Finder     ·     Scroll to zoom"
+            "     ·     Right Alt or right-click for Finder     ·     Scroll to zoom"
             + (f"     ·     {keys['fit']} to fit" if keys["fit"] else "")
         )
         if self.measuring and not self.job:
@@ -350,7 +350,7 @@ class Window(QMainWindow):
         QMessageBox.information(
             self,
             "RealityCAD",
-            f"Right-click a view{alternative} for Finder. Click a tile for its tools. "
+            f"Tap Right Alt to open or close Finder. You can also right-click a view{alternative}. "
             "Type the start of a tool name to replace the categories around the cursor. Click a tool, use arrows and Enter, "
             "or hold Right Alt and press its displayed letter. Esc closes Finder.\n\n"
             "Drag the shaded view to orbit. Right-drag to pan. Double-check measurements "

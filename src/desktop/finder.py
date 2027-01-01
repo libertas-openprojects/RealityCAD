@@ -4,7 +4,7 @@ from math import ceil, cos, pi, sin, sqrt
 from string import ascii_uppercase
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QRadialGradient
+from PySide6.QtGui import QColor, QCursor, QPainter, QRadialGradient
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
@@ -36,7 +36,6 @@ class Finder(QWidget):
         self.actions = actions
         self.tiles = []
         self.right_alt = RightAlt.shared()
-        self.right_alt.changed.connect(self.modifier_changed)
         self.row_keys = {}
         self.catalogue = groups
         self.group = next((i for i, g in enumerate(groups) if g[0] == "Measure"), 0)
@@ -139,6 +138,13 @@ class Finder(QWidget):
             self.execute(self.results.item(index))
         else:
             self.choose(index)
+
+    def open_at_cursor(self):
+        point = QCursor.pos()
+        owner = self.parentWidget()
+        if not owner.rect().contains(owner.mapFromGlobal(point)):
+            point = owner.mapToGlobal(owner.rect().center())
+        self.popup(point)
 
     def popup(self, point):
         self.setGeometry(self.parent().rect())
@@ -289,9 +295,11 @@ class Finder(QWidget):
             self.dismiss()
             QTimer.singleShot(0, action.trigger)
 
-    def modifier_changed(self, held):
-        if self.isVisible():
-            self.highlight_keys(held)
+    def select_key(self, key):
+        if key == Qt.Key_Escape:
+            self.dismiss()
+        elif Qt.Key_A <= key <= Qt.Key_Z:
+            self.execute(self.row_keys.get(chr(key)))
 
     def highlight_keys(self, held):
         for label in self.findChildren(QLabel, "key"):
@@ -330,9 +338,6 @@ class Finder(QWidget):
         letter = chr(key) if Qt.Key_A <= key <= Qt.Key_Z else ""
         if key == Qt.Key_Escape:
             self.dismiss()
-        elif self.right_alt.held:
-            if letter in self.row_keys and not event.isAutoRepeat():
-                self.execute(self.row_keys[letter])
         elif key in (Qt.Key_Return, Qt.Key_Enter):
             self.execute(self.results.currentItem())
         elif key in (Qt.Key_Down, Qt.Key_Up):
